@@ -1,13 +1,17 @@
-//! Read-only WebDAV browsing over verified HTTPS. Secrets remain in memory and
+//! WebDAV browsing and verified downloads over HTTPS. Secrets remain in memory and
 //! are passed to curl through stdin, never through process arguments.
+mod download;
+#[cfg(test)]
+mod download_integration;
 mod endpoint;
 mod listing;
+pub(crate) use download::download;
 pub(crate) use endpoint::Endpoint;
 use listing::parse_listing;
 use std::{
     fmt,
     io::{Read, Write},
-    process::{Command, Stdio},
+    process::{ChildStderr, ChildStdout, Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -46,6 +50,13 @@ pub(crate) enum WebDavError {
     UnsafeHref,
     TooManyEntries,
     NotCollection,
+    UnverifiedFile,
+    VersionChanged,
+    SizeMismatch,
+    DestinationExists,
+    LocalWrite,
+    LocalFolderRequired,
+    SavedWithCleanupWarning,
 }
 
 impl fmt::Display for WebDavError {
@@ -60,7 +71,7 @@ impl fmt::Display for WebDavError {
             Self::InvalidPassword => {
                 f.write_str("The password contains unsupported control characters.")
             }
-            Self::Cancelled => f.write_str("WebDAV browsing was cancelled."),
+            Self::Cancelled => f.write_str("The WebDAV request was cancelled."),
             Self::StartFailed => f.write_str("Could not start the WebDAV connection worker."),
             Self::Io => f.write_str("Could not communicate with the WebDAV connection worker."),
             Self::RequestFailed(Some(60)) => {
@@ -77,6 +88,21 @@ impl fmt::Display for WebDavError {
                 f.write_str("The listing contains an address outside the requested collection.")
             }
             Self::TooManyEntries => f.write_str("The WebDAV listing contains too many entries."),
+            Self::UnverifiedFile => {
+                f.write_str("The file needs a known size and a strong WebDAV version tag.")
+            }
+            Self::VersionChanged => f.write_str(
+                "The server did not confirm the selected file version. Refresh the folder.",
+            ),
+            Self::SizeMismatch => f.write_str("The download size differs from the WebDAV listing."),
+            Self::DestinationExists => f.write_str("A local item with this name already exists."),
+            Self::LocalFolderRequired => {
+                f.write_str("Select a local folder for the WebDAV download.")
+            }
+            Self::SavedWithCleanupWarning => {
+                f.write_str("File saved. Could not remove the temporary download folder.")
+            }
+            Self::LocalWrite => f.write_str("Could not save the file in the local folder."),
             Self::NotCollection => {
                 f.write_str("The WebDAV address does not identify a collection.")
             }
@@ -91,124 +117,32 @@ pub(crate) fn browse(
     password: &str,
     cancelled: &impl Fn() -> bool,
 ) -> Result<Vec<Entry>, WebDavError> {
-    if cancelled() {
-        return Err(WebDavError::Cancelled);
-    }
-    if password.chars().any(char::is_control) {
-        return Err(WebDavError::InvalidPassword);
-    }
-    let mut config = Zeroizing::new(String::from("user = \""));
-    for ch in endpoint
-        .user
-        .chars()
-        .chain(std::iter::once(':'))
-        .chain(password.chars())
-    {
-        if matches!(ch, '\\' | '"') {
-            config.push('\\');
-        }
-        config.push(ch);
-    }
-    config.push_str("\"\n");
-    let mut command = Command::new("/usr/bin/curl");
-    command
-        .args([
-            "--disable",
-            "--globoff",
-            "--config",
-            "-",
-            "--silent",
-            "--show-error",
-            "--proto",
-            "=https",
-            "--proto-redir",
-            "=https",
-            "--max-redirs",
-            "0",
-            "--connect-timeout",
-            "10",
-            "--max-time",
-            "30",
-            "--max-filesize",
-            "4194304",
-            "--request",
-            "PROPFIND",
-            "--header",
-            "Depth: 1",
-            "--header",
-            "Content-Type: application/xml; charset=utf-8",
-            "--data-binary",
-            PROPFIND,
-            "--write-out",
-            "\nPAWCOMMANDER_WEBDAV_STATUS:%{http_code}",
-            "--url",
-            endpoint.address(),
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    let mut child = command.spawn().map_err(|_| WebDavError::StartFailed)?;
-    let write_result = child
-        .stdin
-        .take()
-        .ok_or(WebDavError::Io)
-        .and_then(|mut input| {
-            input
-                .write_all(config.as_bytes())
-                .map_err(|_| WebDavError::Io)
-        });
-    if let Err(error) = write_result {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(error);
-    }
-    let output = match child.stdout.take() {
-        Some(output) => output,
-        None => {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(WebDavError::Io);
-        }
-    };
-    let too_large = Arc::new(AtomicBool::new(false));
-    let flag = too_large.clone();
-    let reader = thread::Builder::new()
-        .name("webdav-response".into())
-        .spawn(move || read_bounded(output, MAX_BODY + STATUS_MARKER.len() + 3, &flag));
-    let reader = match reader {
-        Ok(reader) => reader,
-        Err(_) => {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(WebDavError::StartFailed);
-        }
-    };
-    let outcome = loop {
-        if cancelled() {
-            break Err(WebDavError::Cancelled);
-        }
-        if too_large.load(Ordering::Acquire) {
-            break Err(WebDavError::ResponseTooLarge);
-        }
-        match child.try_wait() {
-            Ok(Some(status)) => break Ok(status),
-            Ok(None) => thread::sleep(Duration::from_millis(10)),
-            Err(_) => break Err(WebDavError::Io),
-        }
-    };
-    if outcome.is_err() {
-        let _ = child.kill();
-    }
-    let _ = child.wait();
-    let body = reader.join().map_err(|_| WebDavError::Io)?;
-    let status = outcome?;
-    let mut body = body?;
-    if !status.success() {
-        if status.code() == Some(63) {
-            return Err(WebDavError::ResponseTooLarge);
-        }
-        return Err(WebDavError::RequestFailed(status.code()));
-    }
+    let mut command = curl_command();
+    command.args([
+        "--max-time",
+        "30",
+        "--max-filesize",
+        "4194304",
+        "--request",
+        "PROPFIND",
+        "--header",
+        "Depth: 1",
+        "--header",
+        "Content-Type: application/xml; charset=utf-8",
+        "--data-binary",
+        PROPFIND,
+        "--write-out",
+        "\nPAWCOMMANDER_WEBDAV_STATUS:%{http_code}",
+        "--url",
+        endpoint.address(),
+    ]);
+    let mut body = request(command, endpoint, password, cancelled, |output, _, _| {
+        read_bounded(output, MAX_BODY + STATUS_MARKER.len() + 3)
+    })
+    .map_err(|error| match error {
+        WebDavError::RequestFailed(Some(63)) => WebDavError::ResponseTooLarge,
+        other => other,
+    })?;
     let suffix = STATUS_MARKER.len() + 3;
     if body.len() < suffix {
         return Err(WebDavError::InvalidResponse);
@@ -231,11 +165,119 @@ pub(crate) fn browse(
     parse_listing(endpoint, &body, cancelled)
 }
 
-fn read_bounded(
-    mut input: impl Read,
-    limit: usize,
-    exceeded: &AtomicBool,
-) -> Result<Vec<u8>, WebDavError> {
+fn curl_command() -> Command {
+    let mut command = Command::new("/usr/bin/curl");
+    command
+        .args([
+            "--disable",
+            "--globoff",
+            "--config",
+            "-",
+            "--silent",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "=https",
+            "--max-redirs",
+            "0",
+            "--connect-timeout",
+            "10",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    command
+}
+
+/// The reader must drain stdout or return an error. A rejected response stops curl
+/// immediately, even if the server is still sending or has stalled.
+fn request<T: Send + 'static>(
+    mut command: Command,
+    endpoint: &Endpoint,
+    password: &str,
+    cancelled: &impl Fn() -> bool,
+    read: impl FnOnce(ChildStdout, Option<ChildStderr>, &AtomicBool) -> Result<T, WebDavError>
+        + Send
+        + 'static,
+) -> Result<T, WebDavError> {
+    if cancelled() {
+        return Err(WebDavError::Cancelled);
+    }
+    if password.chars().any(char::is_control) {
+        return Err(WebDavError::InvalidPassword);
+    }
+    let mut config = Zeroizing::new(String::from("user = \""));
+    for ch in endpoint
+        .user
+        .chars()
+        .chain(std::iter::once(':'))
+        .chain(password.chars())
+    {
+        if matches!(ch, '\\' | '"') {
+            config.push('\\');
+        }
+        config.push(ch);
+    }
+    config.push_str("\"\n");
+    let mut child = command.spawn().map_err(|_| WebDavError::StartFailed)?;
+    let result = (|| {
+        child
+            .stdin
+            .take()
+            .ok_or(WebDavError::Io)?
+            .write_all(config.as_bytes())
+            .map_err(|_| WebDavError::Io)?;
+        drop(config);
+        let stdout = child.stdout.take().ok_or(WebDavError::Io)?;
+        let headers = child.stderr.take();
+        let rejected = Arc::new(AtomicBool::new(false));
+        let flag = rejected.clone();
+        let reader = thread::Builder::new()
+            .name("webdav-response".into())
+            .spawn(move || {
+                let result = read(stdout, headers, &flag);
+                // A TLS or connection failure also produces EOF with no response.
+                // Let curl report its precise exit code in that case.
+                if matches!(&result, Err(error) if *error != WebDavError::Io) {
+                    flag.store(true, Ordering::Release);
+                }
+                result
+            })
+            .map_err(|_| WebDavError::StartFailed)?;
+        let outcome = loop {
+            if cancelled() {
+                break Err(WebDavError::Cancelled);
+            }
+            if rejected.load(Ordering::Acquire) {
+                break Ok(None);
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => break Ok(Some(status)),
+                Ok(None) => thread::sleep(Duration::from_millis(10)),
+                Err(_) => break Err(WebDavError::Io),
+            }
+        };
+        if !matches!(&outcome, Ok(Some(_))) {
+            let _ = child.kill();
+        }
+        let result = reader.join().map_err(|_| WebDavError::Io)?;
+        let status = outcome?;
+        if let Some(status) = status
+            && !status.success()
+            && !rejected.load(Ordering::Acquire)
+        {
+            return Err(WebDavError::RequestFailed(status.code()));
+        }
+        result
+    })();
+    if result.is_err() {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+    result
+}
+
+fn read_bounded(mut input: impl Read, limit: usize) -> Result<Vec<u8>, WebDavError> {
     let mut body = Vec::new();
     let mut chunk = [0_u8; 8192];
     loop {
@@ -244,7 +286,6 @@ fn read_bounded(
             return Ok(body);
         }
         if count > limit.saturating_sub(body.len()) {
-            exceeded.store(true, Ordering::Release);
             return Err(WebDavError::ResponseTooLarge);
         }
         body.extend_from_slice(&chunk[..count]);
@@ -261,16 +302,11 @@ mod tests {
 
     #[test]
     fn bounded_response_refuses_extra_bytes() {
-        let exceeded = AtomicBool::new(false);
         assert_eq!(
-            read_bounded(&b"12345"[..], 4, &exceeded),
+            read_bounded(&b"12345"[..], 4),
             Err(WebDavError::ResponseTooLarge)
         );
-        assert!(exceeded.load(Ordering::Acquire));
-        assert_eq!(
-            read_bounded(&b"1234"[..], 4, &AtomicBool::new(false)).unwrap(),
-            b"1234"
-        );
+        assert_eq!(read_bounded(&b"1234"[..], 4).unwrap(), b"1234");
     }
 
     #[test]

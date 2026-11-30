@@ -1,10 +1,11 @@
-//! Transient, read-only WebDAV browsing. This state never enters profile storage.
+//! Transient WebDAV session for browsing and downloading into a local pane.
 use super::{footer::human_size, PawCommander};
 use crate::{
     i18n::text,
     webdav::{self, Endpoint, Entry, WebDavError},
 };
 use eframe::egui;
+use std::path::{Path, PathBuf};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc::{self, Receiver, TryRecvError},
@@ -18,6 +19,9 @@ pub(super) struct Browser {
     password: Zeroizing<String>,
     history: Vec<Endpoint>,
     entries: Vec<Entry>,
+    download_folder: Option<PathBuf>,
+    saved_file: Option<PathBuf>,
+    closing: bool,
     worker: Option<Worker>,
     error: Option<WebDavError>,
     focus_address: bool,
@@ -62,11 +66,25 @@ impl Navigation {
     }
 }
 
-type BrowseResult = Result<(Navigation, Vec<Entry>), WebDavError>;
+enum Request {
+    Browse(Navigation),
+    Download(Entry, PathBuf),
+}
+
+enum Outcome {
+    Listed(Navigation, Vec<Entry>),
+    Saved {
+        path: PathBuf,
+        cleanup_warning: bool,
+    },
+}
+
+type WorkerResult = Result<Outcome, WebDavError>;
 
 struct Worker {
-    reply: Receiver<BrowseResult>,
+    reply: Receiver<WorkerResult>,
     cancelled: Arc<AtomicBool>,
+    downloading: Option<String>,
 }
 
 impl Drop for Worker {
@@ -76,13 +94,16 @@ impl Drop for Worker {
 }
 
 impl Browser {
-    fn new(previous_focus: Option<egui::Id>) -> Self {
+    fn new(previous_focus: Option<egui::Id>, download_folder: Option<PathBuf>) -> Self {
         Self {
             address: String::new(),
             user: String::new(),
             password: Zeroizing::new(String::new()),
             history: Vec::new(),
             entries: Vec::new(),
+            download_folder,
+            saved_file: None,
+            closing: false,
             worker: None,
             error: None,
             focus_address: true,
@@ -90,11 +111,15 @@ impl Browser {
         }
     }
 
-    fn start(&mut self, ctx: &egui::Context, navigation: Navigation) {
+    fn start(&mut self, ctx: &egui::Context, request: Request) {
         if self.worker.is_some() {
             return;
         }
-        let Some(endpoint) = navigation.endpoint(&self.history).cloned() else {
+        let (endpoint, downloading) = match &request {
+            Request::Browse(navigation) => (navigation.endpoint(&self.history), None),
+            Request::Download(entry, _) => (self.history.last(), Some(entry.name.clone())),
+        };
+        let Some(endpoint) = endpoint.cloned() else {
             return;
         };
         let password = self.password.clone();
@@ -103,23 +128,47 @@ impl Browser {
         let (send, reply) = mpsc::channel();
         let ctx = ctx.clone();
         self.error = None;
+        self.saved_file = None;
         match std::thread::Builder::new()
             .name("pawcommander-webdav".into())
             .spawn(move || {
-                let result = webdav::browse(&endpoint, &password, &|| {
-                    cancel_worker.load(Ordering::Relaxed)
-                });
-                let _ = send.send(result.map(|entries| (navigation, entries)));
+                let cancelled = || cancel_worker.load(Ordering::Relaxed);
+                let result = match request {
+                    Request::Browse(navigation) => webdav::browse(&endpoint, &password, &cancelled)
+                        .map(|entries| Outcome::Listed(navigation, entries)),
+                    Request::Download(entry, path) => {
+                        let download =
+                            webdav::download(&endpoint, &password, &entry, &path, &cancelled);
+                        match download {
+                            Ok(()) => Ok(Outcome::Saved {
+                                path,
+                                cleanup_warning: false,
+                            }),
+                            Err(WebDavError::SavedWithCleanupWarning) => Ok(Outcome::Saved {
+                                path,
+                                cleanup_warning: true,
+                            }),
+                            Err(error) => Err(error),
+                        }
+                    }
+                };
+                let _ = send.send(result);
                 ctx.request_repaint();
             }) {
-            Ok(_) => self.worker = Some(Worker { reply, cancelled }),
+            Ok(_) => {
+                self.worker = Some(Worker {
+                    reply,
+                    cancelled,
+                    downloading,
+                })
+            }
             Err(_) => self.error = Some(WebDavError::StartFailed),
         }
     }
 
     fn connect(&mut self, ctx: &egui::Context) {
         match Endpoint::parse(&self.address, &self.user) {
-            Ok(endpoint) => self.start(ctx, Navigation::Open(endpoint)),
+            Ok(endpoint) => self.start(ctx, Request::Browse(Navigation::Open(endpoint))),
             Err(error) => self.error = Some(error),
         }
     }
@@ -135,11 +184,31 @@ impl Browser {
         };
         self.worker = None;
         match result {
-            Ok((navigation, entries)) => {
+            Ok(Outcome::Listed(navigation, entries)) => {
                 navigation.apply(&mut self.history);
                 self.entries = entries;
             }
+            Ok(Outcome::Saved {
+                path,
+                cleanup_warning,
+            }) => {
+                self.saved_file = Some(path);
+                if cleanup_warning {
+                    self.error = Some(WebDavError::SavedWithCleanupWarning);
+                    self.closing = false;
+                }
+            }
             Err(error) => self.error = Some(error),
+        }
+    }
+
+    pub(super) fn shutdown(&self) {
+        if let Some(worker) = &self.worker
+            && worker.downloading.is_some()
+        {
+            worker.cancelled.store(true, Ordering::Relaxed);
+            // On application exit, keep the process alive until staging is cleaned up.
+            let _ = worker.reply.recv();
         }
     }
 
@@ -151,7 +220,7 @@ impl Browser {
         let mut connect = false;
         let modal = egui::Modal::new(egui::Id::unique("webdav_browser")).show(ctx, |ui| {
             ui.set_width((ctx.content_rect().width() - 44.0).clamp(250.0, 640.0));
-            ui.heading(text!("WebDAV / Nextcloud · Только просмотр"));
+            ui.heading("WebDAV / Nextcloud");
             ui.add_space(8.0);
             if self.history.is_empty() {
                 ui.add_enabled_ui(idle, |ui| {
@@ -187,15 +256,20 @@ impl Browser {
                 ui.horizontal(|ui| {
                     if ui.add_enabled(idle && self.history.len() > 1,
                         egui::Button::new(text!("Родительская папка"))).clicked() {
-                        requested = Some(Navigation::Parent);
+                        requested = Some(Request::Browse(Navigation::Parent));
                     }
                     if ui.add_enabled(idle, egui::Button::new(text!("Обновить"))).clicked() {
-                        requested = Some(Navigation::Refresh);
+                        requested = Some(Request::Browse(Navigation::Refresh));
                     }
                 });
+                if let Some(folder) = &self.download_folder {
+                    ui.label(crate::tr_format!("Download folder: {path}", path = folder.display()));
+                } else {
+                    ui.label(text!("Чтобы скачивать файлы, откройте WebDAV из локальной папки."));
+                }
                 ui.separator();
                 let row_height = ui.spacing().interact_size.y;
-                let name_width = (ui.available_width() - 116.0).max(80.0);
+                let name_width = (ui.available_width() - 172.0).max(65.0);
                 ui.horizontal(|ui| {
                     ui.add_sized([name_width, row_height], egui::Label::new(text!("Имя")).truncate());
                     ui.strong(text!("Размер"));
@@ -215,7 +289,7 @@ impl Browser {
                                         }).inner;
                                         if button.on_hover_text(&entry.name).clicked() {
                                             match endpoint.child(entry) {
-                                                Ok(child) => requested = Some(Navigation::Open(child)),
+                                                Ok(child) => requested = Some(Request::Browse(Navigation::Open(child))),
                                                 Err(error) => self.error = Some(error),
                                             }
                                         }
@@ -224,7 +298,20 @@ impl Browser {
                                         ui.add_sized([name_width, row_height],
                                             egui::Label::new(&entry.name).truncate().selectable(true))
                                             .on_hover_text(&entry.name);
-                                        ui.label(entry.size.map(human_size).unwrap_or_else(|| "—".into()));
+                                        let size = entry.size.map(human_size).unwrap_or_else(|| "—".into());
+                                        ui.add_sized([64.0, row_height], egui::Label::new(size).truncate());
+                                        let button = ui.add_enabled(idle && self.download_folder.is_some(),
+                                            egui::Button::new(text!("Скачать")));
+                                        ctx.accesskit_node_builder(button.id, |node| {
+                                            node.set_label(crate::tr_format!("Download {name}", name = &entry.name));
+                                        });
+                                        if button.clicked()
+                                            && let Some(folder) = &self.download_folder
+                                        {
+                                            // The listing resolves names to single components; download
+                                            // verifies the selected name against its href again.
+                                            requested = Some(Request::Download(entry.clone(), folder.join(&entry.name)));
+                                        }
                                     }
                                 });
                             });
@@ -234,27 +321,51 @@ impl Browser {
                     ui.label(text!("Папка пуста"));
                 }
             }
-            if !idle {
+            if let Some(worker) = &self.worker {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(text!("Чтение папки WebDAV…"));
+                    if worker.cancelled.load(Ordering::Relaxed) {
+                        ui.label(text!("Остановка…"));
+                    } else if let Some(name) = &worker.downloading {
+                        ui.label(crate::tr_format!("Downloading {name}…", name = name));
+                        if ui.button(text!("Остановить")).clicked() {
+                            worker.cancelled.store(true, Ordering::Relaxed);
+                        }
+                    } else {
+                        ui.label(text!("Чтение папки WebDAV…"));
+                    }
                 });
             }
+            if let Some(path) = &self.saved_file {
+                ui.label(crate::tr_format!("Saved to {path}", path = path.display()));
+            }
             if let Some(error) = &self.error {
-                ui.colored_label(ui.visuals().error_fg_color, crate::i18n::webdav_error(error));
+                let color = if matches!(error, WebDavError::SavedWithCleanupWarning) {
+                    ui.visuals().warn_fg_color
+                } else {
+                    ui.visuals().error_fg_color
+                };
+                ui.colored_label(color, crate::i18n::webdav_error(error));
             }
             ui.separator();
-            ui.small(text!("Адрес, учётные данные и результаты не сохраняются. Закрытие окна отменяет запрос и очищает сеанс."));
+            ui.small(text!("Закрытие окна отменяет текущий запрос и очищает учётные данные."));
             close = ui.button(text!("Закрыть")).clicked();
         });
-        if close || modal.should_close() {
+        if close || modal.should_close() || self.closing {
+            if let Some(worker) = &self.worker
+                && worker.downloading.is_some()
+            {
+                worker.cancelled.store(true, Ordering::Relaxed);
+                self.closing = true;
+                return false;
+            }
             clear_input_state(ctx);
             return true;
         }
         if connect {
             self.connect(ctx);
-        } else if let Some(navigation) = requested {
-            self.start(ctx, navigation);
+        } else if let Some(request) = requested {
+            self.start(ctx, request);
         }
         false
     }
@@ -263,7 +374,10 @@ impl Browser {
 impl PawCommander {
     pub(super) fn open_webdav(&mut self, ctx: &egui::Context) {
         clear_input_state(ctx);
-        self.webdav = Some(Browser::new(ctx.memory(|memory| memory.focused())));
+        self.webdav = Some(Browser::new(
+            ctx.memory(|memory| memory.focused()),
+            self.tab().path.local().map(Path::to_owned),
+        ));
     }
 
     pub(super) fn show_webdav(&mut self, ctx: &egui::Context) {
@@ -292,15 +406,81 @@ mod tests {
         Endpoint::parse(&format!("https://cloud.example/{path}/"), "sample").unwrap()
     }
 
-    fn pending() -> (Worker, mpsc::Sender<BrowseResult>) {
+    fn pending() -> (Worker, mpsc::Sender<WorkerResult>) {
         let (send, reply) = mpsc::channel();
         (
             Worker {
                 reply,
                 cancelled: Arc::new(AtomicBool::new(false)),
+                downloading: None,
             },
             send,
         )
+    }
+
+    #[test]
+    fn closing_during_download_waits_for_cleanup_and_keeps_the_listing() {
+        let ctx = egui::Context::default();
+        let root = endpoint("root");
+        let entry = file(&root);
+        let mut browser = Browser::new(None, Some(PathBuf::from("/downloads")));
+        browser.history.push(root);
+        browser.entries.push(entry.clone());
+        let (mut worker, send) = pending();
+        worker.downloading = Some(entry.name.clone());
+        let cancelled = worker.cancelled.clone();
+        browser.worker = Some(worker);
+
+        let draw = |browser: &mut Browser, events| {
+            let mut closed = false;
+            ctx.run_test_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| closed = browser.show(ui.ctx()),
+            );
+            closed
+        };
+        assert!(!draw(&mut browser, Vec::new()));
+        let escape = egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        assert!(!draw(&mut browser, vec![escape]));
+        assert!(cancelled.load(Ordering::Relaxed));
+        send.send(Err(WebDavError::Cancelled)).unwrap();
+        assert!(draw(&mut browser, Vec::new()));
+        assert!(browser.saved_file.is_none());
+        assert_eq!(browser.entries, vec![entry]);
+    }
+
+    #[test]
+    fn download_reports_the_published_path_even_when_cleanup_fails() {
+        let mut browser = Browser::new(None, Some(PathBuf::from("/downloads")));
+        let root = endpoint("root");
+        let entry = file(&root);
+        browser.history.push(root);
+        browser.entries.push(entry.clone());
+        let (mut worker, send) = pending();
+        worker.downloading = Some(entry.name.clone());
+        browser.worker = Some(worker);
+        let path = PathBuf::from("/downloads/hello.txt");
+        browser.closing = true;
+        send.send(Ok(Outcome::Saved {
+            path: path.clone(),
+            cleanup_warning: true,
+        }))
+        .unwrap();
+        browser.poll();
+        assert_eq!(browser.saved_file, Some(path));
+        assert_eq!(browser.error, Some(WebDavError::SavedWithCleanupWarning));
+        assert!(!browser.closing);
+        assert_eq!(browser.entries, vec![entry]);
+        assert_eq!(browser.history.len(), 1);
     }
 
     fn file(folder: &Endpoint) -> Entry {
@@ -315,7 +495,7 @@ mod tests {
 
     #[test]
     fn closing_browser_cancels_inflight_listing() {
-        let mut browser = Browser::new(None);
+        let mut browser = Browser::new(None, None);
         let (worker, _send) = pending();
         let cancellation = worker.cancelled.clone();
         browser.password = Zeroizing::new("disposable-app-password".into());
@@ -326,7 +506,7 @@ mod tests {
 
     #[test]
     fn failed_navigation_preserves_current_folder_and_history() {
-        let mut browser = Browser::new(None);
+        let mut browser = Browser::new(None, None);
         let root = endpoint("root");
         let current_file = file(&root);
         browser.history.push(root);
@@ -344,7 +524,7 @@ mod tests {
 
     #[test]
     fn successful_open_refresh_and_parent_publish_the_requested_folder() {
-        let mut browser = Browser::new(None);
+        let mut browser = Browser::new(None, None);
         assert!(Navigation::Refresh.endpoint(&browser.history).is_none());
         for (navigation, expected, depth) in [
             (Navigation::Open(endpoint("root")), "root", 1),
@@ -357,7 +537,8 @@ mod tests {
             let entry = file(target);
             let (worker, send) = pending();
             browser.worker = Some(worker);
-            send.send(Ok((navigation, vec![entry.clone()]))).unwrap();
+            send.send(Ok(Outcome::Listed(navigation, vec![entry.clone()])))
+                .unwrap();
             browser.poll();
             assert!(browser.worker.is_none());
             assert_eq!(browser.history.len(), depth);
@@ -388,7 +569,7 @@ mod tests {
             );
             closed
         };
-        let mut browser = Browser::new(None);
+        let mut browser = Browser::new(None, None);
         browser.address = "https://private.example/dav/".into();
         browser.user = "private-user".into();
         browser.password = Zeroizing::new("private-app-password".into());
@@ -413,7 +594,7 @@ mod tests {
             assert!(egui::TextEdit::load_state(&ctx, field_id(name)).is_none());
             assert_ne!(ctx.memory(|memory| memory.focused()), Some(field_id(name)));
         }
-        let mut reopened = Browser::new(None);
+        let mut reopened = Browser::new(None, None);
         reopened.focus_address = false;
         for name in ["address", "user", "password"] {
             ctx.memory_mut(|memory| memory.request_focus(field_id(name)));

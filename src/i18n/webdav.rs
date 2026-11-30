@@ -3,6 +3,7 @@ use crate::webdav::WebDavError;
 
 pub(crate) fn webdav_error(error: &WebDavError) -> String {
     match error {
+        WebDavError::SavedWithCleanupWarning => text!("Не удалось удалить временные данные скачивания из папки назначения.").into(),
         WebDavError::InvalidAddress => {
             text!("Введите HTTPS-адрес папки WebDAV без учётных данных, параметров и фрагмента.")
                 .into()
@@ -11,7 +12,13 @@ pub(crate) fn webdav_error(error: &WebDavError) -> String {
         WebDavError::InvalidPassword => {
             text!("Пароль приложения WebDAV содержит недопустимые символы.").into()
         }
-        WebDavError::Cancelled => text!("Чтение папки WebDAV отменено.").into(),
+        WebDavError::Cancelled => text!("Запрос WebDAV отменён.").into(),
+        WebDavError::UnverifiedFile => text!("Для скачивания нужны размер файла и строгий ETag от сервера.").into(),
+        WebDavError::VersionChanged => text!("Не удалось подтвердить версию файла. Обновите папку WebDAV и повторите скачивание.").into(),
+        WebDavError::SizeMismatch => text!("Размер скачанного файла отличается от размера в списке WebDAV. Обновите папку и повторите скачивание.").into(),
+        WebDavError::DestinationExists => text!("Это имя уже занято в папке назначения. Существующий объект сохранён.").into(),
+        WebDavError::LocalWrite => text!("Не удалось сохранить файл в локальную папку. Проверьте права записи и свободное место.").into(),
+        WebDavError::LocalFolderRequired => text!("Чтобы скачивать файлы, откройте WebDAV из локальной папки.").into(),
         WebDavError::StartFailed => text!("Не удалось запустить запрос WebDAV.").into(),
         WebDavError::Io => {
             text!("Не удалось обменяться данными с WebDAV. Повторите запрос.").into()
@@ -26,9 +33,9 @@ pub(crate) fn webdav_error(error: &WebDavError) -> String {
             text!("WebDAV отклонил учётные данные. Проверьте имя пользователя и пароль приложения.")
                 .into()
         }
-        WebDavError::HttpStatus(403) => text!("Сервер WebDAV запретил чтение этой папки.").into(),
+        WebDavError::HttpStatus(403) => text!("Сервер WebDAV запретил доступ к этому адресу.").into(),
         WebDavError::HttpStatus(404) => {
-            text!("Папка WebDAV не найдена. Проверьте адрес из настроек сервера.").into()
+            text!("По этому адресу WebDAV ничего не найдено. Проверьте адрес или обновите папку.").into()
         }
         WebDavError::HttpStatus(status) => {
             crate::tr_format!("WebDAV server returned HTTP {status}.", status = status)

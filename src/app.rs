@@ -698,6 +698,9 @@ impl eframe::App for PawCommander {
     }
     #[cfg(target_os = "macos")]
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(browser) = &self.webdav {
+            browser.shutdown();
+        }
         if let Some(terminal) = &mut self.embedded_terminal {
             terminal.shutdown();
         }
