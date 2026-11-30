@@ -18,7 +18,6 @@ use eframe::egui;
 use eframe::egui::{Color32, FontId, RichText, Sense, Stroke, Vec2};
 use std::collections::BTreeSet;
 
-#[derive(Clone, Copy)]
 pub(super) struct PaneOptions<'a> {
     pub(super) index: usize,
     pub(super) active: bool,
@@ -26,6 +25,7 @@ pub(super) struct PaneOptions<'a> {
     pub(super) folder_views: &'a FolderViews,
     pub(super) idle: bool,
     pub(super) zed_available: bool,
+    pub(super) thumbnails: Option<&'a mut Thumbnails>,
 }
 
 pub(super) fn workspace_border(colors: Palette) -> Color32 {
@@ -182,11 +182,10 @@ pub(super) fn list_notice(ui: &mut egui::Ui, tab: &Tab, empty: bool, compact: bo
 pub(super) fn render_pane(
     ui: &mut egui::Ui,
     pane: &mut Pane,
-    options: PaneOptions<'_>,
+    mut options: PaneOptions<'_>,
     actions: &mut Vec<Action>,
     drop_targets: &mut DropTargets,
     tab_targets: &mut TabDropTargets,
-    mut thumbnails: Option<&mut Thumbnails>,
 ) {
     let PaneOptions {
         index: pane_index,
@@ -195,6 +194,7 @@ pub(super) fn render_pane(
         folder_views,
         idle,
         zed_available,
+        ..
     } = options;
     let colors = Palette::from_ctx(ui.ctx());
     // Below this height the regular pane chrome can obscure a grid tile's name.
@@ -463,7 +463,9 @@ pub(super) fn render_pane(
                                                         &visible,
                                                         EntryOptions {
                                                             columns: None,
-                                                            thumbnails: thumbnails.as_deref_mut(),
+                                                            thumbnails: options
+                                                                .thumbnails
+                                                                .as_deref_mut(),
                                                             pane: pane_index,
                                                             split: settings.split,
                                                             grid: true,
@@ -486,7 +488,7 @@ pub(super) fn render_pane(
                                             &visible,
                                             EntryOptions {
                                                 columns: Some(&layout),
-                                                thumbnails: None,
+                                                thumbnails: options.thumbnails.as_deref_mut(),
                                                 pane: pane_index,
                                                 split: settings.split,
                                                 grid: false,

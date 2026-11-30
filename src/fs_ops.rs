@@ -42,6 +42,8 @@ pub struct ListingMetadata {
     pub accessed: Option<SystemTime>,
     pub(crate) local_file: Option<LocalFileIdentity>,
     #[cfg(target_os = "macos")]
+    pub(crate) application: Option<LocalFileIdentity>,
+    #[cfg(target_os = "macos")]
     pub(crate) link_status: Option<links::LinkStatus>,
     #[cfg(target_os = "macos")]
     pub(crate) smb_mount: Option<[i32; 2]>,
@@ -66,6 +68,8 @@ impl ListingMetadata {
             accessed: metadata.accessed().ok(),
             local_file: LocalFileIdentity::from_metadata(metadata),
             #[cfg(target_os = "macos")]
+            application: None,
+            #[cfg(target_os = "macos")]
             link_status: None,
             #[cfg(target_os = "macos")]
             smb_mount: None,
@@ -73,7 +77,7 @@ impl ListingMetadata {
     }
 }
 
-/// Additional version information for regular local files, captured by the listing's lstat.
+/// Additional version information captured by the listing's lstat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct LocalFileIdentity {
     #[cfg(unix)]
@@ -93,22 +97,28 @@ impl LocalFileIdentity {
     }
 
     pub(crate) fn from_metadata(metadata: &fs::Metadata) -> Option<Self> {
-        if !metadata.is_file() {
-            return None;
-        }
+        metadata.is_file().then(|| Self::capture(metadata))
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn for_application(path: &Path, metadata: &fs::Metadata) -> Option<Self> {
+        crate::macos_application::is_bundle(path, metadata).then(|| Self::capture(metadata))
+    }
+
+    fn capture(metadata: &fs::Metadata) -> Self {
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
-            Some(Self {
+            Self {
                 device: metadata.dev(),
                 inode: metadata.ino(),
                 changed: (metadata.ctime(), metadata.ctime_nsec()),
-            })
+            }
         }
         #[cfg(not(unix))]
-        Some(Self {
+        Self {
             created: metadata.created().ok(),
-        })
+        }
     }
 }
 
@@ -198,6 +208,7 @@ fn visit_local_directory(
         let listing = ListingMetadata::from_local(&metadata);
         #[cfg(target_os = "macos")]
         let listing = ListingMetadata {
+            application: LocalFileIdentity::for_application(&path, &metadata),
             link_status: target.as_ref().map(links::LinkStatus::from_stat),
             smb_mount: mount,
             ..listing

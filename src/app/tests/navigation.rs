@@ -2,6 +2,55 @@ use super::*;
 
 #[cfg(target_os = "macos")]
 #[test]
+fn macos_applications_open_with_the_system_and_browse_only_on_request() {
+    let fixture = tempfile::tempdir().unwrap();
+    let folder = Location::Local(fixture.path().to_owned());
+    let bundle = folder.join("Example.APP");
+    let contents = bundle.join("Contents");
+    let file = folder.join("Notes.app");
+    std::fs::create_dir_all(contents.path()).unwrap();
+    std::fs::write(file.path(), "plain text").unwrap();
+
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let mut app = PawCommander::new(&cc, Some(fixture.path().into()));
+    wait_for_directory(app.tab_mut());
+    for entry in app.tab().entries.iter() {
+        assert_eq!(entry.is_application(), entry.path == bundle);
+        assert_eq!(entry.is_dir, entry.path == bundle);
+    }
+
+    let pane = app.active;
+    app.action(
+        app.folder_view_action(pane, FolderViewChange::Mode(FolderMode::Columns)),
+        &ctx,
+    );
+    app.tab_mut().cursor = Some(bundle.clone());
+    app.action(Action::ColumnStep { right: true }, &ctx);
+    assert_eq!(app.tab().path, folder);
+    app.action(
+        app.tab()
+            .column_action(pane, ColumnNavigation::Browse(bundle.clone())),
+        &ctx,
+    );
+    wait_for_directory(app.tab_mut());
+    assert_eq!(app.tab().path, bundle);
+    assert_eq!(app.tab().entries[0].path, contents);
+    app.action(Action::Back, &ctx);
+    wait_for_directory(app.tab_mut());
+    assert_eq!(app.tab().path, folder);
+
+    // Keep the listed bundle selected after it goes away. The default action
+    // should report a failed system handoff without navigating or launching anything.
+    app.tab_mut().selected.insert(bundle.clone());
+    std::fs::rename(bundle.path(), fixture.path().join("Moved")).unwrap();
+    app.run_shortcut(Command::Open, &ctx);
+    assert_eq!(app.tab().path, folder);
+    assert_eq!(app.system_open_jobs.len(), 1);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn system_open_and_reveal_report_the_original_selection_after_focus_changes() {
     let fixture = tempfile::tempdir().unwrap();
     let name = "-moved ' & % report.txt";
