@@ -105,6 +105,7 @@ impl ColumnSetting {
 #[serde(default)]
 pub(crate) struct ListColumns {
     custom: bool,
+    show_selection_checkboxes: bool,
     name_width: u16,
     columns: Vec<ColumnSetting>,
 }
@@ -113,6 +114,7 @@ impl Default for ListColumns {
     fn default() -> Self {
         Self {
             custom: false,
+            show_selection_checkboxes: true,
             name_width: Column::Name.default_width(),
             columns: Column::OPTIONAL
                 .into_iter()
@@ -153,6 +155,15 @@ impl ListColumns {
                 )
             }
         }));
+        let checkbox_state = if self.show_selection_checkboxes {
+            text!("Включено")
+        } else {
+            text!("Выключено")
+        };
+        parts.push(format!(
+            "{} ({checkbox_state})",
+            text!("Показывать галочки выделения")
+        ));
         parts.join(" · ")
     }
 
@@ -177,7 +188,10 @@ impl ListColumns {
 
     pub(crate) fn layout(&self, available: f32) -> ColumnLayout {
         if !self.custom {
-            return ColumnLayout::responsive(available);
+            return ColumnLayout {
+                show_selection_checkboxes: self.show_selection_checkboxes,
+                ..ColumnLayout::responsive(available)
+            };
         }
         let mut columns = vec![(Column::Name, f32::from(self.name_width))];
         columns.extend(
@@ -190,6 +204,7 @@ impl ListColumns {
         ColumnLayout {
             columns,
             width: available.max(content_width),
+            show_selection_checkboxes: self.show_selection_checkboxes,
         }
     }
 
@@ -209,6 +224,11 @@ impl ListColumns {
     }
 
     fn controls(&mut self, ui: &mut egui::Ui, focus: &mut bool) {
+        let checkboxes = ui.checkbox(
+            &mut self.show_selection_checkboxes,
+            text!("Показывать галочки выделения"),
+        );
+        paint_focus(ui, &checkboxes, 4);
         let mut changed = false;
         let mut move_column = None;
         egui::Grid::new("list_column_settings")
@@ -283,7 +303,10 @@ impl ListColumns {
         let reset = ui.add_enabled(self.custom, egui::Button::new(text!("Сбросить столбцы")));
         paint_focus(ui, &reset, 4);
         if reset.clicked() {
-            *self = Self::default();
+            *self = Self {
+                show_selection_checkboxes: self.show_selection_checkboxes,
+                ..Self::default()
+            };
         }
     }
 }
@@ -307,6 +330,7 @@ fn width_control(
 pub(crate) struct ColumnLayout {
     columns: Vec<(Column, f32)>,
     pub(crate) width: f32,
+    pub(crate) show_selection_checkboxes: bool,
 }
 
 impl ColumnLayout {
@@ -329,6 +353,7 @@ impl ColumnLayout {
         Self {
             columns,
             width: available,
+            show_selection_checkboxes: true,
         }
     }
 
@@ -354,15 +379,17 @@ mod tests {
 
     #[test]
     fn responsive_layout_keeps_narrow_defaults() {
+        let old_settings: ListColumns = serde_json::from_str("{}").unwrap();
         for (width, expected) in [
             (199.0, &[Column::Name][..]),
             (200.0, &[Column::Name, Column::Size][..]),
             (381.0, &[Column::Name, Column::Size, Column::Modified][..]),
         ] {
-            let layout = ListColumns::default().layout(width);
+            let layout = old_settings.layout(width);
             let kinds: Vec<_> = layout.columns.iter().map(|&(kind, _)| kind).collect();
             assert_eq!(kinds, expected);
             assert_eq!(layout.width, width);
+            assert!(layout.show_selection_checkboxes);
         }
     }
 

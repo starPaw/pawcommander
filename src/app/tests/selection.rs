@@ -1,6 +1,75 @@
 use super::*;
 
 #[test]
+fn list_selection_uses_the_entire_row_when_checkboxes_are_hidden() {
+    let root = tempfile::tempdir().unwrap();
+    let names = ["alpha.txt", "bravo.txt", "charlie.txt", "delta.txt"];
+    for name in names {
+        std::fs::write(root.path().join(name), b"fixture").unwrap();
+    }
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let mut app = PawCommander::new(&cc, Some(root.path().into()));
+    wait_for_directory(app.tab_mut());
+    let files = names.map(|name| app.tab().path.join(name));
+    app.settings.list_columns = serde_json::from_value(serde_json::json!({
+        "show_selection_checkboxes": false,
+    }))
+    .unwrap();
+
+    let mut frame = eframe::Frame::_new_kittest();
+    let mut draw = |app: &mut PawCommander, events| {
+        let _ = ctx.run_test_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| eframe::App::ui(app, ui, &mut frame),
+        );
+    };
+    draw(&mut app, vec![]);
+    let positions = files.each_ref().map(|file| {
+        let row = ctx.read_response(app.tab().entry_id(file)).unwrap().rect;
+        egui::pos2(row.left() + 15.0, row.center().y)
+    });
+    let mut click = |app: &mut PawCommander, row: usize, modifiers| {
+        let pos = positions[row];
+        for pressed in [true, false] {
+            let mut events = vec![
+                egui::Event::ModifiersChanged(modifiers),
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers,
+                },
+            ];
+            if !pressed {
+                // The modifier can be released in the same frame as the click.
+                events.push(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+            }
+            draw(app, events);
+        }
+    };
+
+    click(&mut app, 0, egui::Modifiers::NONE);
+    assert_eq!(app.selected(), vec![files[0].clone()]);
+    click(&mut app, 2, egui::Modifiers::COMMAND);
+    assert_eq!(app.selected(), vec![files[0].clone(), files[2].clone()]);
+    click(&mut app, 1, egui::Modifiers::NONE);
+    assert_eq!(app.selected(), vec![files[1].clone()]);
+    click(&mut app, 3, egui::Modifiers::SHIFT);
+    assert_eq!(app.selected(), files[1..].to_vec());
+    click(&mut app, 2, egui::Modifiers::COMMAND);
+    assert_eq!(app.selected(), vec![files[1].clone(), files[3].clone()]);
+}
+
+#[test]
 fn selection_rules_use_only_visible_current_folder_rows() {
     let root = tempfile::tempdir().unwrap();
     for name in [
