@@ -131,6 +131,8 @@ pub(super) enum Action {
     #[cfg(target_os = "macos")]
     PreviewWithExtension(std::path::PathBuf, egui::Id),
     Shortcut(Command),
+    #[cfg(target_os = "macos")]
+    TypeSelect(String),
     MoveSelection {
         delta: isize,
         extend: bool,
@@ -454,6 +456,14 @@ impl PawCommander {
                 self.open_extensions(Some(path), Some(focus), ctx)
             }
             Action::Shortcut(command) => self.run_shortcut(command, ctx),
+            #[cfg(target_os = "macos")]
+            Action::TypeSelect(text) => {
+                let view = self.folder_view(self.active);
+                let tab = self.tab_mut();
+                if tab.type_select(&text, view, std::time::Instant::now()) {
+                    tab.focus_cursor(ctx);
+                }
+            }
             Action::MoveSelection { delta, extend } => {
                 let view = self.folder_view(self.active);
                 self.tab_mut().move_selection(delta, view, extend);
