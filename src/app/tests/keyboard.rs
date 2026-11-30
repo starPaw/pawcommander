@@ -347,6 +347,7 @@ fn starting_filter_input_blocks_a_later_file_shortcut_in_the_same_frame() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("keep.txt");
     std::fs::write(&path, b"data").unwrap();
+    std::fs::write(root.path().join("other.txt"), b"data").unwrap();
     let ctx = egui::Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx.clone());
     let mut app = PawCommander::new(&cc, Some(root.path().into()));
@@ -365,14 +366,186 @@ fn starting_filter_input_blocks_a_later_file_shortcut_in_the_same_frame() {
         egui::RawInput {
             events: vec![
                 key(egui::Key::F, egui::Modifiers::COMMAND),
+                egui::Event::Text("other".into()),
                 key(egui::Key::Delete, egui::Modifiers::NONE),
             ],
             ..Default::default()
         },
         |ui| {
             app.keyboard(ui.ctx());
+            assert!(ui.input(|input| input.events.contains(&egui::Event::Text("other".into()))));
         },
     );
     assert!(app.tab().focus_filter);
+    assert_eq!(
+        app.selected(),
+        vec![Location::Local(root.path().join("keep.txt"))]
+    );
     assert!(app.dialog.is_none());
+}
+
+#[cfg(target_os = "macos")]
+mod typed_name {
+    use super::*;
+    use egui::{Event, Key, Modifiers};
+
+    fn key(key: Key, pressed: bool, modifiers: Modifiers) -> Event {
+        Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    #[test]
+    fn option_shortcut_and_its_repeat_leave_the_next_unbound_glyph_available() {
+        let root = tempfile::tempdir().unwrap();
+        for name in ["∫-shortcut", "ß-input"] {
+            std::fs::write(root.path().join(name), []).unwrap();
+        }
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = PawCommander::new(&cc, Some(root.path().into()));
+        app.settings.shortcuts = serde_json::from_value(serde_json::json!({
+            "overrides": { "OtherPane": shortcuts::chord(Key::B, Modifiers::ALT) }
+        }))
+        .unwrap();
+        for pane in &mut app.panes {
+            wait_for_directory(pane.tab_mut());
+        }
+        frame(&mut app, &ctx, vec![]);
+        // A held key emits another press and Text before key-up; egui sets repeat.
+        for _ in 0..2 {
+            frame(
+                &mut app,
+                &ctx,
+                vec![key(Key::B, true, Modifiers::ALT), Event::Text("∫".into())],
+            );
+            assert_eq!(app.active, 1);
+            assert!(app.selected().is_empty());
+        }
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                key(Key::B, false, Modifiers::ALT),
+                key(Key::S, true, Modifiers::ALT),
+                Event::Text("ß".into()),
+                key(Key::S, false, Modifiers::ALT),
+            ],
+        );
+        assert_eq!(app.active, 1);
+        assert_eq!(app.selected(), vec![app.tab().path.join("ß-input")]);
+        assert!(app.panes[0].tab().selected.is_empty());
+    }
+
+    fn frame(app: &mut PawCommander, ctx: &egui::Context, events: Vec<Event>) -> egui::FullOutput {
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(960.0, 440.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        eframe::App::raw_input_hook(app, ctx, &mut input);
+        let mut frame = eframe::Frame::_new_kittest();
+        ctx.run_test_ui(input, |ui| eframe::App::ui(app, ui, &mut frame))
+    }
+
+    #[test]
+    fn text_and_tab_target_each_pane_in_order_and_reveal_an_offscreen_unicode_name() {
+        let root = tempfile::tempdir().unwrap();
+        let left = root.path().join("left");
+        let right = root.path().join("right");
+        std::fs::create_dir(&left).unwrap();
+        std::fs::create_dir(&right).unwrap();
+        std::fs::write(left.join("left.txt"), []).unwrap();
+        for index in 0..80 {
+            std::fs::write(right.join(format!("item-{index:02}")), []).unwrap();
+        }
+        std::fs::write(right.join("Zulu-Café.txt"), []).unwrap();
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = PawCommander::new(&cc, Some(left.clone()));
+        app.action(Action::Navigate(1, right.clone().into()), &ctx);
+        for pane in &mut app.panes {
+            wait_for_directory(pane.tab_mut());
+        }
+        app.active = 0;
+        // Use the spelling returned by the filesystem for the path identity.
+        let right_file = app.panes[1]
+            .tab()
+            .entries
+            .iter()
+            .find(|entry| entry.name.starts_with("Zulu-"))
+            .unwrap()
+            .path
+            .clone();
+        let left_file = Location::Local(left.join("left.txt"));
+        frame(&mut app, &ctx, vec![]);
+        let row = app.panes[1].tab().entry_id(&right_file);
+        assert!(!app.panes[1].tab().rendered_rows.contains_key(&row));
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                Event::Text("LEFT".into()),
+                key(Key::Tab, true, Modifiers::NONE),
+                key(Key::Tab, false, Modifiers::NONE),
+                Event::Text("zulu-CAFE\u{301}".into()),
+            ],
+        );
+        assert_eq!(app.active, 1);
+        assert_eq!(app.panes[0].tab().selected, BTreeSet::from([left_file]));
+        assert_eq!(app.selected(), vec![right_file.clone()]);
+        assert_eq!(app.tab().cursor.as_ref(), Some(&right_file));
+        assert!(ctx
+            .read_response(row)
+            .is_some_and(|row| row.interact_rect.is_positive()));
+        frame(&mut app, &ctx, vec![Event::Text("nosuchfile".into())]);
+        assert_eq!(app.selected(), vec![right_file]);
+        assert_eq!(app.tab().path, Location::Local(right));
+    }
+
+    #[test]
+    fn focused_filter_and_newly_opened_palette_keep_their_text() {
+        let root = tempfile::tempdir().unwrap();
+        for name in ["alpha-beta", "beta"] {
+            std::fs::write(root.path().join(name), []).unwrap();
+        }
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = PawCommander::new(&cc, Some(root.path().into()));
+        wait_for_directory(app.tab_mut());
+        let selected = app.tab().path.join("alpha-beta");
+        app.tab_mut().selected.insert(selected.clone());
+        app.tab_mut().focus_filter = true;
+        frame(&mut app, &ctx, vec![]);
+        frame(&mut app, &ctx, vec![Event::Text("beta".into())]);
+        assert_eq!(app.tab().filter, "beta");
+        assert_eq!(app.selected(), vec![selected.clone()]);
+
+        // Release the filter and give the opening batch a file-row context.
+        let row = app.tab().entry_id(&selected);
+        ctx.memory_mut(|memory| memory.request_focus(row));
+        let open = Modifiers::COMMAND | Modifiers::SHIFT;
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                key(Key::P, true, open),
+                key(Key::P, false, open),
+                Event::Text("beta".into()),
+            ],
+        );
+        assert!(app.command_palette.is_some());
+        // No command matches "beta"; Return must keep the palette open.
+        frame(&mut app, &ctx, vec![key(Key::Enter, true, Modifiers::NONE)]);
+        assert!(app.command_palette.is_some());
+        assert_eq!(app.selected(), vec![selected]);
+        assert_eq!(app.tab().filter, "beta");
+    }
 }

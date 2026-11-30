@@ -14,6 +14,18 @@ use crate::tab_drag::DragTab;
 use crate::vfs::Location;
 use eframe::egui;
 
+#[cfg(target_os = "macos")]
+fn name_input(event: &egui::Event) -> Option<&str> {
+    match event {
+        egui::Event::Text(text) | egui::Event::Ime(egui::ImeEvent::Commit(text))
+            if !text.trim().is_empty() && !text.chars().any(char::is_control) =>
+        {
+            Some(text)
+        }
+        _ => None,
+    }
+}
+
 impl PawCommander {
     pub(super) fn run_shortcut(&mut self, command: Command, ctx: &egui::Context) {
         let action = match command {
@@ -231,6 +243,8 @@ impl PawCommander {
     pub(super) fn keyboard(&mut self, ctx: &egui::Context) -> Option<Vec<egui::Event>> {
         let pane_key_presses = std::mem::take(&mut self.pane_key_presses);
         if self.keyboard_blocked(ctx) {
+            #[cfg(target_os = "macos")]
+            self.tab_mut().reset_type_select();
             return None;
         }
         // egui drops a text field's focus on Escape before this update runs.
@@ -248,18 +262,41 @@ impl PawCommander {
                     && ctx.input(|input| input.key_pressed(egui::Key::Escape))));
         let mut actions = Vec::new();
         let mut pane = self.active;
+        #[cfg(target_os = "macos")]
+        let mut names_enabled = !focused
+            && !self.tab().focus_filter
+            && !self.tab().focus_address
+            && !self.focus_toolbar
+            && ctx.input(|input| input.focused && !input.pointer.any_pressed());
+        #[cfg(target_os = "macos")]
+        if !names_enabled {
+            self.tab_mut().reset_type_select();
+        }
         let palette_input = ctx.input_mut(|input| {
             let clipboard_enabled = !focused && input.focused;
             let mut events_after_opening = None;
+            #[cfg(target_os = "macos")]
+            let mut skip_option_text = false;
             if !focused {
                 for (index, event) in pane_key_presses {
                     input.events.insert(index.min(input.events.len()), event);
                 }
             }
             input.events.retain(|event| {
+                // On macOS an Option shortcut may emit a printable glyph immediately
+                // after its key press. Only discard the text paired with a handled key.
+                #[cfg(target_os = "macos")]
+                if std::mem::take(&mut skip_option_text) && matches!(event, egui::Event::Text(_)) {
+                    return false;
+                }
                 if let Some(count) = &mut events_after_opening {
                     *count += 1;
                     return true;
+                }
+                #[cfg(target_os = "macos")]
+                if names_enabled && let Some(text) = name_input(event) {
+                    actions.push(Action::TypeSelect(text.to_owned()));
+                    return false;
                 }
                 let action = if let Some(action) = clipboard_enabled
                     .then(|| file_clipboard_action(event))
@@ -314,7 +351,7 @@ impl PawCommander {
                         Some(Action::ClearSelection)
                     } else {
                         let bookmark_slot = if !focused
-                            && !repeat
+                            && (!repeat || cfg!(target_os = "macos"))
                             && modifiers == egui::Modifiers::ALT
                             && self.settings.shortcuts.command(chord).is_none()
                             && self
@@ -333,8 +370,8 @@ impl PawCommander {
                         } else {
                             None
                         };
-                        if let Some(slot) = bookmark_slot {
-                            Some(Action::BookmarkSlot(slot))
+                        let action = if let Some(slot) = bookmark_slot {
+                            Action::BookmarkSlot(slot)
                         } else {
                             let Some(command) = self
                                 .bound_pane_command(chord)
@@ -342,16 +379,32 @@ impl PawCommander {
                             else {
                                 return true;
                             };
-                            if repeat {
-                                return false;
-                            }
-                            Some(Action::Shortcut(command))
+                            Action::Shortcut(command)
+                        };
+                        #[cfg(target_os = "macos")]
+                        {
+                            skip_option_text =
+                                modifiers.alt && !modifiers.command && !modifiers.ctrl;
                         }
+                        if repeat {
+                            return false;
+                        }
+                        Some(action)
                     }
                 } else {
                     None
                 };
                 if let Some(action) = action {
+                    // Later text in this batch can belong to a newly opened editor or dialog.
+                    #[cfg(target_os = "macos")]
+                    if !matches!(
+                        action,
+                        Action::MoveSelection { .. }
+                            | Action::ClearSelection
+                            | Action::Shortcut(Command::OtherPane)
+                    ) {
+                        names_enabled = false;
+                    }
                     if matches!(action, Action::Shortcut(Command::Palette)) {
                         events_after_opening = Some(0);
                     }
@@ -376,6 +429,10 @@ impl PawCommander {
                 action,
                 Action::Shortcut(Command::EditPath | Command::Filter | Command::FocusToolbar)
             );
+            #[cfg(target_os = "macos")]
+            if !matches!(action, Action::TypeSelect(_)) {
+                self.tab_mut().reset_type_select();
+            }
             self.run_pane_action(action, ctx);
             // The requested control takes focus later in this frame, when rendered.
             if moves_widget_focus {

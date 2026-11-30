@@ -6,6 +6,8 @@
 
 Use one pane for browsing or enable **Dual pane** (`F3`) to keep two locations open. Each pane has its own tabs, history, filter, sort order, and list/grid view. Drag a tab to reorder it or move it to the other pane. Moving the last tab opens a home tab in its place.
 
+On macOS, type the first letters of a file or folder name in the active file pane to select it and scroll it into view. Continue typing to narrow the match, or pause for a second to start a new prefix. Matching ignores case and follows the displayed order. Press `Enter` to open the selected item.
+
 In **Settings**, choose **Side by side** or **Top and bottom** under **Pane layout**. Drag the divider to resize the panes. The **Sidebar** button on the toolbar hides or shows the sidebar. PawCommander remembers the layout, the divider position for each orientation, and sidebar visibility.
 
 PawCommander remembers view changes for each folder. Use the pane controls to choose List or Grid and change sorting, and use **Settings** to set **Density** and show hidden files. Returning to a folder restores its saved choices, even from the other pane.

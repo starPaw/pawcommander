@@ -23,6 +23,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::Instant;
 
+#[cfg(target_os = "macos")]
+mod type_select;
+
 pub(super) struct Tab {
     pub(super) id: u64,
     pub(super) path: Location,
@@ -39,6 +42,8 @@ pub(super) struct Tab {
     pub(super) previous_selection: Option<BTreeMap<Location, EntryIdentity>>,
     pub(super) anchor: Option<Location>,
     pub(super) cursor: Option<Location>,
+    #[cfg(target_os = "macos")]
+    typed_prefix: Option<type_select::TypedPrefix>,
     pub(super) rendered_rows: HashMap<egui::Id, Location>,
     pub(super) scroll_to: Option<Location>,
     pub(super) scroll_offset: f32,
@@ -81,6 +86,8 @@ impl Tab {
             previous_selection: None,
             anchor: None,
             cursor: None,
+            #[cfg(target_os = "macos")]
+            typed_prefix: None,
             rendered_rows: HashMap::new(),
             scroll_to: None,
             scroll_offset: 0.0,
@@ -384,6 +391,8 @@ impl Tab {
         self.reset_and_load(ctx);
     }
     pub(super) fn reset_and_load(&mut self, ctx: &egui::Context) {
+        #[cfg(target_os = "macos")]
+        self.reset_type_select();
         self.has_complete_listing = false;
         self.folder_visit = FolderVisit::CountOnOpen;
         self.selected.clear();
