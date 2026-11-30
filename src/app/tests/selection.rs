@@ -39,19 +39,21 @@ fn list_selection_uses_the_entire_row_when_checkboxes_are_hidden() {
     let mut click = |app: &mut PawCommander, row: usize, modifiers| {
         let pos = positions[row];
         for pressed in [true, false] {
-            draw(
-                app,
-                vec![
-                    egui::Event::ModifiersChanged(modifiers),
-                    egui::Event::PointerMoved(pos),
-                    egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers,
-                    },
-                ],
-            );
+            let mut events = vec![
+                egui::Event::ModifiersChanged(modifiers),
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers,
+                },
+            ];
+            if !pressed {
+                // The modifier can be released in the same frame as the click.
+                events.push(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+            }
+            draw(app, events);
         }
     };
 

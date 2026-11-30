@@ -356,14 +356,29 @@ pub(super) fn entry_widget(
             .is_some_and(|p| check_rect.expand(4.0).contains(p));
     if response.clicked() && ui.memory(|memory| memory.allows_interaction(ui.layer_id())) {
         let pointer = response.clicked_by(egui::PointerButton::Primary);
-        let mut modifiers = if pointer {
-            ui.input(|i| i.modifiers)
+        let modifiers = if pointer {
+            ui.input(|input| {
+                // A modifier can be released later in the same frame as the click.
+                let mut modifiers = input
+                    .events
+                    .iter()
+                    .rev()
+                    .find_map(|event| match event {
+                        egui::Event::PointerButton {
+                            button: egui::PointerButton::Primary,
+                            pressed: false,
+                            modifiers,
+                            ..
+                        } => Some(*modifiers),
+                        _ => None,
+                    })
+                    .unwrap_or(input.modifiers);
+                modifiers.command |= on_checkbox;
+                modifiers
+            })
         } else {
-            egui::Modifiers::NONE
+            egui::Modifiers::COMMAND
         };
-        if !pointer || on_checkbox {
-            modifiers.command = true;
-        }
         tab.choose(index, visible, modifiers);
         if !pointer {
             response.request_focus();
