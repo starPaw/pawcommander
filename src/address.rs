@@ -378,7 +378,6 @@ mod tests {
         let query = "new/CAFE\u{301}";
         assert!(completion.suggestions(query, &current, &ctx).is_empty());
         assert!(cancelled.load(Ordering::Relaxed));
-        assert_eq!(completion.pending.len(), 2);
         let deadline = Instant::now() + Duration::from_secs(3);
         let suggested = loop {
             let mut suggestions = completion.suggestions(query, &current, &ctx);
@@ -393,6 +392,10 @@ mod tests {
         };
         assert_eq!(folded(&suggested.name), "café папка 📂");
         assert!(suggested.path.path().is_dir());
+        // The current result is available while the obsolete read still holds its slot.
+        assert_eq!(completion.pending.len(), 1);
+        assert_eq!(completion.pending[0].parent, old);
+        assert!(completion.pending[0].receiver.is_none());
         assert!(sender
             .send(vec![Suggestion {
                 name: "stale".into(),
