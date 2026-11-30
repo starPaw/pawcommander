@@ -537,11 +537,11 @@ impl eframe::App for PawCommander {
                             folder_views: &self.folder_views,
                             idle: drop_enabled,
                             zed_available,
+                            thumbnails: Some(&mut self.thumbnails),
                         },
                         &mut actions,
                         &mut drop_targets,
                         &mut tab_targets,
-                        Some(&mut self.thumbnails),
                     );
                 }
                 ui.advance_cursor_after_rect(workspace);

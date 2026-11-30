@@ -19,6 +19,19 @@ pub struct FileEntry {
     pub metadata: fs_ops::ListingMetadata,
 }
 
+impl FileEntry {
+    pub(crate) fn is_application(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            self.metadata.application.is_some()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            false
+        }
+    }
+}
+
 impl From<fs_ops::FileEntry> for FileEntry {
     fn from(entry: fs_ops::FileEntry) -> Self {
         Self {
@@ -237,6 +250,8 @@ pub(super) fn visit_sftp_directory(
                     .atime
                     .and_then(|s| UNIX_EPOCH.checked_add(Duration::from_secs(s))),
                 local_file: None,
+                #[cfg(target_os = "macos")]
+                application: None,
                 #[cfg(target_os = "macos")]
                 link_status: None,
                 #[cfg(target_os = "macos")]

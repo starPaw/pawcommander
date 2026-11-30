@@ -1,10 +1,11 @@
+use super::entry_widget::paint_entry_icon;
 use super::{
     entry_widget, fs_ops, list_notice, Action, ColumnNavigation, DirectoryEntries, DropTargets,
     EntryOptions, FileEntry, FolderView, Location, PaneOptions, Tab, COMPACT_FILE_ROW_HEIGHT,
 };
 #[cfg(target_os = "macos")]
 use crate::file_error::{ListingError, ListingErrorKind};
-use crate::{i18n::text, icons, operations::TransferError, theme::paint_focus};
+use crate::{i18n::text, operations::TransferError, theme::paint_focus};
 use eframe::egui::{self, RichText, Vec2};
 use std::collections::BTreeMap;
 use std::sync::{
@@ -44,6 +45,17 @@ impl Drop for Read {
 }
 
 impl Columns {
+    pub(super) fn contains_application(&self, path: &Location) -> bool {
+        path.parent()
+            .and_then(|parent| self.listings.get(&parent))
+            .and_then(|listing| listing.as_ref().ok())
+            .is_some_and(|entries| {
+                entries
+                    .iter()
+                    .any(|entry| &entry.path == path && entry.is_application())
+            })
+    }
+
     pub(super) fn refresh(&mut self) {
         if let Some(read) = &self.worker {
             read.cancelled.store(true, Ordering::Relaxed);
@@ -211,7 +223,7 @@ pub(super) fn show(
     ui: &mut egui::Ui,
     tab: &mut Tab,
     state: &mut Columns,
-    options: PaneOptions<'_>,
+    mut options: PaneOptions<'_>,
     height: f32,
     actions: &mut Vec<Action>,
     drop_targets: &mut DropTargets,
@@ -257,7 +269,7 @@ pub(super) fn show(
                             location,
                             child,
                             state.listings.get(location),
-                            options,
+                            &mut options,
                             drop_targets,
                         ) {
                             actions.push(tab.column_action(options.index, navigation));
@@ -267,7 +279,7 @@ pub(super) fn show(
                 let location = tab.path.clone();
                 column(ui, &location, width, height, |ui| {
                     if ui.clip_rect().is_positive() {
-                        show_current(ui, tab, view, options, actions, drop_targets)
+                        show_current(ui, tab, view, &mut options, actions, drop_targets)
                     } else {
                         tab.visible(view).len()
                     }
@@ -307,7 +319,7 @@ fn show_ancestor(
     location: &Location,
     child: &Location,
     listing: Option<&Result<DirectoryEntries, TransferError>>,
-    options: PaneOptions<'_>,
+    options: &mut PaneOptions<'_>,
     drop_targets: &mut DropTargets,
 ) -> Option<ColumnNavigation> {
     let pane = options.index;
@@ -384,6 +396,7 @@ fn show_ancestor(
     scroll.show_rows(ui, COMPACT_FILE_ROW_HEIGHT, visible.len(), |ui, range| {
         for &index in &visible[range] {
             let entry = &entries[index];
+            let application = entry.is_application();
             let (_, rect) =
                 ui.allocate_space(Vec2::new(ui.available_width(), COMPACT_FILE_ROW_HEIGHT));
             let response = ui.interact(rect, ui.scope_id().with(&entry.path), egui::Sense::click());
@@ -399,12 +412,18 @@ fn show_ancestor(
                     },
                 );
             }
-            let icon = icons::file_icon(&entry.name, entry.is_dir);
             let icon_rect = egui::Rect::from_center_size(
                 rect.left_center() + Vec2::new(12.0, 0.0),
                 Vec2::splat(16.0),
             );
-            icons::paint(ui, icon_rect, icon, icons::tint(icon, palette));
+            paint_entry_icon(
+                ui,
+                entry,
+                icon_rect,
+                options.thumbnails.as_deref_mut(),
+                None,
+                palette,
+            );
             let clip = rect
                 .with_min_x(rect.left() + 24.0)
                 .with_max_x(rect.right() - 4.0);
@@ -429,11 +448,25 @@ fn show_ancestor(
             if entry.is_dir {
                 drop_targets.add(ui, rect, pane, &entry.path, ready);
             }
-            if response.on_hover_text(entry.path.display()).clicked() {
-                navigation = Some(if entry.is_dir {
+            let response = response.on_hover_text(entry.path.display());
+            if response.clicked() {
+                navigation = Some(if entry.is_dir && !application {
                     ColumnNavigation::Browse(entry.path.clone())
                 } else {
                     ColumnNavigation::Reveal(entry.path.clone())
+                });
+            }
+            if application {
+                response.context_menu(|ui| {
+                    if ui.button(text!("Открыть")).clicked() {
+                        navigation = Some(ColumnNavigation::Open(entry.path.clone()));
+                        ui.close();
+                    }
+                    if ui.button(text!("Показать содержимое пакета")).clicked()
+                    {
+                        navigation = Some(ColumnNavigation::Browse(entry.path.clone()));
+                        ui.close();
+                    }
                 });
             }
         }
@@ -450,7 +483,7 @@ fn show_current(
     ui: &mut egui::Ui,
     tab: &mut Tab,
     view: FolderView,
-    options: PaneOptions<'_>,
+    options: &mut PaneOptions<'_>,
     actions: &mut Vec<Action>,
     drop_targets: &mut DropTargets,
 ) -> usize {
@@ -524,7 +557,7 @@ fn show_current(
                         &visible,
                         EntryOptions {
                             columns: None,
-                            thumbnails: None,
+                            thumbnails: options.thumbnails.as_deref_mut(),
                             pane: options.index,
                             split: options.settings.split,
                             grid: false,

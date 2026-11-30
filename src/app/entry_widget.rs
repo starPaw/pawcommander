@@ -7,6 +7,7 @@ use crate::icons;
 use crate::list_columns::{Column, ColumnLayout};
 use crate::theme::{paint_focus, Palette};
 use crate::thumbnails::Thumbnails;
+use crate::vfs::FileEntry;
 use eframe::egui;
 use eframe::egui::{Color32, FontId, Sense, Stroke, Vec2};
 
@@ -22,6 +23,31 @@ pub(super) struct EntryOptions<'a> {
     pub(super) compact: bool,
     pub(super) idle: bool,
     pub(super) zed_available: bool,
+}
+
+pub(super) fn paint_entry_icon(
+    ui: &egui::Ui,
+    entry: &FileEntry,
+    icon_rect: egui::Rect,
+    thumbnails: Option<&mut Thumbnails>,
+    thumbnail_rect: Option<egui::Rect>,
+    colors: Palette,
+) {
+    let application = entry.is_application();
+    let image_rect = if application {
+        Some(icon_rect)
+    } else {
+        thumbnail_rect
+    };
+    if let (Some(thumbnails), Some(rect)) = (thumbnails, image_rect)
+        && !ui.is_sizing_pass()
+        && ui.is_rect_visible(rect)
+        && thumbnails.paint(ui, entry, rect)
+    {
+        return;
+    }
+    let icon = icons::file_icon(&entry.name, entry.is_dir && !application);
+    icons::paint(ui, icon_rect, icon, icons::tint(icon, colors));
 }
 
 pub(super) fn entry_widget(
@@ -48,6 +74,7 @@ pub(super) fn entry_widget(
     } = options;
     let entry = &tab.entries[index];
     let is_dir = entry.is_dir;
+    let application = entry.is_application();
     let path = entry.path.clone();
     #[cfg(target_os = "macos")]
     let git_status = tab.git_snapshot().and_then(|git| git.entry(&path));
@@ -143,20 +170,14 @@ pub(super) fn entry_widget(
     } else {
         egui::Rect::from_min_size(rect.min + Vec2::new(32.0, 6.0), Vec2::splat(24.0))
     };
-    let has_thumbnail = thumbnails.is_some_and(|thumbnails| {
-        let thumbnail_rect = if compact {
+    let thumbnail_rect = grid.then(|| {
+        if compact {
             icon_rect
         } else {
             egui::Rect::from_center_size(icon_rect.center(), Vec2::new(74.0, 46.0))
-        };
-        !ui.is_sizing_pass()
-            && ui.is_rect_visible(thumbnail_rect)
-            && thumbnails.paint(ui, entry, thumbnail_rect)
+        }
     });
-    if !has_thumbnail {
-        let icon = icons::file_icon(&entry.name, entry.is_dir);
-        icons::paint(ui, icon_rect, icon, icons::tint(icon, colors));
-    }
+    paint_entry_icon(ui, entry, icon_rect, thumbnails, thumbnail_rect, colors);
     #[cfg(target_os = "macos")]
     let link_problem = entry
         .metadata
@@ -218,7 +239,8 @@ pub(super) fn entry_widget(
             name_color,
         );
     } else if folder_columns {
-        let end_padding = if is_dir { 19.0 } else { 4.0 };
+        let browsable = is_dir && !application;
+        let end_padding = if browsable { 19.0 } else { 4.0 };
         let clip = egui::Rect::from_min_max(
             rect.left_top() + Vec2::new(57.0, 0.0),
             rect.right_bottom() - Vec2::new(end_padding, 0.0),
@@ -232,7 +254,7 @@ pub(super) fn entry_widget(
                 name_color,
             );
         }
-        if is_dir && rect.width() >= 78.0 {
+        if browsable && rect.width() >= 78.0 {
             ui.painter().text(
                 rect.right_center() - Vec2::new(5.0, 0.0),
                 egui::Align2::RIGHT_CENTER,
@@ -366,6 +388,8 @@ pub(super) fn entry_widget(
         let entry = &tab.entries[index];
         let kind = if entry.is_symlink {
             crate::i18n::text!("Символическая ссылка")
+        } else if application {
+            crate::i18n::text!("Приложение")
         } else if entry.is_dir {
             crate::i18n::text!("Папка")
         } else {
@@ -405,6 +429,14 @@ pub(super) fn entry_widget(
         .context_menu(|ui| {
             if (!archive_member || is_dir) && ui.button(crate::i18n::text!("Открыть")).clicked() {
                 actions.push(open());
+                ui.close();
+            }
+            if application && ui.button(crate::i18n::text!("Показать содержимое пакета")).clicked() {
+                actions.push(if folder_columns {
+                    tab.column_action(pane, ColumnNavigation::Browse(path.clone()))
+                } else {
+                    Action::Navigate(pane, path.clone())
+                });
                 ui.close();
             }
             let local_archive = !is_dir

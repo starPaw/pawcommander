@@ -960,7 +960,7 @@ impl PawCommander {
             self.notice = Some((problem.into(), true));
             return;
         }
-        let directory = entry.is_some_and(|entry| entry.is_dir);
+        let directory = entry.is_some_and(|entry| entry.is_dir && !entry.is_application());
         let browse = if directory {
             Some(location.clone())
         } else {
@@ -1099,7 +1099,7 @@ impl PawCommander {
                 else {
                     return;
                 };
-                let directory = if entry.is_dir {
+                let directory = if entry.is_dir && !entry.is_application() {
                     entry.path.clone()
                 } else if let Some(archive) = entry.path.browse_archive() {
                     archive
@@ -1109,7 +1109,9 @@ impl PawCommander {
                 (directory, None)
             }
             ColumnNavigation::Open(path) => {
-                if tab.entries.iter().any(|entry| entry.path == path) {
+                if tab.entries.iter().any(|entry| entry.path == path)
+                    || self.panes[pane].columns.contains_application(&path)
+                {
                     self.action(Action::Open(pane, path), ctx);
                 }
                 return;

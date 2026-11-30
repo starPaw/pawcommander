@@ -24,6 +24,12 @@ fn main() {
             .flag("-fobjc-arc")
             .compile("paw_image_metadata");
         println!("cargo:rustc-link-lib=framework=ImageIO");
+        let app_icon = "src/macos_application/icon.m";
+        println!("cargo:rerun-if-changed={app_icon}");
+        cc::Build::new()
+            .file(app_icon)
+            .flag("-fobjc-arc")
+            .compile("paw_application_icon");
         let media = "src/preview/media/macos.m";
         println!("cargo:rerun-if-changed={media}");
         cc::Build::new()

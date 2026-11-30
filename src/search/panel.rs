@@ -120,6 +120,10 @@ impl Action {
                         }
                     } else {
                         directory = metadata.is_dir();
+                        #[cfg(target_os = "macos")]
+                        if crate::macos_application::is_bundle(local, &metadata) {
+                            directory = false;
+                        }
                     }
                 }
                 Ok(_) => {}
@@ -739,6 +743,27 @@ mod tests {
             receiver,
         });
         sender
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_local_application_search_result_uses_system_open() {
+        let root = tempfile::tempdir().unwrap();
+        let location = Location::Local(root.path().to_owned());
+        let bundle = location.join("Example.app");
+        fs::create_dir(bundle.path()).unwrap();
+        let target = TabTarget {
+            pane: 0,
+            tab: 1,
+            location,
+        };
+        let validation =
+            Action::Open(bundle.clone(), target).validate(&AtomicBool::default(), || {});
+        assert!(
+            matches!(validation, Some(Validation::Ready(ReadyAction::Open {
+            path, directory: false, ..
+        })) if path == bundle)
+        );
     }
 
     #[test]

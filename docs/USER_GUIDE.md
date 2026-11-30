@@ -18,6 +18,8 @@ Open **Folder tree** in the sidebar to browse the active pane's filesystem or co
 
 Choose **Column view** in the pane controls to browse the current folder alongside up to two of its ancestors. Use Up and Down to select a row, Right to enter a selected folder, and Left to go to its parent. Select a sibling folder in an ancestor column to jump to it. Scroll horizontally when the columns exceed the pane width.
 
+On macOS, `.app` bundles show their system icons in List, Grid, and Column view. Double-click an app, press Enter, or choose **Open** to launch it. To browse the files inside the app, right-click it and choose **Show Package Contents**.
+
 Click a breadcrumb to navigate, or press `Cmd/Ctrl+L` to enter a path. The address editor offers folder completion. `Enter` opens the entered path; `Esc` returns to breadcrumbs. Use the sidebar for common folders and bookmarks.
 
 Choose a language under **Settings → Language**. PawCommander defaults to English and saves your selection. On macOS you can choose **English**, **Русский**, or **Čeština**. File lists and properties use the selected language for dates, numbers, and sizes. Enter search filter dates as `YYYY-MM-DD`.

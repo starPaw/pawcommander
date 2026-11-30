@@ -568,11 +568,11 @@ fn automatic_refresh_and_session_restore_preserve_scroll_in_list_and_grid() {
                             folder_views: &FolderViews::new(),
                             idle: true,
                             zed_available: false,
+                            thumbnails: None,
                         },
                         &mut vec![],
                         &mut DropTargets::default(),
                         &mut TabDropTargets::default(),
-                        None,
                     );
                 });
             },

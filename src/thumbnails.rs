@@ -48,14 +48,25 @@ struct Source {
     path: PathBuf,
     version: Version,
     #[cfg(target_os = "macos")]
+    application: bool,
+    #[cfg(target_os = "macos")]
     smb_mount: Option<[i32; 2]>,
 }
 
 impl Source {
     fn for_entry(entry: &FileEntry) -> Option<Self> {
         let path = entry.path.local()?;
-        let identity = entry.metadata.local_file?;
-        if entry.size > MAX_FILE_BYTES || !image_path_format(path).is_some_and(supports_format) {
+        #[cfg(target_os = "macos")]
+        let (identity, application) = match entry.metadata.application {
+            Some(identity) => (identity, true),
+            None => (entry.metadata.local_file?, false),
+        };
+        #[cfg(not(target_os = "macos"))]
+        let (identity, application) = (entry.metadata.local_file?, false);
+        if !application
+            && (entry.size > MAX_FILE_BYTES
+                || !image_path_format(path).is_some_and(supports_format))
+        {
             return None;
         }
         Some(Self {
@@ -65,6 +76,8 @@ impl Source {
                 modified: entry.modified,
                 identity,
             },
+            #[cfg(target_os = "macos")]
+            application,
             #[cfg(target_os = "macos")]
             smb_mount: entry.metadata.smb_mount,
         })
@@ -252,9 +265,9 @@ impl Thumbnails {
             };
             self.cache.remove(&oldest);
         }
-        let texture = response.image.map(|image| {
-            ctx.load_texture("file-grid-thumbnail", image, egui::TextureOptions::LINEAR)
-        });
+        let texture = response
+            .image
+            .map(|image| ctx.load_texture("file-thumbnail", image, egui::TextureOptions::LINEAR));
         self.cache.insert(
             response.source,
             Cached {
@@ -276,6 +289,10 @@ fn load(source: &Source) -> Option<egui::ColorImage> {
         }
         mount
     };
+    #[cfg(target_os = "macos")]
+    if source.application {
+        return load_application_icon(source, &mount);
+    }
     let mut file = open_regular_source(&source.path).ok()?;
     #[cfg(target_os = "macos")]
     mount.verify_file(&file, &source.path).ok()?;
@@ -299,6 +316,21 @@ fn load(source: &Source) -> Option<egui::ColorImage> {
     #[cfg(target_os = "macos")]
     mount.recheck().ok()?;
     Some(thumbnail)
+}
+
+#[cfg(target_os = "macos")]
+fn load_application_icon(source: &Source, mount: &MutationMount) -> Option<egui::ColorImage> {
+    let same_bundle = || {
+        fs::symlink_metadata(&source.path)
+            .ok()
+            .and_then(|metadata| LocalFileIdentity::for_application(&source.path, &metadata))
+            == Some(source.version.identity)
+    };
+    if !same_bundle() {
+        return None;
+    }
+    let icon = crate::macos_application::icon(&source.path)?;
+    (same_bundle() && mount.recheck().is_ok()).then_some(icon)
 }
 
 fn supports_format(format: ImageFormat) -> bool {
@@ -394,6 +426,22 @@ mod tests {
             .collect();
         thumbnails.finish_frame(ctx);
         textures
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_application_icon_request_rejects_a_replaced_bundle() {
+        let directory = tempfile::tempdir().unwrap();
+        let bundle = directory.path().join("Example.app");
+        fs::create_dir(&bundle).unwrap();
+        let original = source(&bundle).unwrap();
+        assert!(original.application);
+
+        fs::rename(&bundle, directory.path().join("Previous")).unwrap();
+        fs::create_dir(&bundle).unwrap();
+        let replacement = source(&bundle).unwrap();
+        assert!(original != replacement);
+        assert!(load(&original).is_none());
     }
 
     #[test]
