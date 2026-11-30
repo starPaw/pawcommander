@@ -181,6 +181,7 @@ fn custom_columns_scroll_without_losing_rows_or_compact_headers() {
     app.settings.pane_layout.sidebar_visible = false;
     app.settings.list_columns = serde_json::from_value(serde_json::json!({
         "custom": true,
+        "show_selection_checkboxes": false,
         "name_width": 600,
         "columns": [
             {"column":"Extension", "width":100, "visible":true},
@@ -193,6 +194,8 @@ fn custom_columns_scroll_without_losing_rows_or_compact_headers() {
     eframe::App::save(&mut app, &mut storage);
     let restored = eframe::get_value::<Settings>(&storage, PawCommander::SETTINGS_KEY).unwrap();
     assert_eq!(restored.list_columns, app.settings.list_columns);
+    let restored_layout = restored.list_columns.layout(720.0);
+    assert!(!restored_layout.show_selection_checkboxes);
     let path = app.tab().path.clone();
     let row = path.join("item040.txt");
     let entries = (0..100)

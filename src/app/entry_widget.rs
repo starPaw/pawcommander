@@ -137,9 +137,11 @@ pub(super) fn entry_widget(
             egui::StrokeKind::Inside,
         );
     }
+    let show_checkbox = !grid && columns.is_none_or(|layout| layout.show_selection_checkboxes);
+    let checkbox_gutter = if show_checkbox { 24.0 } else { 0.0 };
     let check_rect =
         egui::Rect::from_center_size(rect.left_center() + Vec2::new(15.0, 0.0), Vec2::splat(14.0));
-    if !grid {
+    if show_checkbox {
         ui.painter().rect(
             check_rect,
             3,
@@ -163,12 +165,15 @@ pub(super) fn entry_widget(
         }
     }
     let icon_rect = if compact {
-        let left = if grid { 11.0 } else { 44.0 };
+        let left = if grid { 11.0 } else { 20.0 + checkbox_gutter };
         egui::Rect::from_center_size(rect.left_center() + Vec2::new(left, 0.0), Vec2::splat(16.0))
     } else if grid {
         egui::Rect::from_center_size(rect.center_top() + Vec2::new(0.0, 30.0), Vec2::splat(37.0))
     } else {
-        egui::Rect::from_min_size(rect.min + Vec2::new(32.0, 6.0), Vec2::splat(24.0))
+        egui::Rect::from_min_size(
+            rect.min + Vec2::new(8.0 + checkbox_gutter, 6.0),
+            Vec2::splat(24.0),
+        )
     };
     let thumbnail_rect = grid.then(|| {
         if compact {
@@ -277,7 +282,7 @@ pub(super) fn entry_widget(
             }
             let (padding, align, size, color, value) = match column {
                 Column::Name => (
-                    64.0,
+                    40.0 + checkbox_gutter,
                     egui::Align2::LEFT_CENTER,
                     14.0,
                     name_color,
@@ -345,7 +350,7 @@ pub(super) fn entry_widget(
         );
         actions.push(Action::Focus(pane));
     }
-    let on_checkbox = !grid
+    let on_checkbox = show_checkbox
         && response
             .interact_pointer_pos()
             .is_some_and(|p| check_rect.expand(4.0).contains(p));

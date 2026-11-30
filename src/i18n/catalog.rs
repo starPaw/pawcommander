@@ -1406,6 +1406,7 @@ catalog! {
     "Фильтр по имени…" => ("Filter by name…", "Filtrovat podle názvu…"),
     "Имя" => ("Name", "Název"),
     "Столбцы списка" => ("List columns", "Sloupce seznamu"),
+    "Показывать галочки выделения" => ("Show selection checkboxes", "Zobrazit zaškrtávací políčka výběru"),
     "Расширение" => ("Extension", "Přípona"),
     "Права" => ("Permissions", "Oprávnění"),
     "Владелец" => ("Owner", "Vlastník"),
