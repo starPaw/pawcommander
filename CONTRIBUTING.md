@@ -31,6 +31,8 @@ The UI supports English, Russian, and Czech on macOS. Add static messages to [th
 
 On macOS, `cargo test --locked disposable_https_browse -- --ignored` exercises the WebDAV browser transport against a disposable HTTPS server with Basic authentication. Set `PAWCOMMANDER_TEST_WEBDAV_URL`, `PAWCOMMANDER_TEST_WEBDAV_USER` and `PAWCOMMANDER_TEST_WEBDAV_PASSWORD` for the test process. The collection should contain `hello.txt`, `space name.txt` and `subfolder/nested.txt`. For a private fixture CA, point `CURL_CA_BUNDLE` at its PEM certificate for this run.
 
+To check downloads against the same server, set `PAWCOMMANDER_TEST_WEBDAV_SAMPLE` to a local reference copy of `space name.txt` and run `cargo test --locked disposable_https_download -- --ignored`. The server must provide the file size and a strong ETag and honor `If-Match`. The test compares the downloaded bytes with the reference and checks that a stale version or occupied destination leaves the destination directory intact.
+
 On macOS/Linux with OpenSSH server tools and Python 3:
 
 ```sh

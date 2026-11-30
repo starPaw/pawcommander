@@ -223,11 +223,17 @@ Select files or folders in an SFTP pane and choose **Change permissions** from t
 
 The change applies to the selected regular files and folders. A selected folder's children keep their current modes. An unavailable item or a symbolic link is marked in the preview. If an item changes after the preview or the server denies access, the result history shows the reason for that item. Check any unconfirmed change before trying again after a disconnect.
 
-## Browse WebDAV on macOS
+## Browse and download WebDAV files on macOS
 
 Choose **Connections → WebDAV · Browse** and enter the HTTPS address of your WebDAV folder. In Nextcloud, copy the WebDAV URL from **Files settings**. Enter your username and an app password, then choose **Connect**. [Nextcloud WebDAV guide](https://docs.nextcloud.com/server/latest/user_manual/en/files/access_webdav.html)
 
-Click a folder to see its contents. Use **Parent folder** to go back one level or **Refresh** to fetch the latest listing. This browser provides read-only access. Closing it ends the session.
+Click a folder to see its contents. Use **Parent folder** to go back one level or **Refresh** to fetch the latest listing.
+
+To download a file, first open the destination folder in the active local pane, then open the WebDAV browser. Check the download folder shown above the list and choose **Download** beside the file.
+
+The server must provide a size and a strong ETag for the file. PawCommander requests the listed version and checks its ETag and byte count before saving. If the server reports a version change, choose **Refresh** to see the latest file before retrying. If the local name is occupied, choose another local folder or rename the existing item.
+
+Use **Stop** to cancel a transfer. Closing the browser ends the session. Downloads leave the server file untouched.
 
 ## SMB connections on macOS
 
