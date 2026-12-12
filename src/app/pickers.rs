@@ -110,7 +110,7 @@ impl PawCommander {
                 #[cfg(target_os = "macos")]
                 Command::CompatibleNames => self.can_preview_compatible_names(),
                 #[cfg(target_os = "macos")]
-                Command::CopyToMany => self.can_copy_to_many(),
+                Command::CopyToMany | Command::Distribute => self.can_copy_to_many(),
                 #[cfg(target_os = "macos")]
                 Command::CreateLink => idle && tab.path.local().is_some(),
                 Command::Rename => idle && has_selection && selected.len() == 1,

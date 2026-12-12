@@ -14,13 +14,17 @@ pub(super) struct Budget {
 }
 const MAX_ENTRIES: usize = 100_000;
 
-fn name(hash: &mut Sha256, path: &Path) {
+pub(in crate::vfs) fn name(hash: &mut Sha256, path: &Path) {
     let bytes = path.as_os_str().as_bytes();
     hash.update((bytes.len() as u64).to_le_bytes());
     hash.update(bytes);
 }
 
-fn stamp(hash: &mut Sha256, meta: &EntryMetadata, parent: bool) -> Result<(), TransferError> {
+pub(in crate::vfs) fn stamp(
+    hash: &mut Sha256,
+    meta: &EntryMetadata,
+    parent: bool,
+) -> Result<(), TransferError> {
     match meta {
         EntryMetadata::Local(m) => {
             hash.update([0]);

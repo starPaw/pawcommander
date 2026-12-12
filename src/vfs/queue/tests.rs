@@ -13,6 +13,7 @@ fn setup() -> (tempfile::TempDir, Request) {
     let destination = root.join("target");
     fs::create_dir(&destination).unwrap();
     let request = Request {
+        placement: None,
         sources: vec![Location::Local(a), Location::Local(b)],
         destination: Location::Local(destination),
         kind: TransferKind::Copy,
@@ -214,4 +215,87 @@ fn saved_queue_deferral_releases_a_durable_receipt_without_starting() {
     assert_eq!(offer.count(), 2);
     assert!(!temp.path().join("target/alpha").exists());
     offer.discard().unwrap();
+}
+
+#[test]
+fn placement_saved_queue_restores_disk_checks_and_skips_already_claimed_roots() {
+    let (temp, request) = setup();
+    let extra = request.destination.parent().unwrap().join("another");
+    fs::create_dir(extra.path()).unwrap();
+    let mut inputs = request.sources;
+    for name in ["third", "fourth"] {
+        let file = extra.parent().unwrap().join(name);
+        fs::write(file.path(), b"more").unwrap();
+        inputs.push(file);
+    }
+    let mut progress = Progress::default();
+    let plans =
+        crate::vfs::placement::build(inputs, vec![request.destination, extra], &mut progress)
+            .unwrap()
+            .plan
+            .unwrap();
+    let copy = plans
+        .into_copies()
+        .into_iter()
+        .find(|job| job.len() > 1)
+        .unwrap();
+    let saved = Request {
+        sources: copy.sources(),
+        destination: copy.destination,
+        kind: TransferKind::Copy,
+        verify: true,
+        placement: copy.placement,
+    };
+    let count = saved.sources.len();
+    let manifest = Manifest::build(saved, &mut progress).unwrap();
+    assert!(manifest.valid());
+    let mut journal = journal::write(temp.path(), manifest).unwrap();
+    journal.claim(0).unwrap();
+    drop(journal);
+    let request = one(&temp).request(&[]).unwrap();
+    assert_eq!(request.sources.len() + 1, count);
+    let guard = request.placement.unwrap();
+    let out = request.destination;
+    let plan = transfer_plan(&request.sources, &out, request.kind, &mut progress).unwrap();
+    guard.start(&plan, &out, request.kind).unwrap();
+    fs::rename(out.path(), temp.path().join("detached")).unwrap();
+    fs::create_dir(out.path()).unwrap();
+    assert!(guard.start(&plan, &out, request.kind).is_err());
+}
+
+#[test]
+fn placement_before_write_detects_a_changed_descendant_and_preserves_everything() {
+    let (temp, request) = setup();
+    let extra = request.destination.parent().unwrap().join("another");
+    fs::create_dir(extra.path()).unwrap();
+    let mut progress = Progress::default();
+    let folder = request.sources[1].clone();
+    let preview = crate::vfs::placement::build(
+        vec![folder.clone()],
+        vec![request.destination, extra],
+        &mut progress,
+    )
+    .unwrap();
+    let job = preview.plan.unwrap().into_copies().pop().unwrap();
+    let targets = job.destination.clone();
+    let sources = job.sources();
+    progress.retry = Some(job);
+    progress.resume_directory = Some(temp.path().to_owned());
+    fs::write(folder.join("nested").path(), b"updated nested data").unwrap();
+    let result = crate::vfs::transfer::transfer_with_conflicts(
+        &sources,
+        &targets,
+        TransferKind::Copy,
+        &mut progress,
+        |_| panic!("no conflict"),
+        |_, _| panic!("copy only"),
+    );
+    assert!(result.is_err());
+    assert!(progress.resume_directory.is_none());
+    assert!(progress.copy_verification());
+    assert!(!targets.join("beta").path().exists());
+    assert_eq!(
+        fs::read(folder.join("nested").path()).unwrap(),
+        b"updated nested data"
+    );
 }

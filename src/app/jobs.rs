@@ -1162,7 +1162,12 @@ impl PawCommander {
             ctx,
             TransferRequest {
                 #[cfg(target_os = "macos")]
-                checked_copy: None,
+                checked_copy: request.placement.map(|guard| {
+                    let mut job =
+                        crate::vfs::RetryTransfer::new(request.kind, request.destination.clone());
+                    job.placement = Some(guard);
+                    job
+                }),
                 label: if offer.moving() {
                     crate::i18n::text!("Перенос из очереди")
                 } else {
@@ -1478,6 +1483,7 @@ impl PawCommander {
                             destination: destination.clone(),
                             kind,
                             verify: verify_copies,
+                            placement: checked_copy.as_ref().and_then(|job| job.placement.clone()),
                         },
                         &self.settings.transfer_limits,
                     )

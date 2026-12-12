@@ -21,7 +21,7 @@ pub(crate) struct Route {
 }
 
 pub(crate) struct Plan {
-    copies: Vec<RetryTransfer>,
+    pub(super) copies: Vec<RetryTransfer>,
 }
 impl Plan {
     pub(crate) fn copies(&self) -> &[RetryTransfer] {

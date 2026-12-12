@@ -590,6 +590,21 @@ pub(super) fn transfer_run(
         plan.iter()
             .map(|item| (item.original.clone(), Some(item.target.display()))),
     );
+    #[cfg(target_os = "macos")]
+    let placement = progress
+        .retry
+        .as_ref()
+        .and_then(|job| job.placement.clone());
+    #[cfg(target_os = "macos")]
+    let _placement_lease = if let Some(guard) = &placement {
+        // A byte-resume receipt cannot carry a disk placement constraint.
+        // Keep only whole-root retry and saved-queue recovery for this route.
+        progress.resume_directory = None;
+        progress.set_copy_verification(true);
+        Some(guard.start(&plan, destination, kind)?)
+    } else {
+        None
+    };
     let retry_cancel = progress.cancellation().pausable_scan();
     if let Some(retry) = &mut progress.retry {
         retry.prepare(&plan, &retry_cancel)?;
@@ -754,6 +769,10 @@ pub(super) fn transfer_run(
             && let Some(retry) = &progress.retry
         {
             retry.verify(&item, &cancel)?;
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(guard) = &placement {
+            guard.check(&item, destination, &retry_cancel)?;
         }
         if let Some(retry) = &mut progress.retry {
             retry.begin_attempt(&item, kind == TransferKind::Copy || copy_move);

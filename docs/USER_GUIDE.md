@@ -471,6 +471,16 @@ The history preserves file contents. Restored permissions, dates, ACLs, extended
 
 Expired versions are checked at launch, daily while the app is in use, and when refreshing the list or saving a new retention period. Shortening the period can remove older versions immediately. Turning off automatic versioning leaves expiration active. Locked, damaged or unrecognized records are left alone. Expiration pauses if the storage folder is covered by a protected-folder rule.
 
+## Distribute across disks on macOS
+
+Select files or folders and run **Distribute across disks…** from the Command Palette, or select **Distribute across disks** in **Copy to multiple folders…**. Choose 2–16 separate folders on mounted local disks. Files can come from the Mac or SFTP. Network destinations, links and special files are excluded. A plan accepts up to 4,096 selected roots and 100,000 items including descendants.
+
+**Calculate distribution** checks sizes and free space in the background. The planner tries larger items first and chooses the tightest available fit. Each selected folder stays together. This method may leave an item out even when a different arrangement could fit it. Each folder shows an estimate with an allocation margin and the space that would remain. Folders on the same filesystem and detected sibling APFS volumes share one conservative budget. Replacement never credits space from an existing file. Free space can still change while copying.
+
+Review the numbered destinations and assignments. **Did not fit** items appear first and stay at the source. Use **Edit folders** to adjust the plan, or tick the confirmation and choose **Copy assigned items**. Nothing is moved or split. Each used destination gets an independent, SHA-256 verified job. Standard conflict, protected path and version settings apply.
+
+Each job checks its destination and space again, including before each root. If a folder changes, a different disk is mounted, a source tree changes or space runs short, that job stops. Already completed copies are kept. Review the results before retrying or making a new plan. Saved queue recovery retains the disk checks for unstarted items. Partial files in this mode restart from the beginning because a byte-resume receipt cannot verify this plan.
+
 ## Copy to multiple folders on macOS
 
 Select files or folders in a local or SFTP pane. Open **Settings → Copy to multiple folders…** or find the same command in the command palette. Select from open tabs, bookmarks and SFTP profiles. **Add folder from disk…** opens the macOS picker for a folder on a local disk or mounted volume. Open a specific SFTP folder in a tab before selecting it as a destination.

@@ -19,7 +19,7 @@ mod journal;
 mod service;
 #[cfg(test)]
 mod tests;
-mod versions;
+pub(super) mod versions;
 
 pub(crate) use journal::scan;
 pub(crate) use service::{Deferral, Service, Ticket};
@@ -179,6 +179,8 @@ struct Root {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Manifest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    placement: Option<std::sync::Arc<super::placement::Guard>>,
     created: u64,
     moving: bool,
     verify: bool,
@@ -188,6 +190,7 @@ struct Manifest {
 }
 
 pub(crate) struct Request {
+    pub placement: Option<std::sync::Arc<super::placement::Guard>>,
     pub sources: Vec<Location>,
     pub destination: Location,
     pub kind: TransferKind,
@@ -197,6 +200,7 @@ pub(crate) struct Request {
 impl Manifest {
     fn build(input: Request, progress: &mut Progress) -> Result<Self, TransferError> {
         let Request {
+            placement,
             sources,
             destination,
             kind,
@@ -217,6 +221,7 @@ impl Manifest {
             });
         }
         Ok(Self {
+            placement,
             created: crate::result_history::now(),
             moving: kind == TransferKind::Move,
             verify,
@@ -232,6 +237,9 @@ impl Manifest {
             && !self.roots.is_empty()
             && self.roots.len() <= MAX_ROOTS
             && !(self.moving && self.verify)
+            && self.placement.as_ref().is_none_or(|guard| {
+                !self.moving && self.verify && guard.len() == self.roots.len() && guard.valid()
+            })
             && self
                 .roots
                 .iter()
@@ -282,6 +290,7 @@ impl Offer {
                 TransferKind::Copy
             },
             verify: self.verify(),
+            placement: self.manifest.placement.clone(),
         })
     }
     pub(crate) fn discard(self) -> Result<String, TransferError> {
@@ -368,6 +377,12 @@ impl Receipt {
             return Err(stale());
         }
         progress.checkpoint()?;
+
+        // Version checks can take a long time over SFTP. Verify the disk
+        // again before making this entry ineligible for queue recovery.
+        if let Some(guard) = &record.manifest.placement {
+            guard.check_space(item, destination)?;
+        }
         record.claim(index)
     }
 }

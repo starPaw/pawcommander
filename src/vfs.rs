@@ -31,6 +31,8 @@ mod location;
 pub(crate) mod multi_copy;
 mod mutations;
 mod permissions;
+#[cfg(target_os = "macos")]
+pub(crate) mod placement;
 mod preview;
 #[cfg(target_os = "macos")]
 pub(crate) mod project_cleanup;

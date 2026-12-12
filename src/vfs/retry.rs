@@ -42,6 +42,8 @@ struct Attempt {
 
 #[derive(Clone)]
 pub(crate) struct RetryTransfer {
+    #[cfg(target_os = "macos")]
+    pub(crate) placement: Option<Arc<super::placement::Guard>>,
     pub kind: TransferKind,
     pub destination: Location,
     sources: Vec<Source>,
@@ -78,6 +80,8 @@ impl RetryTransfer {
             indices: HashMap::new(),
             target: None,
             checking: false,
+            #[cfg(target_os = "macos")]
+            placement: None,
         }
     }
 
@@ -93,7 +97,10 @@ impl RetryTransfer {
     }
 
     pub fn weight(&self) -> usize {
-        self.sources.iter().fold(self.len(), |weight, source| {
+        let weight = self.len();
+        #[cfg(target_os = "macos")]
+        let weight = weight.saturating_add(self.placement.as_ref().map_or(0, |guard| guard.len()));
+        self.sources.iter().fold(weight, |weight, source| {
             weight.saturating_add(
                 source
                     .attempt

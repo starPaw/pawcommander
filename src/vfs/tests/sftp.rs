@@ -2479,6 +2479,7 @@ fn openssh_read_only_copy_and_resume() {
                 &ctx,
                 queue_root.clone(),
                 queue::Request {
+                    placement: None,
                     sources: vec![original.clone()],
                     destination: downloaded.clone(),
                     kind: TransferKind::Copy,
