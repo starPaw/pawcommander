@@ -262,6 +262,8 @@ impl PawCommander {
             jobs: JobQueue::default(),
             #[cfg(target_os = "macos")]
             protection: super::protection::Protection::load(cc.storage),
+            #[cfg(target_os = "macos")]
+            versions: super::versions::Versions::load(cc.storage),
             notice: bookmark_shortcut_conflict.then(|| {
                 (
                     crate::i18n::text!(

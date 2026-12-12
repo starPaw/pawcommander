@@ -88,6 +88,8 @@ mod tabs;
 mod toolbar;
 mod transfer_limits;
 #[cfg(target_os = "macos")]
+mod versions;
+#[cfg(target_os = "macos")]
 mod volumes;
 #[cfg(target_os = "macos")]
 mod webdav_browser;
@@ -169,6 +171,8 @@ pub struct PawCommander {
     jobs: JobQueue,
     #[cfg(target_os = "macos")]
     protection: protection::Protection,
+    #[cfg(target_os = "macos")]
+    versions: versions::Versions,
     notice: Option<(String, bool)>,
     history: History,
     recovery: crate::recovery::Recovery,
@@ -678,6 +682,11 @@ impl eframe::App for PawCommander {
             self.protection.show(ctx, self.jobs.is_busy());
             return;
         }
+        #[cfg(target_os = "macos")]
+        if self.versions.open {
+            self.show_versions(ctx);
+            return;
+        }
         if self.dialog.is_none()
             && let Some(transfer) = self.jobs.transfer_mut()
             && let Some(conflict) = &mut transfer.conflict
@@ -798,6 +807,8 @@ impl eframe::App for PawCommander {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         #[cfg(target_os = "macos")]
         self.protection.save(storage);
+        #[cfg(target_os = "macos")]
+        self.versions.save(storage);
         #[cfg(target_os = "macos")]
         sftp_access::save(storage, &self.settings.sftp_access);
         // Leave readable paths for older builds and if the session cannot be decoded.

@@ -425,6 +425,18 @@ Review the paths and estimated allocated sizes. No folders are selected initiall
 
 Stop active builds before proceeding. Mark the folders you intend to move, choose **Review selected** and confirm **Move to trash**. All contents move together, including any personal files you added. The queue checks the selection again and stops on a change or an error. **Stop** leaves previously completed items in the Trash. Check **Result history** for original paths and recovery messages. If needed, drag a folder back from the Trash to its original parent. PawCommander never empties the Trash.
 
+## File versions on macOS
+
+Open **Settings → File versions**, turn on **Save files before replacement**, select 7, 30 or 90 days and choose **Save version settings**. This option starts off. It stores file contents, names, original paths and timestamps locally on this Mac, including contents from SFTP. Copies have no additional encryption. The store is in `~/Library/Application Support/PawCommander/recovery/versions-v1`.
+
+PawCommander saves the previous contents before replacing a regular file during a copy, move, resumed transfer, synchronization, archive update or extraction, or an SFTP editor upload. If the private copy cannot be written and verified with SHA-256, replacement stops. Completed items in a batch stay complete. A later cancellation or error can leave a verified version in the list. With versioning enabled, a sync replacement of an existing folder or symbolic link stops because it cannot be saved as a single regular file.
+
+Find the original path in **File versions**, choose **Restore…** and review the path, time and size. For an SFTP file, select the same account, host and port in the active pane first. Restoration requires the original parent directory. It can recreate an absent file and saves one version of an existing file before replacing it, even when automatic versioning is off. Protected-folder approval and read-only SFTP restrictions still apply.
+
+The history preserves file contents. Restored permissions, dates, ACLs, extended attributes and resource forks may differ. Restoration to mounted SMB shares is unavailable. Deletion, plain renames, Git operations, external programs and changes made outside PawCommander do not create versions.
+
+Expired versions are checked at launch, daily while the app is in use, and when refreshing the list or saving a new retention period. Shortening the period can remove older versions immediately. Turning off automatic versioning leaves expiration active. Locked, damaged or unrecognized records are left alone. Expiration pauses if the storage folder is covered by a protected-folder rule.
+
 ## Protected folders on macOS
 
 Open a local or SFTP folder, choose **Settings → Protected folders** and press **Protect current folder**. The list belongs to this application profile and stays on this Mac when portable preferences are transferred. Wait for the operation queue to finish before changing the list. Removing a rule requires a separate confirmation.

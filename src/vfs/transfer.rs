@@ -1715,6 +1715,12 @@ pub(super) fn publish_checked_replacement_with_rollback(
     rollback: impl FnOnce(&Location, &Location, &TransferError) -> Result<(), TransferError>,
 ) -> Result<(), TransferError> {
     check(target)?;
+    #[cfg(target_os = "macos")]
+    let mut version = super::versions::before_replace(target)?;
+    #[cfg(target_os = "macos")]
+    if version.is_some() {
+        check(target)?;
+    }
     let backup = staging.join("previous");
     // A lost SFTP reply can hide a successful rename. Preserve the staging
     // directory until the old file is either restored or safely replaced.
@@ -1731,6 +1737,11 @@ pub(super) fn publish_checked_replacement_with_rollback(
     *preserve = true;
     let result = (|| {
         check(&backup)?;
+        #[cfg(target_os = "macos")]
+        if let Some(version) = &mut version {
+            version.verify(&backup)?;
+            check(&backup)?;
+        }
         if !entry_metadata(payload)?.is_some_and(|meta| meta.is_file()) {
             return Err(PublicationError::PayloadNotRegular(payload.clone()).into());
         }

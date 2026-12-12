@@ -306,6 +306,11 @@ impl Execution<'_> {
                 if let Some(source) = &deletion_source {
                     source.verify_absent(name)?;
                 }
+                let mut version = if row.change == SyncChange::Replace {
+                    crate::vfs::versions::before_replace(&target)?
+                } else {
+                    None
+                };
                 let backup_folder = staging.join("previous");
                 let backup_scope = if let Some(mount) = destination_mount {
                     let backup = stage.exclusive_directory(OsStr::new("previous"))?;
@@ -347,6 +352,12 @@ impl Execution<'_> {
                     parent.verify()?;
                     backup.verify()?;
                     cancel.check()?;
+                    if let Some(version) = &mut version {
+                        version.verify(&backup.location.join(name))?;
+                        parent.verify()?;
+                        backup.verify()?;
+                        cancel.check()?;
+                    }
                     if row.change == SyncChange::Replace {
                         stage.verify()?;
                         stage.rename(incoming.as_os_str(), &parent, name)?;

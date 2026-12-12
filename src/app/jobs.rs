@@ -774,6 +774,8 @@ impl PawCommander {
             let history = self.history.sender();
             let history_label = label.clone();
             let recovery_directory = self.recovery.directory();
+            #[cfg(target_os = "macos")]
+            let (versioned, versions_root) = self.versions.policy(recovery_directory.clone());
             let recovery_description = description.clone();
             #[cfg(target_os = "macos")]
             let remote_save = matches!(&work, JobWork::RemoteSave(_));
@@ -832,13 +834,22 @@ impl PawCommander {
                     }
                 };
                 let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    #[cfg(target_os = "macos")]
+                    let versions_cancel = reporter.cancellation();
                     let execute = || match pending.as_ref() {
                         Some(pending) => pending.run(|| work.run(&mut reporter)),
                         None => Ok(work.run(&mut reporter)),
                     };
                     #[cfg(target_os = "macos")]
                     {
-                        access.run(execute)
+                        access.run(|| {
+                            crate::vfs::versions::run(
+                                versioned,
+                                versions_root,
+                                versions_cancel,
+                                execute,
+                            )
+                        })
                     }
                     #[cfg(not(target_os = "macos"))]
                     {
@@ -1463,7 +1474,7 @@ impl PawCommander {
 
     pub(super) fn conflict_open(&self) -> bool {
         #[cfg(target_os = "macos")]
-        if self.protection.active() {
+        if self.protection.active() || self.versions.open {
             return true;
         }
         self.jobs
@@ -1474,6 +1485,8 @@ impl PawCommander {
     pub(super) fn poll(&mut self, ctx: &egui::Context) {
         #[cfg(target_os = "macos")]
         self.protection.poll();
+        #[cfg(target_os = "macos")]
+        self.poll_versions(ctx);
         self.poll_transfer();
         if self.conflict_open() && self.dialog_file_focus.is_none() {
             self.remember_dialog_file_focus(ctx);

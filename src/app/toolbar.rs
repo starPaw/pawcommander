@@ -100,6 +100,16 @@ impl PawCommander {
                             }
                             #[cfg(target_os = "macos")]
                             {
+                                let versions = ui.add_enabled(
+                                    !self.conflict_open() && !self.jobs.is_busy(),
+                                    egui::Button::new(crate::i18n::text!("Версии файлов")),
+                                );
+                                paint_focus(ui, &versions, 5);
+                                if versions.clicked() {
+                                    self.versions.manage();
+                                    ctx.request_repaint();
+                                    ui.close();
+                                }
                                 let protection = ui.add_enabled(
                                     !self.conflict_open(),
                                     egui::Button::new(crate::i18n::text!("Защищённые папки")),

@@ -118,6 +118,10 @@ impl Protection {
         };
     }
 
+    pub(super) fn version_roots(&self) -> Option<Vec<Root>> {
+        (!self.invalid).then(|| self.roots.clone())
+    }
+
     pub(super) fn active(&self) -> bool {
         self.manager.is_some() || self.question.is_some()
     }

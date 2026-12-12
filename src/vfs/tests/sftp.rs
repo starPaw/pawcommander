@@ -2478,6 +2478,68 @@ fn openssh_read_only_copy_and_resume() {
             "{error:?}"
         );
     };
+    // Round-trip a remote file through a private local version. A blocked
+    // restore must never consume the version or write via the cached session.
+    {
+        use crate::vfs::versions;
+        let archive = root.join("versions-v1");
+        let remote_folder = output.with_path(root.join("version-target"));
+        fs::create_dir(remote_folder.path()).unwrap();
+        let target = remote_folder.join("edit.bin");
+        let local_file = local.join("edit.bin");
+        fs::write(target.path(), b"previous remote bytes").unwrap();
+        fs::write(local_file.path(), b"new remote bytes").unwrap();
+        let mut progress = Progress::default();
+        access.run(|| {
+            versions::run(true, Some(archive.clone()), progress.cancellation(), || {
+                transfer_with_conflicts(
+                    std::slice::from_ref(&local_file),
+                    &remote_folder,
+                    TransferKind::Copy,
+                    &mut progress,
+                    |_| {
+                        Ok(Answer {
+                            decision: Decision::Replace,
+                            apply_to_group: false,
+                        })
+                    },
+                    |_, _| {},
+                )
+                .unwrap();
+            })
+        });
+        let list = || {
+            versions::scan(
+                &archive,
+                30,
+                crate::result_history::now(),
+                Some(&[]),
+                &mut Progress::default(),
+            )
+            .unwrap()
+            .rows
+        };
+        let mut rows = list();
+        assert_eq!(rows.len(), 1);
+        let row = rows.pop().unwrap();
+        assert!(row.target.sftp_endpoint().unwrap().key.is_none());
+        assert_eq!(row.destination(&remote_folder), Some(target.clone()));
+        assert!(row.destination(&input).is_none());
+        let mut denied_access = access.clone();
+        denied_access.set(Account::from(&writer), true);
+        denied(
+            denied_access
+                .run(|| versions::restore(&archive, &row, &target, &mut Progress::default()))
+                .unwrap_err(),
+        );
+        assert_eq!(fs::read(target.path()).unwrap(), b"new remote bytes");
+        assert_eq!(list().len(), 1);
+        access
+            .run(|| versions::restore(&archive, &row, &target, &mut Progress::default()))
+            .unwrap();
+        assert_eq!(fs::read(target.path()).unwrap(), b"previous remote bytes");
+        assert_eq!(list().len(), 2);
+    }
     access.set(Account::from(&writer), true);
     access.run(|| {
         denied(create_directory(&output, "blocked").unwrap_err());

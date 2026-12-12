@@ -53,6 +53,8 @@ mod transfer;
 mod undo;
 #[cfg(target_os = "macos")]
 pub(crate) mod usage;
+#[cfg(target_os = "macos")]
+pub(crate) mod versions;
 
 use std::fmt;
 

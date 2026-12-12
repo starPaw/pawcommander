@@ -61,7 +61,7 @@ impl Root {
         same_space(&self.selected, folder) && self.selected.path() == folder.path()
     }
 
-    fn covers(&self, entry: &Location) -> bool {
+    pub(crate) fn covers(&self, entry: &Location) -> bool {
         same_space(&self.selected, entry)
             && (overlap(self.selected.path(), entry.path())
                 || overlap(self.resolved.path(), entry.path()))
