@@ -371,6 +371,21 @@ pub(in crate::vfs) fn check_sftp(root: &Location) {
     );
     assert_eq!(fs::read(existing.path()).unwrap(), bytes);
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
+    let payload = "# Тест\nSaved from clipboard".as_bytes();
+    let paste = || {
+        job(
+            &directory,
+            "pasted.md",
+            Source::Clipboard(Arc::from(payload)),
+        )
+    };
+    paste().create(&mut Progress::default()).unwrap();
+    assert!(paste().create(&mut Progress::default()).is_err());
+    assert_eq!(
+        fs::read(directory.join("pasted.md").path()).unwrap(),
+        payload
+    );
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 3);
     let absent = directory.join("vanished.txt");
     let error = save_template(
         "Missing remote template".into(),

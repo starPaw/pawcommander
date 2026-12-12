@@ -565,6 +565,8 @@ pub(super) fn entry_widget(
                 (crate::i18n::text!("Копировать"), Action::Copy(false), true),
                 (crate::i18n::text!("Вырезать"), Action::Copy(true), true),
                 (crate::i18n::text!("Вставить"), Action::Paste(false), idle),
+                #[cfg(target_os = "macos")]
+                (crate::i18n::text!("Вставить как файл"), Action::PasteAsFile(None), idle && !tab.path.is_archive()),
                 (
                     crate::i18n::text!("Переименовать…"),
                     Action::Rename,

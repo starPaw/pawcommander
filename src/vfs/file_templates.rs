@@ -85,6 +85,7 @@ pub(crate) enum Source {
         encoding: TextEncoding,
     },
     File(Location),
+    Clipboard(Arc<[u8]>),
     Stored {
         title: String,
         payload: Arc<str>,
@@ -97,6 +98,7 @@ impl Source {
         match self {
             Self::Text { value, encoding } => encoding.bytes(&value),
             Self::File(source) => read_source(&source, progress),
+            Self::Clipboard(bytes) => Ok(bytes.to_vec()),
             Self::Stored { title, payload } => {
                 if payload.len() > MAX_ENCODED_BYTES {
                     return Err(FileTemplateError::SavedPayloadTooLarge(title).into());
@@ -196,6 +198,9 @@ pub(crate) fn save_template(
     let capture = (|| {
         validate_filename(&filename)?;
         let bytes = source.bytes(progress)?;
+        if bytes.len() > MAX_BYTES {
+            return Err(FileTemplateError::TooLarge(None).into());
+        }
         let payload = STANDARD.encode(bytes).into();
         progress.check_cancelled()?;
         Ok(payload)

@@ -32,6 +32,8 @@ pub enum Command {
     FileShelf,
     #[cfg(target_os = "macos")]
     AddToShelf,
+    #[cfg(target_os = "macos")]
+    PasteAsFile,
     OtherPane,
     Preview,
     QuickLook,
@@ -82,7 +84,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 15 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 43 + 16 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
@@ -108,6 +110,8 @@ impl Command {
         Self::FileShelf,
         #[cfg(target_os = "macos")]
         Self::AddToShelf,
+        #[cfg(target_os = "macos")]
+        Self::PasteAsFile,
         Self::OtherPane,
         Self::Preview,
         Self::QuickLook,
@@ -185,6 +189,8 @@ impl Command {
             Self::FileShelf => text!("Полка файлов"),
             #[cfg(target_os = "macos")]
             Self::AddToShelf => text!("Добавить на полку"),
+            #[cfg(target_os = "macos")]
+            Self::PasteAsFile => text!("Вставить как файл"),
             Self::OtherPane => text!("Переключить панель"),
             Self::Preview => text!("Панель сведений"),
             Self::QuickLook => text!("Быстрый просмотр"),
@@ -311,8 +317,8 @@ impl Profile {
             FolderJump => (CMD_SHIFT, Key::J),
             #[cfg(target_os = "macos")]
             CustomActions | SyncFolders | CreateLink | FindDuplicates | DiskUsage | Collections
-            | NewFile | CompatibleNames | MountedVolumes | Help | LinkNavigation | FileShelf
-            | AddToShelf => return None,
+            | NewFile | PasteAsFile | CompatibleNames | MountedVolumes | Help | LinkNavigation
+            | FileShelf | AddToShelf => return None,
             Preview
             | EditInZed
             | OpenTerminal

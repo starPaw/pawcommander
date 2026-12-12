@@ -95,6 +95,12 @@ On macOS, drag SFTP files and folders to Finder or another app that accepts file
 
 Wayland outgoing drag uses the window's active pointer press and requires `wl_data_device_manager` version 3. It does not require the clipboard's data-control extension. Wayland clipboard copy/cut/paste separately needs `ext-data-control` or `wlr-data-control` as described above.
 
+## Paste as file on macOS
+
+Choose **Paste as file** from the command palette or Settings to capture one clipboard item in the active local or SFTP folder. Save plain text up to 4 MiB as a UTF-8 TXT or Markdown file. PNG, TIFF and JPEG clipboard images become PNG files. Image limits are 128 MiB of input, 16,384 pixels per side, 32 megapixels and 32 MiB for the resulting PNG.
+
+Check the destination and file name, then select **Create**. An occupied name keeps the draft for another attempt. The dialog keeps its original snapshot if the clipboard changes later. Use regular Paste for files copied in Finder.
+
 ## File shelf on macOS
 
 Select local or SFTP files and folders and choose **Add to shelf** from the context menu or command palette. Repeat in other folders. **Settings → File shelf** hides or shows the list for this session. Removing a reference or clearing the shelf leaves the originals in place. If names overlap or the list contains a folder and its descendants, remove conflicting entries first.

@@ -185,6 +185,8 @@ pub(super) enum Action {
     #[cfg(target_os = "macos")]
     NewFile(Option<egui::Id>),
     #[cfg(target_os = "macos")]
+    PasteAsFile(Option<egui::Id>),
+    #[cfg(target_os = "macos")]
     CreateLink,
     Rename,
     CreateArchive,
@@ -703,6 +705,8 @@ impl PawCommander {
             }
             #[cfg(target_os = "macos")]
             Action::NewFile(return_focus) => self.open_new_file(return_focus, ctx),
+            #[cfg(target_os = "macos")]
+            Action::PasteAsFile(return_focus) => self.open_paste_as_file(return_focus, ctx),
             Action::NewFolder if !self.conflict_open() => {
                 self.remember_dialog_file_focus(ctx);
                 self.dialog = Some(Dialog::NewFolder {
