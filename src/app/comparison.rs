@@ -22,6 +22,8 @@ pub(super) enum ComparisonBody {
     #[cfg(target_os = "macos")]
     Usage(super::disk_usage::DiskUsage),
     #[cfg(target_os = "macos")]
+    ProjectCleanup(Box<super::project_cleanup::ProjectCleanup>),
+    #[cfg(target_os = "macos")]
     Volumes,
     #[cfg(target_os = "macos")]
     SettingsTransfer(Box<super::settings_transfer::SettingsTransfer>),
@@ -54,6 +56,8 @@ pub(super) enum ComparisonResponse {
     ApplyCompatibleNames(Box<crate::vfs::compatible_names::Plan>),
     #[cfg(target_os = "macos")]
     TrashDuplicates(Box<crate::vfs::duplicates::TrashPlan>),
+    #[cfg(target_os = "macos")]
+    TrashProjectFolders(Box<crate::vfs::project_cleanup::Plan>),
     #[cfg(target_os = "macos")]
     RevealItem(Location),
     #[cfg(target_os = "macos")]
@@ -103,6 +107,8 @@ impl ComparisonDialog {
             #[cfg(target_os = "macos")]
             ComparisonBody::Usage(view) => view.poll(),
             #[cfg(target_os = "macos")]
+            ComparisonBody::ProjectCleanup(view) => view.poll(),
+            #[cfg(target_os = "macos")]
             ComparisonBody::Volumes => {}
             #[cfg(target_os = "macos")]
             ComparisonBody::SettingsTransfer(view) => view.poll(),
@@ -141,6 +147,8 @@ impl ComparisonDialog {
             ComparisonBody::Duplicates(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::Usage(view) => view.show(ctx),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::ProjectCleanup(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::Volumes => return volumes.show(ctx, file_work),
             #[cfg(target_os = "macos")]
@@ -225,6 +233,9 @@ impl PawCommander {
                 self.enqueue_compatible_names(*plan, ctx)
             }
             ComparisonResponse::TrashDuplicates(plan) => self.enqueue_duplicate_trash(*plan, ctx),
+            ComparisonResponse::TrashProjectFolders(plan) => {
+                self.enqueue_project_cleanup(*plan, ctx)
+            }
             ComparisonResponse::RevealItem(path) => self.reveal_search_result(path, ctx),
             ComparisonResponse::OpenVolume(path) => {
                 self.action(super::Action::Navigate(self.active, path.into()), ctx)

@@ -30,6 +30,8 @@ mod location;
 mod mutations;
 mod permissions;
 mod preview;
+#[cfg(target_os = "macos")]
+pub(crate) mod project_cleanup;
 mod read_scope;
 #[cfg(target_os = "macos")]
 pub(crate) mod resume_copy;

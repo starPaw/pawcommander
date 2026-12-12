@@ -210,6 +210,8 @@ pub(super) enum Action {
     #[cfg(target_os = "macos")]
     DiskUsage(Option<egui::Id>),
     #[cfg(target_os = "macos")]
+    ProjectCleanup(Option<egui::Id>),
+    #[cfg(target_os = "macos")]
     MountedVolumes,
     #[cfg(target_os = "macos")]
     OfflineCatalog,
@@ -911,6 +913,8 @@ impl PawCommander {
             Action::FindDuplicates(return_focus) => self.open_duplicates(return_focus, ctx),
             #[cfg(target_os = "macos")]
             Action::DiskUsage(return_focus) => self.open_disk_usage(return_focus, ctx),
+            #[cfg(target_os = "macos")]
+            Action::ProjectCleanup(return_focus) => self.open_project_cleanup(return_focus, ctx),
             #[cfg(target_os = "macos")]
             Action::Collections(return_focus) => self.open_collections(return_focus, ctx),
             #[cfg(target_os = "macos")]

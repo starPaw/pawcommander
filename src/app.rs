@@ -62,6 +62,8 @@ mod paste_file;
 mod permissions;
 mod persistence;
 mod pickers;
+#[cfg(target_os = "macos")]
+mod project_cleanup;
 mod quick_look;
 mod search;
 mod selection;
