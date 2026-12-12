@@ -32,6 +32,7 @@ pub(super) fn place_button(ui: &mut egui::Ui, label: &str, selected: bool) -> bo
         (key!("Тома и диски"), Icon::Drive),
         (key!("Подключённые тома…"), Icon::Drive),
         (key!("Каталог дисков"), Icon::Drive),
+        (key!("Снимки папок"), Icon::Folder),
         (key!("Носители"), Icon::Drive),
     ]
     .into_iter()
@@ -472,6 +473,11 @@ impl PawCommander {
                                 if place_button(ui, crate::i18n::text!("Каталог дисков"), false)
                                 {
                                     actions.push(Action::OfflineCatalog);
+                                }
+                                #[cfg(target_os = "macos")]
+                                if place_button(ui, crate::i18n::text!("Снимки папок"), false)
+                                {
+                                    actions.push(Action::FolderSnapshots);
                                 }
                                 #[cfg(target_os = "linux")]
                                 if place_button(

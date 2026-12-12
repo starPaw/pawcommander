@@ -1,4 +1,5 @@
 mod catalog;
+mod snapshots;
 
 use super::{
     comparison::ComparisonBody, comparison::ComparisonDialog, comparison::ComparisonResponse,
@@ -20,6 +21,7 @@ use std::{
 pub(super) struct VolumeBrowser {
     rows: Vec<Volume>,
     catalog: catalog::Browser,
+    snapshots: snapshots::Browser,
     worker: Option<Worker>,
     confirmation: Option<EjectTarget>,
     notice: Option<(String, bool)>,
@@ -41,7 +43,7 @@ pub(super) fn wait_for_eject() -> &'static str {
 
 impl VolumeBrowser {
     pub(super) fn stop_catalog(&self) -> bool {
-        self.catalog.stop()
+        self.catalog.stop() || self.snapshots.stop()
     }
 
     pub(super) fn ejecting(&self) -> bool {
@@ -81,6 +83,7 @@ impl VolumeBrowser {
 
     fn poll(&mut self) -> Option<Vec<PathBuf>> {
         self.catalog.poll();
+        self.snapshots.poll();
         let worker = self.worker.as_ref()?;
         let result = match worker.reply.try_recv() {
             Ok(result) => result,
@@ -125,6 +128,13 @@ impl VolumeBrowser {
     }
 
     pub(super) fn show(&mut self, ctx: &egui::Context, file_work: bool) -> ComparisonResponse {
+        if self.snapshots.visible {
+            return if self.snapshots.show(ctx, file_work) {
+                ComparisonResponse::Close
+            } else {
+                ComparisonResponse::Open
+            };
+        }
         if self.catalog.visible {
             return match self.catalog.show(ctx) {
                 catalog::Response::Open => ComparisonResponse::Open,
@@ -255,6 +265,15 @@ fn size(bytes: Option<u64>) -> String {
 }
 
 impl PawCommander {
+    pub(super) fn open_folder_snapshots(&mut self, ctx: &egui::Context) {
+        if self.volumes.ejecting() || self.conflict_open() || self.comparison.is_some() {
+            return;
+        }
+        let path = self.tab().path.local().map(Path::to_owned);
+        self.volumes.snapshots.open(ctx, path);
+        self.comparison = Some(ComparisonDialog::new(ComparisonBody::Volumes, None, ctx));
+    }
+
     pub(super) fn open_offline_catalog(&mut self, ctx: &egui::Context) {
         if self.volumes.ejecting() || self.conflict_open() {
             return;
@@ -278,6 +297,7 @@ impl PawCommander {
         if self.volume_file_work_active()
             || self.volumes.worker.is_some()
             || self.volumes.catalog.visible
+            || self.volumes.snapshots.visible
         {
             return;
         }

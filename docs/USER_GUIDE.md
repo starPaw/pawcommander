@@ -367,6 +367,18 @@ After reconnecting, choose **Update index…**. PawCommander identifies the volu
 
 The catalog holds 128 indexes. A scan is limited to 2,000,000 entries, 256 MiB of index data, 128 folder levels and 4,096 bytes per path. The skipped count includes protected directories, links, special files and other mounted volumes. The scan does not follow symbolic links.
 
+## Folder snapshots on macOS
+
+Open a local folder in the active pane. Choose **Devices → Folder snapshots → Save snapshot…** in the sidebar. Check the folder and privacy notice before confirming. Each capture has its own date and short ID. Keep multiple snapshots of a folder to compare its current state with different dates.
+
+**Privacy:** Snapshots are unencrypted files under `~/Library/Application Support/PawCommander/Folder Snapshots`. They include the folder path, relative paths including hidden names, volume and file identifiers, permissions, logical and allocated sizes, and timestamps. File contents and link targets are never read. The app uses owner-only permissions and rejects extended access control lists on the snapshot directory or files. Save only names and metadata you want to keep on this Mac. Choose **Remove snapshot…** and confirm to remove one saved measurement. This leaves the original files untouched. You can remove a snapshot even when its source disk is offline.
+
+In the original folder, choose **Compare with folder…** beside the desired date. The app verifies the identity of the folder and reads the current metadata without saving another snapshot. Select **Added**, **Missing**, **Modified** or **Unreadable** to inspect relative paths. Modified includes changes to type, file identity, permissions, size or timestamps. Renaming a file produces a missing and an added path. Changing children can also change the parent folder’s metadata. Matching metadata does not guarantee identical content.
+
+Scans include hidden items and the metadata of symbolic links. Links are never followed. Special files, other mounted filesystems and inaccessible or unstable subfolders appear under **Unreadable**. Their descendants are excluded on both sides. A scan is a sequence of observations. Avoid editing the tree while it runs. If the root identity or directory listing changes, refresh and try again. **Stop** cancels work between filesystem calls. Older measurements stay available.
+
+The store holds 128 snapshots. Each capture supports up to 250,000 objects, 128 directory levels, 4,096 bytes per relative path, 32 MiB of combined path bytes and 128 MiB of encoded data.
+
 ## Analyze disk usage on macOS
 
 Open a local folder and choose **Analyze disk usage** from Settings or the command palette. **Size tree** shows each folder's total and lets you expand its children. **Largest files** ranks regular files by allocated space and shows exact allocated bytes and file length in the tooltip. **Disk map** uses area to show relative sizes. Select a folder tile to inspect that branch, or use **Parent folder** to return. The map groups smaller entries under **Other entries**.
