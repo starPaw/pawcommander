@@ -36,6 +36,8 @@ pub(super) enum ComparisonBody {
     #[cfg(target_os = "macos")]
     TimeMachine(Box<super::time_machine::Browser>),
     #[cfg(target_os = "macos")]
+    ArchiveSearch(Box<super::archive_search::Browser>),
+    #[cfg(target_os = "macos")]
     OfflineSftp(Box<super::offline_sftp::Browser>),
     #[cfg(target_os = "macos")]
     SettingsTransfer(Box<super::settings_transfer::SettingsTransfer>),
@@ -195,6 +197,8 @@ impl ComparisonDialog {
             #[cfg(target_os = "macos")]
             ComparisonBody::TimeMachine(view) => view.poll(),
             #[cfg(target_os = "macos")]
+            ComparisonBody::ArchiveSearch(view) => view.poll(),
+            #[cfg(target_os = "macos")]
             ComparisonBody::OfflineSftp(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::SettingsTransfer(view) => view.poll(),
@@ -269,6 +273,8 @@ impl ComparisonDialog {
             ComparisonBody::SyncEvents => return events.show(ctx, profiles),
             #[cfg(target_os = "macos")]
             ComparisonBody::TimeMachine(view) => return view.show(ctx, file_work),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::ArchiveSearch(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::OfflineSftp(view) => return view.show(ctx, file_work),
             #[cfg(target_os = "macos")]

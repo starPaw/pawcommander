@@ -1,6 +1,8 @@
 //! Live name and content search in folders, plus indexed path search.
 #[cfg(test)]
 use crate::test_ui::ContextExt as _;
+#[cfg(target_os = "macos")]
+pub(crate) mod archives;
 mod content;
 mod directory;
 mod filters;
@@ -203,6 +205,8 @@ enum FolderTarget {
 #[derive(Default)]
 pub struct Search {
     pub visible: bool,
+    #[cfg(target_os = "macos")]
+    pub(crate) archive_requested: Option<Location>,
     pub(crate) panel: panel::Panel,
     focus: bool,
     mode: Mode,
@@ -214,6 +218,8 @@ pub struct Search {
     exclusions: String,
     filters: FilterInput,
     saved: Vec<saved::SavedSearch>,
+    #[cfg(target_os = "macos")]
+    phrase: Option<filters::phrase::Draft>,
     saved_edit: Option<saved::Editor>,
     saved_popup: Option<egui::Id>,
     jobs: [Option<Job>; 2],
@@ -227,6 +233,10 @@ pub struct Search {
 
 impl Search {
     pub fn open(&mut self, folder: Option<&Location>) {
+        #[cfg(target_os = "macos")]
+        {
+            self.phrase = None;
+        }
         let folder = folder.filter(|location| !location.is_archive());
         self.panel.cancel_pending();
         if self.folder.as_ref() != folder {
@@ -579,6 +589,7 @@ impl Search {
     }
 
     pub fn show(&mut self, ctx: &egui::Context, cli: Option<&Path>) -> Option<Location> {
+        let waiting_for_results = self.results.is_none();
         self.poll();
         self.poll_index_inspection(ctx);
         if !self.visible {
@@ -592,16 +603,60 @@ impl Search {
         // egui closes an open popup while drawing it, leaving Escape unconsumed.
         let popup_was_open = egui::Popup::is_any_open(ctx);
         let window = egui::Window::new(crate::i18n::text!("Поиск файлов"))
-            .id(egui::Id::unique("file_search"))
+            .id(egui::Id::unique("file_search"));
+        #[cfg(target_os = "macos")]
+        let window = window.default_height((ctx.content_rect().height() - 84.).clamp(200., 650.));
+        let window = window
             .open(&mut visible)
             .default_width(720.0)
             .vscroll(true)
             .drag_to_scroll(egui::scroll_area::DragScroll::Never)
             .show(ctx, |ui| {
+                #[cfg(not(target_os = "macos"))]
+                let expand_filters = false;
+                #[cfg(target_os = "macos")]
+                let expand_filters = if let Some(editor) = &mut self.phrase {
+                    use filters::phrase::Response;
+                    match editor.show(ui) {
+                        Response::Editing => return,
+                        Response::Cancel => {
+                            self.phrase = None;
+                            self.focus = true;
+                            return;
+                        }
+                        Response::Apply(filters, folder) => {
+                            self.clear();
+                            self.phrase = None;
+                            self.query.clear();
+                            self.folder_target = FolderTarget::Name;
+                            self.filters = filters;
+                            if let Some(path) = folder {
+                                self.folder = Some(Location::Local(path));
+                            }
+                            true
+                        }
+                    }
+                } else {
+                    false
+                };
                 let previous_mode = self.mode;
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(&mut self.mode, Mode::Folder, crate::i18n::text!("В папке и подпапках"));
                     ui.selectable_value(&mut self.mode, Mode::Index, crate::i18n::text!("Индекс locate"));
+                    #[cfg(target_os = "macos")]
+                    if self.mode == Mode::Folder && matches!(self.folder, Some(Location::Local(_)))
+                        && self.job().is_none() && self.saved_edit.is_none()
+                        && ui.button(crate::i18n::text!("Поиск обычной фразой")).clicked()
+                    {
+                        self.phrase = Some(filters::phrase::Draft::default());
+                        ctx.request_repaint();
+                    }
+                    #[cfg(target_os = "macos")]
+                    if self.folder.as_ref().is_some_and(|p|p.local().is_some())
+                        && ui.button(crate::i18n::text!("Поиск в архивах")).clicked()
+                    {
+                        self.archive_requested = self.folder.clone();
+                    }
                 });
                 if self.mode != previous_mode {
                     self.clear();
@@ -719,13 +774,13 @@ impl Search {
                 }
                 if self.mode == Mode::Folder && self.folder.is_some() {
                     let target = self.target();
-                    let (changed, filter_submit) = self.filters.show(ui, target);
+                    let (changed, filter_submit) = self.filters.show(ui, target, expand_filters);
                     if changed {
                         self.clear();
                     }
                     submit |= filter_submit;
                 }
-                if submit {
+                if submit && !expand_filters {
                     self.start(cli, ctx);
                 }
                 self.show_saved(ui, cli);
@@ -745,11 +800,16 @@ impl Search {
                     let has_context = self.mode == Mode::Folder && self.target() != FolderTarget::Name;
                     let count = results.matches.len();
                     let limit = if results.limited { crate::i18n::text!("+ · Уточните запрос, показаны первые 1000") } else { "" };
-                    ui.label(if has_context {
+                    let heading = ui.label(if has_context {
                         crate::tr_format!("Matching lines: {count}{limit}", count = crate::i18n::display::integer(count), limit = limit)
                     } else {
                         crate::tr_format!("Found: {count}{limit}", count = crate::i18n::display::integer(count), limit = limit)
                     });
+                    if cfg!(target_os = "macos") && waiting_for_results && count > 0 {
+                        // Expanded filters can fill the window. Reveal the count
+                        // and the first result once, preserving later user scroll.
+                        ui.scroll_to_rect(heading.rect.expand2(egui::vec2(0., 114.)), None);
+                    }
                     let warning = results.warning();
                     if !warning.is_empty() {
                         ui.colored_label(ui.visuals().warn_fg_color, warning.as_ref());
@@ -821,7 +881,16 @@ impl Search {
                     ui.small(crate::i18n::text!("Двойной щелчок — перейти к результату в активной панели."));
                 }
             });
+        #[cfg(target_os = "macos")]
+        if self.archive_requested.is_some() {
+            visible = false;
+        }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            #[cfg(target_os = "macos")]
+            if self.phrase.take().is_some() {
+                self.focus = true;
+                return None;
+            }
             if popup_was_open {
                 egui::Popup::close_all(ctx);
             } else if self.saved_edit.take().is_none() {

@@ -73,7 +73,7 @@ impl<'a> Scanner<'a> {
         self.scan_reader(file, match_limit, cancelled)
     }
 
-    fn scan_reader(
+    pub(super) fn scan_reader(
         &mut self,
         reader: impl Read,
         match_limit: usize,

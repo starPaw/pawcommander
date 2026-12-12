@@ -12,9 +12,13 @@ mod media;
 #[cfg(target_os = "macos")]
 mod metadata;
 #[cfg(target_os = "macos")]
+pub(crate) mod ocr;
+#[cfg(target_os = "macos")]
 mod pdf;
 mod read_worker;
 mod source;
+#[cfg(target_os = "macos")]
+pub(crate) mod summary;
 mod table;
 
 use self::encoding::Codec;
@@ -151,6 +155,10 @@ pub struct Preview {
     dirty: bool,
     hex_mode: bool,
     hex: Option<Result<Box<hex::Document>, TransferError>>,
+    #[cfg(target_os = "macos")]
+    ocr: Option<Box<ocr::Panel>>,
+    #[cfg(target_os = "macos")]
+    summary: Option<Box<summary::Panel>>,
     fingerprint: Option<Fingerprint>,
     cancel: Cancellation,
 }
@@ -232,6 +240,10 @@ impl Preview {
             dirty: false,
             hex_mode: false,
             hex: None,
+            #[cfg(target_os = "macos")]
+            ocr: None,
+            #[cfg(target_os = "macos")]
+            summary: None,
             fingerprint: None,
             cancel: Cancellation::default(),
         }
@@ -337,6 +349,37 @@ impl Preview {
             return;
         }
         if let Some(Ok(loaded)) = &mut self.result {
+            #[cfg(target_os = "macos")]
+            if let Some(local) = path.local()
+                && matches!(
+                    loaded.content,
+                    Content::Text { .. } | Content::LargeText(_) | Content::Pdf(_)
+                )
+            {
+                if self.summary.is_none()
+                    && ui.button(crate::i18n::text!("Локальное резюме")).clicked()
+                {
+                    self.ocr = None;
+                    self.summary = Some(Box::new(summary::Panel::check(ui.ctx())));
+                }
+                if let Some(panel) = &mut self.summary {
+                    if panel.show(ui, local, fingerprint, loaded.content.encoding()) {
+                        self.summary = None;
+                        ui.ctx().request_repaint();
+                    }
+                    return;
+                }
+            }
+            #[cfg(target_os = "macos")]
+            if let Some(local) = path.local()
+                && matches!(loaded.content, Content::Image { .. } | Content::Pdf(_))
+            {
+                let panel = self.ocr.get_or_insert_with(Default::default);
+                let page = panel.show(ui, local, fingerprint);
+                if let Content::Pdf(document) = &mut loaded.content {
+                    document.set_ocr(panel.open(), page);
+                }
+            }
             match &mut loaded.content {
                 Content::Table(table) => {
                     ui.push_id(("table-preview", self.generation), |ui| table.show(ui));
@@ -432,6 +475,14 @@ impl Preview {
     }
 
     pub fn text_input(&self, ctx: &egui::Context) -> bool {
+        #[cfg(target_os = "macos")]
+        if self.summary.is_some() {
+            return false;
+        }
+        #[cfg(target_os = "macos")]
+        if self.ocr.as_ref().is_some_and(|panel| panel.text_input(ctx)) {
+            return true;
+        }
         if let Some(Ok(document)) = &self.hex {
             return document.text_input(ctx);
         }
@@ -487,6 +538,11 @@ impl Preview {
             self.result = None;
             self.hex = None;
             self.text.find.clear(ctx);
+            #[cfg(target_os = "macos")]
+            {
+                self.ocr = None;
+                self.summary = None;
+            }
             self.text = TextView::default();
             self.texture = None;
             if let Some(target) = &self.target {

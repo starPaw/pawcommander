@@ -214,6 +214,8 @@ pub(super) enum Action {
     CreateArchive,
     ExtractArchive,
     VerifyArchive,
+    #[cfg(target_os = "macos")]
+    SearchArchives,
     CreateChecksumManifest,
     VerifyChecksumManifest,
     CompareFolders(Option<egui::Id>),
@@ -992,6 +994,8 @@ impl PawCommander {
             Action::ProjectCleanup(return_focus) => self.open_project_cleanup(return_focus, ctx),
             #[cfg(target_os = "macos")]
             Action::Collections(return_focus) => self.open_collections(return_focus, ctx),
+            #[cfg(target_os = "macos")]
+            Action::SearchArchives => self.open_archive_search(ctx, None),
             #[cfg(target_os = "macos")]
             Action::FinderTags(path) => self.open_finder_tags(path, ctx),
             #[cfg(target_os = "macos")]

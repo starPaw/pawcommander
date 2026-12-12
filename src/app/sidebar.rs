@@ -181,6 +181,12 @@ impl PawCommander {
                         {
                             actions.push(Action::OfflineSftp);
                         }
+                        #[cfg(target_os = "macos")]
+                        if current.sftp_endpoint().is_none()
+                            && place_button(ui, crate::i18n::text!("Поиск в архивах"), false)
+                        {
+                            actions.push(Action::SearchArchives);
+                        }
                         self.workspace_places(ui, actions);
                         ui.add_space(6.0);
                         egui::CollapsingHeader::new(crate::i18n::text!("Ваши файлы"))

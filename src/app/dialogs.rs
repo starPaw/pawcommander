@@ -297,6 +297,11 @@ impl PawCommander {
             if contrast.changed() {
                 self.settings.theme.apply(ctx, self.settings.high_contrast);
             }
+            #[cfg(target_os = "macos")]
+            ui.checkbox(
+                &mut self.settings.inline_quick_look,
+                crate::i18n::text!("Быстрый просмотр в главном окне"),
+            );
             ui.add_space(6.0);
             ui.label(crate::i18n::text!("Масштаб интерфейса"));
             for scale in Settings::UI_SCALES {

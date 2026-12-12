@@ -36,6 +36,8 @@ pub(super) struct Settings {
     pub(super) theme: Theme,
     pub(super) ui_scale: u16,
     pub(super) high_contrast: bool,
+    #[cfg(target_os = "macos")]
+    pub(super) inline_quick_look: bool,
     pub(super) language: crate::i18n::Language,
     pub(super) sftp_profiles: Vec<Location>,
     #[cfg(target_os = "macos")]
@@ -211,6 +213,8 @@ impl Default for Settings {
             theme: Theme::Frappe,
             ui_scale: 100,
             high_contrast: false,
+            #[cfg(target_os = "macos")]
+            inline_quick_look: false,
             language: crate::i18n::Language::default(),
             sftp_profiles: vec![],
             #[cfg(target_os = "macos")]

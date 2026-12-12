@@ -8,6 +8,11 @@ use eframe::egui;
 
 impl PawCommander {
     pub(super) fn open_search(&mut self) {
+        #[cfg(target_os = "macos")]
+        if self.tab().path.is_archive() {
+            self.search.archive_requested = Some(self.tab().path.clone());
+            return;
+        }
         self.search.open(Some(&self.panes[self.active].tab().path));
     }
 

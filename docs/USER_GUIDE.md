@@ -78,6 +78,20 @@ The working tree must be clean. Save staged, modified and untracked files in Git
 
 Branch management uses the local Git library. It does not fetch, push, run external hooks, stash changes or force checkout. Repositories without a first commit, submodules, sparse or assume-unchanged index entries and ambiguous branch names are unsupported.
 
+## Search archives on macOS
+
+Select one or more local archives and choose **Search archives** in the sidebar, the context menu or the **Search files** window. Choose **Selected archives** to scan the selected archive files or **Archives in this folder** for the files directly in the current folder. Inside a ZIP or TAR, **Search files** opens archive search in the current archive folder and its descendants.
+
+Opening **Search archives** from **Search files** uses the folder shown in the search form. When it differs from the active pane, the search ignores the pane selection.
+
+- **Name or path** finds part of a name regardless of case. Use `*` and `?` for masks. A slash searches the full path inside the archive, as in `docs/*.txt`.
+- **File text** looks for a case-sensitive phrase. **Regular expression** matches individual lines. Choose **Find in archives** or press Enter. Text results give the archive, internal path and line number. Select one to read its excerpt.
+- Use **Show archive in pane** to locate the containing file. **Show inside archive** selects a member in a browsable ZIP or uncompressed TAR. If an archive changes, repeat the search. Use **Stop** or Escape to cancel.
+
+Search reads ZIP, TAR, 7z, RAR and gzip, xz or bzip2 compressed TAR files using the codecs available on this Mac. A separate process reads each archive in memory. It never writes members to disk or searches inside nested archives. Encrypted entries can have visible names. Search skips their contents, links, special files, binary data and non-UTF-8 text. Warnings identify incomplete searches, damaged archives, unsupported methods and skipped items. Use **Check archive…** for integrity checks.
+
+Each search scans at most 32 archives, 32 MiB each and 128 MiB of input in total. Folder discovery inspects up to 5,000 directory entries. The search budgets up to 20,000 members and 64 MiB of declared uncompressed sizes, including skipped members. Text files over 1 MiB and regular expression lines over 64 KiB are skipped. Search shows up to 250 results. Long paths, large metadata and time or resource limits can stop it earlier. The reader allows up to eight seconds per archive within a 30-second search budget.
+
 ## ZIP and TAR archives
 
 Double-click a local `.zip` or uncompressed `.tar` file, or select it and press `Enter`. PawCommander opens the archive in the current pane and reads its directory structure and metadata. **Open** in the search results pane also opens the archive in the active pane. Browse nested folders from the file list. From the archive root, use **Parent folder** to return to the folder containing the archive. Use **Back** and **Forward** to revisit locations, and **Refresh** to reread an archive after it changes.
@@ -174,6 +188,16 @@ Select local files or folders in the active pane. Choose **Share or AirDrop…**
 The native menu shows the selected count. On macOS 13 or later, choose the system **Share** item to browse providers. Older versions list the available system services directly. Choose **AirDrop…** explicitly to bring up Apple’s recipient chooser. If AirDrop cannot handle the selection its menu entry is disabled. A service may have no reachable recipients even when it is available. You can dismiss the menu with Escape or **Cancel**. Use the system’s cancel control after entering a service.
 
 The provider receives file URLs for the originals. Files can still change after each item’s final check. The macOS sharing extension controls when it reads the originals and sends them. PawCommander cannot prevent later changes or verify which version the extension reads. Keep the files and folders unchanged while choosing a service and until sharing finishes. The provider controls network access, recipients and any final confirmation. Finishing the service does not confirm delivery. PawCommander does not select recipients, retry a failed operation, upload items on its own or record a sharing history.
+
+## Suggest names from PDF contents on macOS
+
+Review the suggested names for private information. OCR, local summaries and name suggestions refuse pages with pending PDF redactions. Other annotations can cover text that remains readable in the underlying document.
+
+Select several files in a local folder, press F2, switch to **Name table** and choose **Suggest PDF names…**. Only PDFs are considered. PawCommander reads up to the first three pages of each document on your Mac. It prefers embedded text and uses Apple Vision on pages that have no usable text layer. No document, search phrase or suggested name is sent to a remote service.
+
+The proposed format is `Invoice - 2025-03-21 - North Bay.pdf`. The app looks for a recognized document heading and explicitly labelled dates and organizations in English, Russian or Czech. Dates must use a supported, unambiguous calendar format. The app skips missing or conflicting fields. It does not derive dates from file timestamps or guess organizations from the existing filename. OCR language support depends on this Mac. Review the original text, especially before relying on numbers or company names.
+
+Hover over a field to see its source line. **Select complete suggestions** picks fully read results with all three fields and no prior manual edit in the table. Select other proposals individually with **Use name**. **Stop** or **Back to table** leaves the existing names unchanged. **Use selected names** puts the chosen suggestions in the editable table. Nothing is renamed until you choose **Preview names**, resolve conflicts and confirm the batch. If a PDF changes, generate fresh suggestions or reset the names. The normal batch rename safeguards and Undo apply.
 
 ## Batch rename
 
@@ -409,6 +433,14 @@ Use **Encoding** when a text file or table needs a different character encoding.
 For text that exceeds the prefix, Quick Look opens a paged view. Use **Previous page**, **Next page**, or enter a **Line number** and select **Go to line**. Line numbers follow the original file, including when a long line continues across pages. In **Find in file**, press **Enter** to jump to the next literal, case-sensitive match or **Shift+Enter** to jump backward. Search covers the entire file, wraps at the ends, and can be canceled while running. Quick Look reads bounded sections of local and SFTP files in the background. For large Markdown and HTML files, use **Source text** for paging and whole-file search.
 
 On macOS, the details pane shows the first page of local and SFTP PDF files. Open **Quick Look** to turn pages with the page controls or `Page Up` and `Page Down`, jump to a page by number, and choose **Fit page** or a zoom percentage. Use **Find in PDF** or `Cmd+F` to search the document’s text. Search ignores case and highlights matches on the displayed page. The match buttons move between pages with hits. Scanned pages render as images and can be searched when the PDF includes a text layer. The preview supports PDFs up to 64 MiB and 10,000 pages. A locked, unreadable, or stalled document shows an error in the preview.
+
+For a local image or scanned PDF, open **Quick Look** and choose **Search scans (OCR)**. Enter a phrase of up to 160 characters and choose **Find with OCR**. Apple Vision reads the visible page images on this Mac, including pages without a text layer. Search ignores case, repeated spaces and line breaks. The first matching page opens automatically. Use **Previous OCR match**, **Next OCR match** or **Open page** to revisit matching pages and review the excerpt. **Close OCR** returns to the ordinary PDF text search.
+
+Recognition runs only on request. If your document is on a mounted network share, open a copy on a local disk first. **Stop**, closing Quick Look or changing the file cancels the worker. A partial result can omit matches. English and Russian depend on the Vision languages installed on this Mac. Review the image itself for numbers and spelling. The app does not upload documents or save an OCR index. The usual Quick Look limits apply, with a maximum of 64 MiB per document, 10,000 PDF pages and 64 KiB of recognized text per page. Only the first frame of an image is read. Locked or copy-protected PDFs are refused.
+
+For a local PDF, Markdown or text file, choose **Local summary** in **Quick Look**. Copy documents from mounted network drives to a local disk first. The first screen checks for Apple’s on-device model. It explains if the build, Mac, system version, Apple Intelligence setting or installed model is unsuitable. Choose **Summarize on this Mac** to start. The model requires macOS 26 or later, compatible hardware and Apple Intelligence. Supported document languages depend on Apple’s model. No cloud fallback is used. **Stop**, changing the file or closing the viewer cancels the job. **Back to document** discards the temporary result.
+
+The reader uses the selected text encoding, or the PDF text layer with local OCR on pages without text. It reads a prefix of up to 160 PDF pages or 512 KiB of source text, with at most 256 KiB of decoded UTF-8 text sent in parts to the on-device model. PDF reading also follows the OCR file and page limits. Short intermediate summaries are combined into a final summary. The result shows coverage and warns about incomplete input, unreadable pages, OCR limitations and shortened intermediate responses. The summary can omit or misstate details. Check the original before relying on it. No summaries are saved to the profile.
 
 On macOS, open **Quick Look** on an audio or video file and choose **Play**. Use **Pause** and the position slider to control playback. The timer shows the current position and total duration when available. Switching files or closing the window stops playback and releases the player. Quick Look supports MP4, M4V and MOV video and AAC, AIFF, CAF, FLAC, M4A, M4B, MP3 and WAV audio using the codecs available on macOS. SFTP media up to 128 MiB is downloaded to a temporary file when Quick Look opens and removed when the preview ends.
 
@@ -783,6 +815,14 @@ Choose **Show in results pane** to keep the current results visible while you br
 
 Zed establishes its own SSH connection using its SSH configuration and authentication. PawCommander's stored secrets are not passed to Zed. A server must allow full SSH access and execution of Zed's helper; SFTP-only access is insufficient. Zed may install its remote server under `~/.zed_server`. Edits are saved on the server; the visible folder updates automatically, or use `F5` to refresh immediately. See [Zed Remote Development](https://zed.dev/docs/remote-development).
 
+### Search by phrase on macOS
+
+In local folder search, choose **Search by phrase**. Type a short description in English, Russian or Czech, or click the example. Choose **Convert to filters**. This changes the search form only. Check the folder, exclusions, dates and size, edit them if necessary, then choose **Search**. Cancel before conversion to keep your current settings.
+
+For example, “PDF over 5 MB in Downloads from the last two weeks” selects regular PDF files modified over 14 local calendar days including today, with a minimum size of 5,000,001 bytes. “PNG under 2 MiB yesterday” searches within the current search folder. Decimal MB and binary MiB are distinct. “Downloaded” refers to the Downloads folder. Dates use the modification time recorded by the filesystem.
+
+The local parser recognizes one common extension, strict upper and lower bounds with whole units, today, yesterday, a number of days or weeks, and Downloads. Enter sizes in whole units, for example 500 KB for 0.5 MB. Fractional sizes, unrecognized terms and conflicting terms require editing. Conversion clears the name field, replaces the filter fields and preserves exclusions. The phrase is never sent to a service.
+
 ## Open a terminal in the current folder
 
 On macOS, right-click the current folder in the pane's address bar and choose **Open Terminal Here**. The same command is available in the command palette (`Cmd+Shift+P`). Apple Terminal opens in the current local folder.
@@ -804,6 +844,8 @@ On macOS, choose **Open Linked Local zsh** from the current folder's menu or the
 Turn the checkbox off to browse independently and cancel a pending change. Turning it back on uses the active local pane. If zsh cannot enter a folder, the shell stays in its previous folder. Choose a different folder or toggle the link to retry. The saved profile remembers the last confirmed local folder. Opening the application never starts a shell or replays commands.
 
 ## Accessibility
+
+On macOS, enable **Quick Look in the main window** here to keep the preview, OCR and local summary controls in the main accessibility tree. Press Space on a file to open the viewer and Escape to close it. The setting is specific to this Mac. By default Quick Look opens a separate window.
 
 Open **Settings → Accessibility** to choose an interface scale from 90% to 150% or enable high contrast. Both choices are saved. `Cmd/Ctrl+=` and `Cmd/Ctrl+-` change the scale, and `Cmd/Ctrl+0` resets it to 100%.
 

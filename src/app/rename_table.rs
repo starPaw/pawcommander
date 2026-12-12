@@ -1,5 +1,6 @@
 mod csv;
 mod import;
+mod suggestions;
 
 use super::file_dialog::{Mode, Picker};
 use crate::{
@@ -22,6 +23,8 @@ pub(super) struct Table {
     import: Option<import::Work>,
     notice: Option<Result<String, String>>,
     generation: u64,
+    suggestions: Option<Box<suggestions::Review>>,
+    pdf_origins: suggestions::Validation,
 }
 
 pub(super) enum Response {
@@ -42,6 +45,7 @@ impl Table {
     }
 
     fn reset(&mut self, sources: &[Location], preview: Option<&BatchRenamePreview>) {
+        self.pdf_origins = Default::default();
         self.names = sources
             .iter()
             .enumerate()
@@ -64,6 +68,10 @@ impl Table {
         preview: &mut Preview,
     ) -> Response {
         self.poll_import();
+        if self.suggestions.is_some() {
+            self.review_pdf_names(ui, sources);
+            return Response::Table;
+        }
         let busy = checking || self.import.is_some() || self.picker.is_some();
         let was_visible = self.visible;
         let mut seed = false;
@@ -71,6 +79,19 @@ impl Table {
             ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut self.visible, false, text!("По шаблону"));
                 ui.selectable_value(&mut self.visible, true, text!("Таблица имён"));
+                if was_visible
+                    && self.visible
+                    && sources.iter().any(suggestions::local_pdf)
+                    && ui.button(text!("Предложить имена PDF…")).clicked()
+                {
+                    self.suggestions = Some(Box::new(suggestions::Review::start(
+                        ui.ctx(),
+                        sources.clone(),
+                    )));
+                    self.notice = None;
+                    *preview = None;
+                    ui.ctx().request_repaint();
+                }
                 if !was_visible
                     && matches!(preview, Some(Ok(_)))
                     && ui.button(text!("Править результат в таблице")).clicked()
@@ -80,6 +101,9 @@ impl Table {
                 }
             });
         });
+        if self.suggestions.is_some() {
+            return Response::Table;
+        }
         if was_visible != self.visible {
             if self.visible && (self.names.is_empty() || seed) {
                 self.reset(

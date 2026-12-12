@@ -1,5 +1,9 @@
+#[path = "src/preview/summary/build.rs"]
+mod summary_build;
+
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        summary_build::compile();
         let status_menu = "src/app/menu_bar/status.m";
         println!("cargo:rerun-if-changed={status_menu}");
         cc::Build::new()
@@ -16,6 +20,14 @@ fn main() {
             .flag("-fobjc-arc")
             .compile("paw_drag_escape");
         println!("cargo:rustc-link-lib=framework=Carbon");
+        let ocr = "src/preview/ocr/macos.m";
+        println!("cargo:rerun-if-changed=src/preview/pdf_annotations.h");
+        println!("cargo:rerun-if-changed={ocr}");
+        cc::Build::new()
+            .file(ocr)
+            .flag("-fobjc-arc")
+            .compile("paw_ocr");
+        println!("cargo:rustc-link-lib=framework=Vision");
         let pdf = "src/preview/pdf/macos.m";
         println!("cargo:rerun-if-changed={pdf}");
         cc::Build::new()

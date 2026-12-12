@@ -151,6 +151,11 @@ fn accessibility_settings_migrate_and_round_trip() {
     let mut settings: Settings = serde_json::from_str("{}").unwrap();
     assert_eq!(settings.ui_scale, 100);
     assert!(!settings.high_contrast);
+    #[cfg(target_os = "macos")]
+    {
+        assert!(!settings.inline_quick_look);
+        settings.inline_quick_look = true;
+    }
     let ctx = egui::Context::default();
     settings.set_ui_scale(&ctx, 999);
     assert_eq!(settings.ui_scale, 100);
@@ -161,6 +166,8 @@ fn accessibility_settings_migrate_and_round_trip() {
     let restored: Settings = eframe::get_value(&storage, "settings").unwrap();
     assert_eq!(restored.ui_scale, 150);
     assert!(restored.high_contrast);
+    #[cfg(target_os = "macos")]
+    assert!(restored.inline_quick_look);
     let _ = ctx.run_test_ui(egui::RawInput::default(), |_| {});
     assert_eq!(ctx.zoom_factor(), 1.5);
 }

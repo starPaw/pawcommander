@@ -463,6 +463,14 @@ pub(super) fn entry_widget(
                 });
                 ui.close();
             }
+            #[cfg(target_os = "macos")]
+            if (archive_member || (!is_dir && path.local().is_some_and(crate::search::archives::supported)))
+                && ui.button(crate::i18n::text!("Поиск в архивах")).clicked()
+            {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::SearchArchives);
+                ui.close();
+            }
             let local_archive = !is_dir
                 && tab.selected.len() == 1
                 && tab.selected.contains(&path)

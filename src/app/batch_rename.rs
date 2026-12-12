@@ -149,6 +149,8 @@ impl BatchRenameDialog {
         let rules = self.rules.clone();
         #[cfg(target_os = "macos")]
         let names = self.table.proposals();
+        #[cfg(target_os = "macos")]
+        let pdf_validation = self.table.pdf_validation();
         let cancel = Cancellation::default();
         let worker_cancel = cancel.clone();
         let (sender, result) = mpsc::channel();
@@ -158,7 +160,12 @@ impl BatchRenameDialog {
             .spawn(move || {
                 #[cfg(target_os = "macos")]
                 let result = if let Some(names) = names {
-                    BatchRenamePreview::build_table(&sources, &names, &worker_cancel)
+                    BatchRenamePreview::build_table(&sources, &names, &worker_cancel).and_then(
+                        |plan| {
+                            pdf_validation.check(&plan, &worker_cancel)?;
+                            Ok(plan)
+                        },
+                    )
                 } else {
                     BatchRenamePreview::build(&sources, &rules, &worker_cancel)
                 };

@@ -15,6 +15,7 @@ pub(super) struct QuickLook {
     original_file: Location,
     file: Location,
     position: usize,
+    in_main_window: bool,
     wait_for_opening_space: bool,
     closing_key: Option<(egui::ViewportId, Key)>,
 }
@@ -121,7 +122,7 @@ impl QuickLook {
         has_next: bool,
     ) -> Option<Action> {
         let viewport = Self::viewport_id();
-        let (action, native) = if ctx.embed_viewports() {
+        let (action, native) = if self.in_main_window || ctx.embed_viewports() {
             // egui now wraps embedded viewports in its own Window. Keep our
             // modal fallback outside that API so it owns the backdrop/focus.
             let keys = self.take_keys(ctx, preview.text_input(ctx), preview.seek_focused(ctx));
@@ -290,6 +291,10 @@ impl PawCommander {
             original_file: entry.path.clone(),
             file: entry.path.clone(),
             position: 0,
+            #[cfg(target_os = "macos")]
+            in_main_window: self.settings.inline_quick_look,
+            #[cfg(not(target_os = "macos"))]
+            in_main_window: false,
             wait_for_opening_space: ctx.input(|input| input.key_down(Key::Space)),
             closing_key: None,
         });
@@ -358,7 +363,8 @@ impl PawCommander {
         if let Some(preview) = &mut self.quick_look_preview {
             preview.clear(ctx);
         }
-        if !ctx.embed_viewports()
+        if !quick_look.in_main_window
+            && !ctx.embed_viewports()
             && (closed_window || (!cancelled_open && QuickLook::close_invalidated_window(ctx)))
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -456,6 +462,7 @@ mod tests {
             original_file: location.clone(),
             file: location,
             position: 0,
+            in_main_window: false,
             wait_for_opening_space: false,
             closing_key: None,
         };

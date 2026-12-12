@@ -87,6 +87,7 @@ impl Table {
             let count = edits.len();
             for (index, name) in edits {
                 self.names[index] = name;
+                self.pdf_origins.remove(index);
             }
             self.generation = self.generation.wrapping_add(1);
             crate::tr_format!(

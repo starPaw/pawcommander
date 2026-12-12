@@ -4,6 +4,8 @@ mod actions;
 #[cfg(target_os = "macos")]
 pub(crate) mod activity;
 mod address_bar;
+#[cfg(target_os = "macos")]
+mod archive_search;
 mod batch_rename;
 mod bookmarks;
 mod clipboard;
@@ -866,6 +868,11 @@ impl eframe::App for PawCommander {
         }
         if let Some(path) = self.search.show(ctx, self.tools.locate.as_deref()) {
             self.reveal_search_result(path, ctx);
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(folder) = self.search.archive_requested.take() {
+            self.open_archive_search(ctx, Some(&folder));
+            ctx.request_repaint();
         }
         if self.jobs.current.is_some()
             || self.application_job.is_some()
