@@ -1,5 +1,6 @@
 //! Private, session-independent snapshots of names. A saved path is display-only.
 mod scan;
+pub(crate) mod snapshots;
 #[cfg(test)]
 mod tests;
 

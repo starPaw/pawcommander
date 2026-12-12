@@ -300,7 +300,7 @@ impl Volume {
     }
 }
 
-fn volume_uuid(mount: &CStr) -> Option<[u8; 16]> {
+pub(crate) fn volume_uuid(mount: &CStr) -> Option<[u8; 16]> {
     #[repr(C)]
     struct Response {
         length: u32,
