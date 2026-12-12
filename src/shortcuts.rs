@@ -58,6 +58,8 @@ pub enum Command {
     #[cfg(target_os = "macos")]
     FindDuplicates,
     #[cfg(target_os = "macos")]
+    FlatFiles,
+    #[cfg(target_os = "macos")]
     DiskUsage,
     #[cfg(target_os = "macos")]
     MountedVolumes,
@@ -86,7 +88,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 17 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 43 + 18 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
@@ -139,6 +141,8 @@ impl Command {
         Self::CompareFiles,
         #[cfg(target_os = "macos")]
         Self::FindDuplicates,
+        #[cfg(target_os = "macos")]
+        Self::FlatFiles,
         #[cfg(target_os = "macos")]
         Self::DiskUsage,
         #[cfg(target_os = "macos")]
@@ -218,6 +222,8 @@ impl Command {
             Self::CompareFiles => text!("Сравнить файлы"),
             #[cfg(target_os = "macos")]
             Self::FindDuplicates => text!("Найти дубликаты"),
+            #[cfg(target_os = "macos")]
+            Self::FlatFiles => text!("Плоский список файлов"),
             #[cfg(target_os = "macos")]
             Self::DiskUsage => text!("Анализ занятого места"),
             #[cfg(target_os = "macos")]
@@ -320,6 +326,8 @@ impl Profile {
             Trash => (Modifiers::NONE, Key::Delete),
             FocusToolbar => (Modifiers::NONE, Key::F10),
             Palette => (CMD_SHIFT, Key::P),
+            #[cfg(target_os = "macos")]
+            FlatFiles => return None,
             FolderJump => (CMD_SHIFT, Key::J),
             #[cfg(target_os = "macos")]
             CustomActions | SyncFolders | CreateLink | FindDuplicates | DiskUsage | Collections

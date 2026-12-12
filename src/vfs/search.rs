@@ -35,6 +35,26 @@ impl SftpSearchConnection {
         })
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn regular_at_canonical_path(
+        &self,
+        location: &Location,
+    ) -> Result<bool, TransferError> {
+        if location.sftp_endpoint() != Some(&self.endpoint) {
+            return Err(SearchError::DifferentSftpConnection(location.clone()).into());
+        }
+        let path = location.path();
+        let check_error =
+            |error| AccessError::new(location, AccessAction::CheckSearchResult, error);
+        Ok(self.channel.lstat(path).map_err(check_error)?.is_file()
+            && self
+                .channel
+                .realpath(path)
+                .map_err(check_error)?
+                .as_os_str()
+                == path.as_os_str())
+    }
+
     pub(crate) fn directory_at(
         &self,
         location: &Location,

@@ -26,7 +26,9 @@ impl LinkedNavigation {
 
 impl PawCommander {
     pub(super) fn can_link_navigation(&self) -> bool {
-        self.settings.split && self.panes.iter().all(|pane| !pane.tab().path.is_archive())
+        !self.flat_files.is_open()
+            && self.settings.split
+            && self.panes.iter().all(|pane| !pane.tab().path.is_archive())
     }
 
     pub(super) fn toggle_link_navigation(&mut self) {

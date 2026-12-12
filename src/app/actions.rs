@@ -443,6 +443,30 @@ impl PawCommander {
     }
 
     pub(super) fn action(&mut self, action: Action, ctx: &egui::Context) {
+        // A refresh or a completed job may select ordinary rows behind the flat view.
+        #[cfg(target_os = "macos")]
+        if self.flat_active()
+            && matches!(
+                action,
+                Action::Copy(_)
+                    | Action::Paste(_)
+                    | Action::NewFolder
+                    | Action::NewFile(_)
+                    | Action::PasteAsFile(_)
+                    | Action::Rename
+                    | Action::ChangePermissions
+                    | Action::Trash
+                    | Action::Transfer(_)
+                    | Action::CreateLink
+                    | Action::CreateArchive
+                    | Action::ExtractArchive
+                    | Action::MoveSelection { .. }
+                    | Action::ToggleCursorSelection
+                    | Action::TypeSelect(_)
+            )
+        {
+            return;
+        }
         if self.tab().path.is_archive()
             && matches!(
                 action,
@@ -667,6 +691,8 @@ impl PawCommander {
                     self.properties = Some(crate::properties::Properties::start(selected, ctx));
                 }
             }
+            #[cfg(target_os = "macos")]
+            Action::Refresh if self.flat_active() => self.refresh_flat_files(ctx),
             Action::Refresh => {
                 self.thumbnails.refresh();
                 self.refresh(ctx);

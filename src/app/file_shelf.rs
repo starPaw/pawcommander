@@ -225,7 +225,7 @@ impl PawCommander {
         if !self.file_shelf.visible {
             return;
         }
-        let interactive = !self.keyboard_blocked(ui.ctx());
+        let interactive = !self.flat_active() && !self.keyboard_blocked(ui.ctx());
         if !interactive || self.file_shelf.confirm_destination.as_ref() != Some(&self.tab().path) {
             self.file_shelf.confirm_destination = None;
         }

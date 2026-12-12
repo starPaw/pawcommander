@@ -441,6 +441,14 @@ Select a manifest and choose **Verify SHA-256 manifest** from the command palett
 
 On macOS, manifests can also be created and verified on SMB shares. Creation uses an unused name. If the saved SMB volume changes during verification, the history keeps the completed checks and shows where verification stopped.
 
+## Flat file view on macOS
+
+In a local or connected SFTP folder, choose **Flat file view** in Settings or the command palette. One pane lists regular files throughout that folder, including hidden files. The other pane stays available for choosing a destination. Entering this view ends linked navigation. While the flat list is active, use its own selection and actions. Switch to the ordinary pane to work with the shelf. Select **Name** or **Full path** to sort, then select the same heading again to reverse the order. Hover over a shortened path to read it in full.
+
+Click either column to add or remove a file from the selection. Narrow panes use ↗ to reveal and → or ← to copy. Double-click a row or choose **Show in folder** to return to the original folder with that file selected. **Copy to the other pane** sends up to 1,000 files to the displayed destination through the usual copy queue. Files are copied by name into a single folder. Copy files with matching names separately. **Refresh** starts a fresh scan and clears the selection. **Stop** cancels the scan or preflight check. **Close** or Esc returns to the normal pane.
+
+The listing skips symbolic links below the starting folder and stops at 64 directory levels, 100,000 files, 200,000 visited entries or 32 MiB of paths. SFTP scans use the current session, examine up to 20,000 entries and have a 60-second time budget. A pending filesystem or network request may take longer to return. **Partial listing** identifies skipped branches, read errors or a limit. Hover over it for details.
+
 ## Search and Zed
 
 `Cmd/Ctrl+F` filters names in the current folder. `Cmd/Ctrl+Shift+F` opens search. **Folder and subfolders** starts in the local or SFTP folder that was open when you opened Search. Enter a name fragment or a wildcard such as `*.rs`. Comma-separated exclusion masks skip matching names and prune matching directories. Folder search skips symlink branches and returns up to 1,000 results. It reports incomplete coverage if it cannot read a branch or reaches the traversal limit. You can cancel the search and reveal a result in its parent folder.

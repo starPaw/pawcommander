@@ -95,3 +95,119 @@ fn search_results_copy_to_captured_location_and_do_not_reveal_in_a_changed_tab()
     assert_eq!(std::fs::read(path).unwrap(), b"search hit");
     assert!(!other.join("found.txt").exists());
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn flat_files_select_in_the_pane_copy_to_the_peer_and_reveal_the_original() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().canonicalize().unwrap();
+    let source = base.join("source");
+    let nested = source.join("branch");
+    let file = nested.join("report.txt");
+    let dest = base.join("destination");
+    std::fs::create_dir_all(&nested).unwrap();
+    std::fs::create_dir(&dest).unwrap();
+    std::fs::write(&file, "fixture").unwrap();
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let mut app = PawCommander::new(&cc, Some(source.clone()));
+    app.settings.split = true;
+    app.panes[1].tab_mut().navigate(dest.clone().into(), &ctx);
+    wait_for_directory(app.panes[1].tab_mut());
+    wait_for_directory(app.tab_mut());
+    app.toggle_link_navigation();
+    assert!(app.linked_navigation.is_some());
+    app.run_shortcut(Command::FlatFiles, &ctx);
+    assert!(app.flat_active());
+    assert!(app.linked_navigation.is_none());
+    assert!(!app.can_link_navigation());
+    // Simulate a hidden row selected by a completed job.
+    let hidden = Location::Local(nested.clone());
+    app.tab_mut().selected.insert(hidden.clone());
+    assert!(app.selected().is_empty());
+    app.action(crate::app::actions::Action::Trash, &ctx);
+    app.run_shortcut(Command::Rename, &ctx);
+    assert!(app.dialog.is_none());
+    app.tab_mut().selected.clear();
+    let draw = |app: &mut PawCommander, events| {
+        app.poll_flat_files(&ctx);
+        ctx.run_test_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(860.0, 520.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    assert!(app.show_flat_files(0, ui));
+                });
+            },
+        )
+    };
+    let click = |app: &mut PawCommander, label: &str| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let pos = loop {
+            let frame = draw(app, vec![]);
+            if let Some(pos) = frame.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == label => {
+                    Some(t.pos + t.galley.size() * 0.5)
+                }
+                _ => None,
+            }) {
+                break pos;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "missing {label} in {}",
+                operation_footer_text(&frame)
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        for pressed in [true, false] {
+            draw(
+                app,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+    };
+    click(&mut app, "report.txt");
+    click(&mut app, crate::i18n::text!("Полный путь"));
+    let frame = draw(&mut app, vec![]);
+    let rendered = operation_footer_text(&frame);
+    assert!(rendered.contains(file.to_str().unwrap()), "{rendered}");
+    click(&mut app, crate::i18n::text!("Копировать в соседнюю панель"));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !dest.join("report.txt").exists() || app.jobs.current.is_some() {
+        app.poll_flat_files(&ctx);
+        app.poll(&ctx);
+        assert!(Instant::now() < deadline, "flat file copy timed out");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(std::fs::read(dest.join("report.txt")).unwrap(), b"fixture");
+    assert_eq!(std::fs::read(&file).unwrap(), b"fixture");
+    click(&mut app, crate::i18n::text!("Показать в папке"));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while app.flat_active() {
+        app.poll_flat_files(&ctx);
+        assert!(Instant::now() < deadline, "flat file reveal timed out");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    wait_for_directory(app.tab_mut());
+    assert_eq!(app.tab().path.local(), Some(nested.as_path()));
+    assert!(app.tab().selected.contains(&Location::Local(file)));
+    app.run_shortcut(Command::FlatFiles, &ctx);
+    app.tab_mut().navigate(source.into(), &ctx);
+    app.poll_flat_files(&ctx);
+    assert!(!app.flat_active());
+}

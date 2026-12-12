@@ -36,6 +36,33 @@ pub(crate) fn check_sftp_search(remote_root: &Location) {
     let canonical = folder.with_path(fs::canonicalize(folder.path()).unwrap());
 
     let deadline = || Instant::now() + Duration::from_secs(DEFAULT_SECONDS);
+    #[cfg(target_os = "macos")]
+    {
+        use crate::search::flat;
+        use crate::search::panel::{ReadyAction, TabTarget};
+        let files = flat::scan(&alias, &|| false).unwrap();
+        assert!(files.warning.is_empty(), "{}", files.warning);
+        assert_eq!(files.paths.len(), 5);
+        let path = canonical.join("nested/needle-nested.txt");
+        assert!(files.paths.iter().any(|entry| entry == path.path()));
+        let target = TabTarget {
+            pane: 0,
+            tab: 1,
+            location: alias.clone(),
+        };
+        assert!(matches!(
+            flat::check(target.clone(), vec![path.clone()], None, &|| false),
+            Ok(ReadyAction::Reveal { path: actual, .. }) if actual == path
+        ));
+        assert!(flat::check(
+            target,
+            vec![canonical.join("link/needle-outside.txt")],
+            None,
+            &|| false
+        )
+        .is_err());
+    }
+
     let candidates = |scope: &Location, depth| {
         let mut filters = FilterInput::default().parse(FolderTarget::Name).unwrap();
         filters.depth = Some(depth);

@@ -227,11 +227,14 @@ impl PawCommander {
                     ui.horizontal(|ui| {
                         self.show_history |= history_button(ui);
                         let visible = self.tab().visible(self.folder_view(self.active)).len();
+                        let selected = self.tab().selected.len();
+                        #[cfg(target_os = "macos")]
+                        let (visible, selected) = self.flat_counts().unwrap_or((visible, selected));
                         ui.label(
                             RichText::new(crate::tr_format!(
                                 "{} items  ·  Selected: {}",
                                 crate::i18n::display::integer(visible),
-                                crate::i18n::display::integer(self.tab().selected.len())
+                                crate::i18n::display::integer(selected)
                             ))
                             .color(colors.muted),
                         );
