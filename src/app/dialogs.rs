@@ -117,6 +117,13 @@ pub(super) enum Dialog {
     Trash {
         paths: Vec<Location>,
     },
+    #[cfg(target_os = "macos")]
+    SaveWorkspaceLayout {
+        name: String,
+        include_terminal: bool,
+    },
+    #[cfg(target_os = "macos")]
+    RestoreWorkspace(usize),
     WorkspaceName {
         editing: Option<usize>,
         name: String,
@@ -618,6 +625,10 @@ impl PawCommander {
             Dialog::VerifyArchive { .. } => Command::VerifyArchive.label(),
             Dialog::CreateChecksumManifest { .. } => Command::CreateChecksumManifest.label(),
             Dialog::ArchiveEdit { edit, .. } => archive_edit_command(edit).label(),
+            #[cfg(target_os = "macos")]
+            Dialog::SaveWorkspaceLayout { .. } => crate::i18n::text!("Сохранить пространство"),
+            #[cfg(target_os = "macos")]
+            Dialog::RestoreWorkspace(_) => crate::i18n::text!("Восстановить пространство?"),
             Dialog::WorkspaceName { editing, .. } => {
                 if editing.is_some() {
                     crate::i18n::text!("Переименовать рабочее пространство")
@@ -826,6 +837,30 @@ impl PawCommander {
                         }
                     }
                 }
+                #[cfg(target_os = "macos")]
+                Dialog::SaveWorkspaceLayout { name, include_terminal } => {
+                    ui.label(crate::i18n::text!("Сохраняются вкладки, группы, фильтры, виды и расположение панелей."));
+                    let label = ui.label(crate::i18n::text!("Имя рабочего пространства"));
+                    let response = ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY))
+                        .labelled_by(label.id);
+                    if self.dialog_focus { response.request_focus(); }
+                    if self.workspace_name_taken(name, None) {
+                        ui.colored_label(colors.error, crate::i18n::text!("Это имя уже используется."));
+                    }
+                    if let Some(folder) = &self.last_linked_folder {
+                        ui.checkbox(include_terminal, crate::i18n::text!("Сохранить последнюю локальную папку zsh"));
+                        ui.add(egui::Label::new(folder.display().to_string()).truncate())
+                            .on_hover_text(folder.display().to_string());
+                    }
+                    ui.weak(crate::i18n::text!("Команды и пароли не сохраняются. Терминал не запустится автоматически."));
+                }
+                #[cfg(target_os = "macos")]
+                Dialog::RestoreWorkspace(index) => {
+                    if let Some(workspace) = self.workspaces.get(*index) {
+                        ui.strong(&workspace.name);
+                    }
+                    ui.label(crate::i18n::text!("Открытые вкладки заменятся сохранёнными. Терминал продолжит работу без связи с панелью."));
+                }
                 Dialog::WorkspaceName { editing, name } => {
                     if editing.is_none() {
                         for (label, pane) in [
@@ -892,6 +927,10 @@ impl PawCommander {
                 Dialog::ArchiveEdit { edit: ArchiveEdit::Rename { entry, name }, .. } => {
                     !name.trim().is_empty() && entry.file_name() != Some(std::ffi::OsStr::new(name.trim()))
                 }
+                #[cfg(target_os = "macos")]
+                Dialog::SaveWorkspaceLayout { name, .. } => !name.trim().is_empty() && !self.workspace_name_taken(name, None),
+                #[cfg(target_os = "macos")]
+                Dialog::RestoreWorkspace(index) => self.workspaces.get(*index).is_some_and(|entry| entry.layout.is_some()),
                 Dialog::WorkspaceName { editing, name } => {
                     !name.trim().is_empty() && !self.workspace_name_taken(name, *editing)
                 }
@@ -930,6 +969,8 @@ impl PawCommander {
                 } else {
                     match &*dialog {
                         #[cfg(target_os = "macos")]
+                        Dialog::RestoreWorkspace(_) => crate::i18n::text!("Восстановить пространство"),
+                        #[cfg(target_os = "macos")]
                         Dialog::RunCustomAction(_) => crate::i18n::text!("Запустить"),
                         #[cfg(target_os = "macos")]
                         Dialog::ConnectSmb(_) => crate::i18n::text!("Подключиться"),
@@ -953,6 +994,8 @@ impl PawCommander {
                 #[cfg(target_os = "macos")]
                 Dialog::EditCustomActions(_) | Dialog::RunCustomAction(_) | Dialog::ConnectSmb(_) | Dialog::ExternalEditors(_) => false,
                 // The Enter that opens the dialog belongs to its sidebar control.
+                #[cfg(target_os = "macos")]
+                Dialog::SaveWorkspaceLayout { .. } | Dialog::RestoreWorkspace(_) => !self.dialog_focus,
                 Dialog::WorkspaceName { .. } | Dialog::SelectionRule { .. } | Dialog::CreateChecksumManifest { .. } => !self.dialog_focus,
                 _ => true,
             };
@@ -1177,6 +1220,13 @@ impl PawCommander {
                     }
                 });
             }
+            #[cfg(target_os = "macos")]
+            Dialog::SaveWorkspaceLayout {
+                name,
+                include_terminal,
+            } => self.save_layout(name, include_terminal),
+            #[cfg(target_os = "macos")]
+            Dialog::RestoreWorkspace(index) => self.open_workspace(index, ctx),
             Dialog::WorkspaceName { editing, name } => {
                 self.save_workspace_name(editing, name);
             }

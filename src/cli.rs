@@ -173,9 +173,9 @@ fn execute(request: Request) -> Result<(), Error> {
         },
         Request::Workspace(name) => {
             let profile = read_profile(saved_profile_path().as_deref())?;
-            let folders = find_saved_workspace(profile.as_deref(), &name)
+            let startup = find_saved_workspace(profile.as_deref(), &name)
                 .map_err(|error| workspace_error(error, &name))?;
-            return launch_isolated(Startup::Workspace(folders), profile.as_deref());
+            return launch_isolated(startup, profile.as_deref());
         }
         Request::UpdateMacos {
             installed,

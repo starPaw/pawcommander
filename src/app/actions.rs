@@ -223,6 +223,8 @@ pub(super) enum Action {
     CompatibleNames(Option<egui::Id>),
     Bookmark,
     SaveWorkspace,
+    #[cfg(target_os = "macos")]
+    SaveWorkspaceLayout,
     OpenWorkspace(usize),
     RenameWorkspace(usize),
     RemoveWorkspace(usize),
@@ -252,6 +254,29 @@ impl PawCommander {
     pub(super) fn change_folder_view(&mut self, index: usize, change: FolderViewChange) {
         let current = self.folder_view(index);
         let location = self.panes[index].tab().path.clone();
+        // A layout can show the same folder with different views. Keep changes
+        // inside that tab until it navigates away.
+        #[cfg(target_os = "macos")]
+        if let Some(mut view) = self.panes[index].tab().workspace_view {
+            match change {
+                FolderViewChange::Mode(mode) => view.mode = mode,
+                FolderViewChange::Hidden(hidden) => {
+                    view.hidden = hidden;
+                    if !hidden {
+                        self.panes[index].tab_mut().hide_dot_file_selection();
+                    }
+                }
+                FolderViewChange::Density(density) => view.density = density,
+                FolderViewChange::Sort(key) => {
+                    view.order = FileOrder {
+                        key,
+                        descending: current.order.key == key && !current.order.descending,
+                    };
+                }
+            }
+            self.panes[index].tab_mut().workspace_view = Some(view);
+            return;
+        }
         let view = self.folder_views.entry(location.clone()).or_default();
         match change {
             FolderViewChange::Mode(mode) => {
@@ -611,6 +636,14 @@ impl PawCommander {
                     self.action(Action::Navigate(self.active, location), ctx);
                 }
             }
+            #[cfg(target_os = "macos")]
+            Action::SaveWorkspaceLayout => {
+                self.dialog = Some(Dialog::SaveWorkspaceLayout {
+                    name: String::new(),
+                    include_terminal: self.last_linked_folder.is_some(),
+                });
+                self.dialog_focus = true;
+            }
             Action::SaveWorkspace => {
                 self.dialog = Some(Dialog::WorkspaceName {
                     editing: None,
@@ -619,6 +652,16 @@ impl PawCommander {
                 self.dialog_focus = true;
             }
             Action::OpenWorkspace(index) => {
+                #[cfg(target_os = "macos")]
+                if self
+                    .workspaces
+                    .get(index)
+                    .is_some_and(|entry| entry.layout.is_some())
+                {
+                    self.dialog = Some(Dialog::RestoreWorkspace(index));
+                    self.dialog_focus = true;
+                    return;
+                }
                 self.open_workspace(index, ctx);
             }
             Action::RenameWorkspace(index) => {

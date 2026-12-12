@@ -10,6 +10,12 @@ On macOS, right-click a tab and choose **Tab groups…**. You can also use the c
 
 Click a colored group header to collapse or expand it. The active tab stays visible. Pinned tabs remain first, so a group with both pinned and ordinary tabs has a header in each section. Both headers control the same group. Drop a tab on a group header or between two members to join the group. Drag a tab outside its group to leave it, or use **Remove tab from group**. Groups belong to one pane. When moving a tab to the other pane, drop it on a group there to join it.
 
+On macOS, choose **Save workspace…** under **Workspaces** to save both sets of tabs, groups and colors, collapsed groups, pinned tabs, active tabs and pane, filters, views, scroll positions, the pane layout and preview visibility. The dialog also lets you include the last confirmed local zsh folder. Workspace names share a list with folder pairs. Use **Save folder pair…** when you only want the current two folders.
+
+Select a saved workspace and confirm **Restore workspace** to replace the open tabs. Only visible tabs start reading their folders. Other tabs load when you select them. A missing folder shows its normal read error. The saved views apply separately to each tab until you navigate away. Opening an older folder pair still navigates the two current tabs and keeps the others.
+
+Restoring a workspace leaves an existing terminal open and turns off its link to the pane. No shell is started and no commands are replayed. Choose **Show terminal folder** from a saved workspace’s **…** menu to open its saved path in a file pane. Snapshots include the filter text and paths you see. They omit shell input, account credentials and navigation history.
+
 On macOS, open two local or SFTP folders, then select the chain button beside **Dual pane** or run **Link pane navigation** from the command palette. Those folders become the two starting points. Open a subfolder on either side to follow the same relative path on the other side. Back, Forward and Parent work in both panes. If the matching folder is missing, its pane shows the read error. Go back or up to return to a matching pair. Linking only changes what you browse and never creates folders or synchronizes files.
 
 Use the same button or command to unlink. Leaving either starting folder, opening an archive, switching to another tab or workspace, or hiding the second pane also ends the link. Links last only for the current session.
@@ -49,7 +55,7 @@ pawcommander workspace "My project"
 pawcommander search '*.rs' "$PWD"
 ```
 
-`workspace` takes the saved name of a folder pair. `search` opens a file name or mask search in the given folder or, by default, the shell's current directory. Quote names and paths containing spaces, and put `--` before operands that start with a dash. A lone folder path is also accepted, and a launch with zero arguments restores the saved session.
+`workspace` takes the saved name of a folder pair or a full workspace and opens it directly. `search` opens a file name or mask search in the given folder or, by default, the shell's current directory. Quote names and paths containing spaces, and put `--` before operands that start with a dash. A lone folder path is also accepted, and a launch with zero arguments restores the saved session.
 
 The `open`, `workspace` and `search` commands create a window with a temporary copy of saved settings. Changes to its settings and saved workspaces last for that window. The terminal process waits until the window closes.
 

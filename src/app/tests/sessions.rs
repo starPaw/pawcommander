@@ -280,7 +280,7 @@ fn named_workspace_opens_both_folders_in_existing_tabs_after_restart() {
 #[cfg(target_os = "macos")]
 #[test]
 fn cli_workspace_loads_the_saved_pair_instead_of_the_last_session() {
-    use super::super::{find_saved_workspace, Startup, WorkspaceError};
+    use super::super::{find_saved_workspace, WorkspaceError};
 
     let root = tempfile::tempdir().unwrap();
     let folders = ["First project", "Вторая папка"].map(|name| {
@@ -304,19 +304,19 @@ fn cli_workspace_loads_the_saved_pair_instead_of_the_last_session() {
     let profile = ron::to_string(&storage.0).unwrap();
     let saved = find_saved_workspace(Some(profile.as_bytes()), "Two named folders").unwrap();
     cc.storage = Some(&storage);
-    let opened = PawCommander::start(&cc, Startup::Workspace(saved));
+    let opened = PawCommander::start(&cc, saved);
     assert!(opened.settings.split);
     for (pane, path) in opened.panes.iter().zip(folders) {
         assert_eq!(pane.tab().path, path);
     }
-    assert_eq!(
+    assert!(matches!(
         find_saved_workspace(Some(profile.as_bytes()), "Missing"),
         Err(WorkspaceError::Missing)
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         find_saved_workspace(Some(b"broken profile"), "Missing"),
         Err(WorkspaceError::Corrupt)
-    );
+    ));
 }
 
 #[test]

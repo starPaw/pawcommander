@@ -89,8 +89,21 @@ impl Panel {
         change
     }
 
+    pub(crate) fn detach_workspace(&mut self) {
+        if let Some(link) = &mut self.session.link {
+            link.enabled = false;
+            link.update(0, None, false);
+            self.session.wake();
+        }
+    }
+
     pub(crate) fn current_folder(&self) -> Option<&std::path::Path> {
-        self.session.link.as_ref()?.current.as_deref()
+        self.session
+            .link
+            .as_ref()
+            .filter(|link| link.enabled)?
+            .current
+            .as_deref()
     }
 
     pub(crate) fn finished(&self) -> bool {
