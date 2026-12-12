@@ -84,6 +84,8 @@ pub enum Command {
     #[cfg(target_os = "macos")]
     SyncFolders,
     #[cfg(target_os = "macos")]
+    BuildPdf,
+    #[cfg(target_os = "macos")]
     CompareServers,
     #[cfg(target_os = "macos")]
     MergeFolders,
@@ -101,6 +103,8 @@ pub enum Command {
     #[cfg(target_os = "macos")]
     CompatibleNames,
     #[cfg(target_os = "macos")]
+    DocumentCheck,
+    #[cfg(target_os = "macos")]
     CopyToMany,
     #[cfg(target_os = "macos")]
     Distribute,
@@ -114,7 +118,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 31 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 43 + 33 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
@@ -194,6 +198,8 @@ impl Command {
         #[cfg(target_os = "macos")]
         Self::SyncFolders,
         #[cfg(target_os = "macos")]
+        Self::BuildPdf,
+        #[cfg(target_os = "macos")]
         Self::CompareServers,
         #[cfg(target_os = "macos")]
         Self::MergeFolders,
@@ -210,6 +216,8 @@ impl Command {
         Self::CopyToPane,
         #[cfg(target_os = "macos")]
         Self::CompatibleNames,
+        #[cfg(target_os = "macos")]
+        Self::DocumentCheck,
         #[cfg(target_os = "macos")]
         Self::CopyToMany,
         #[cfg(target_os = "macos")]
@@ -301,6 +309,8 @@ impl Command {
             #[cfg(target_os = "macos")]
             Self::SyncFolders => text!("План синхронизации папок"),
             #[cfg(target_os = "macos")]
+            Self::BuildPdf => text!("Конструктор PDF"),
+            #[cfg(target_os = "macos")]
             Self::CompareServers => text!("Сравнить серверы"),
             #[cfg(target_os = "macos")]
             Self::MergeFolders => text!("Объединить папки"),
@@ -317,6 +327,8 @@ impl Command {
             Self::CopyToPane => text!("Копировать в соседнюю панель"),
             #[cfg(target_os = "macos")]
             Self::CompatibleNames => text!("Перенос с совместимыми именами"),
+            #[cfg(target_os = "macos")]
+            Self::DocumentCheck => text!("Комплект документов…"),
             #[cfg(target_os = "macos")]
             Self::CopyToMany => text!("Копировать в несколько папок…"),
             #[cfg(target_os = "macos")]
@@ -408,12 +420,12 @@ impl Profile {
             FlatFiles => return None,
             FolderJump => (CMD_SHIFT, Key::J),
             #[cfg(target_os = "macos")]
-            OpenLinkedZsh | CustomActions | SyncFolders | CompareServers | MergeFolders
-            | CreateLink | FindDuplicates | DiskUsage | ProjectCleanup | Collections | NewFile
-            | ProjectTemplates | PasteAsFile | FollowLog | GitFileHistory | CompareGit
-            | CompatibleNames | CopyToMany | Distribute | MountedVolumes | Help
-            | LinkNavigation | FileShelf | Activity | MenuBar | AddToShelf | ShareItems
-            | TabGroups => return None,
+            OpenLinkedZsh | CustomActions | SyncFolders | BuildPdf | CompareServers
+            | MergeFolders | CreateLink | FindDuplicates | DiskUsage | ProjectCleanup
+            | Collections | NewFile | ProjectTemplates | PasteAsFile | FollowLog
+            | GitFileHistory | CompareGit | CompatibleNames | DocumentCheck | CopyToMany
+            | Distribute | MountedVolumes | Help | LinkNavigation | FileShelf | Activity
+            | MenuBar | AddToShelf | ShareItems | TabGroups => return None,
             Preview
             | EditInZed
             | OpenTerminal

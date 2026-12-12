@@ -24,6 +24,8 @@ mod directory;
 mod directory_compare;
 #[cfg(target_os = "macos")]
 mod disk_usage;
+#[cfg(target_os = "macos")]
+mod document_check;
 #[cfg(any(target_os = "windows", test))]
 mod drives;
 #[cfg(target_os = "macos")]
@@ -78,6 +80,8 @@ mod monitor;
 mod multi_copy;
 #[cfg(target_os = "macos")]
 mod offline_sftp;
+#[cfg(target_os = "macos")]
+mod pdf_builder;
 #[cfg(target_os = "macos")]
 mod project_templates;
 #[cfg(target_os = "macos")]
@@ -189,6 +193,8 @@ pub struct PawCommander {
     collections: crate::vfs::collections::Catalog,
     #[cfg(target_os = "macos")]
     file_templates: crate::vfs::file_templates::Library,
+    #[cfg(target_os = "macos")]
+    document_templates: crate::vfs::document_check::Library,
     #[cfg(target_os = "macos")]
     project_templates: crate::vfs::project_templates::Library,
     #[cfg(target_os = "macos")]
@@ -394,6 +400,10 @@ impl eframe::App for PawCommander {
                     .comparison
                     .as_ref()
                     .is_some_and(ComparisonDialog::stop_time_machine)
+                || self
+                    .comparison
+                    .as_ref()
+                    .is_some_and(ComparisonDialog::stop_pdf_builder)
             {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 return;
@@ -961,6 +971,11 @@ impl eframe::App for PawCommander {
             eframe::set_value(storage, Self::FILE_MACROS_KEY, &self.file_macros.saved);
             eframe::set_value(storage, Self::SYNC_EVENTS_KEY, &self.sync_events.saved());
             eframe::set_value(storage, Self::FILE_TEMPLATES_KEY, &self.file_templates);
+            eframe::set_value(
+                storage,
+                Self::DOCUMENT_TEMPLATES_KEY,
+                &self.document_templates,
+            );
             project_templates::save(storage, &self.project_templates);
             if let Some(path) = self.last_linked_folder.as_deref() {
                 eframe::set_value(

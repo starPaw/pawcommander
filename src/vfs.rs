@@ -17,6 +17,8 @@ mod conflict_batch;
 mod copy_metadata;
 mod cross_move;
 #[cfg(target_os = "macos")]
+pub(crate) mod document_check;
+#[cfg(target_os = "macos")]
 pub(crate) mod duplicates;
 #[cfg(target_os = "macos")]
 mod external_editor;
@@ -126,7 +128,9 @@ pub use transfer::transfer_with_conflicts;
 #[cfg(target_os = "macos")]
 pub(crate) use transfer::{copy_sftp_for_drop, DropDelivery, PromiseKind};
 #[cfg(target_os = "macos")]
-pub(crate) use transfer::{with_open_file_staging, FILE_STAGING_PAYLOAD};
+pub(crate) use transfer::{
+    with_open_file_staging, with_preserved_empty_staging, FILE_STAGING_PAYLOAD,
+};
 pub(crate) use undo::{rename_with_undo, UndoBatch, UndoOutcome};
 
 #[derive(Debug, Default)]

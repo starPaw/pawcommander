@@ -193,6 +193,8 @@ impl PawCommander {
                                 #[cfg(target_os = "macos")]
                                 (Command::Activity, Action::Shortcut(Command::Activity), !self.conflict_open()),
                                 #[cfg(target_os = "macos")]
+                                (Command::DocumentCheck, Action::DocumentCheck(Some(button.id)), self.can_check_documents()),
+                                #[cfg(target_os = "macos")]
                                 (Command::PasteAsFile, Action::PasteAsFile(Some(button.id)), self.can_create_file()),
                                 #[cfg(target_os = "macos")]
                                 (Command::CopyToMany, Action::CopyToMany(Some(button.id)), self.can_copy_to_many()),

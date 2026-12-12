@@ -531,6 +531,20 @@ A confirmed missing path counts as an answer. A lost session, unreadable subtree
 
 This read-only operation downloads the contents of regular files for hashing. It does not store a report or use saved credentials. **Stop** and closing the window request cancellation between SFTP calls. A blocked request can take until the connection timeout. Per-server limits are 10,000 entries including the root, 48 nested levels, 4 MiB of relative names and link targets, and 2 GiB of file data. Entered paths may have up to 128 components and 4096 bytes. SFTP metadata checks cannot guarantee an atomic snapshot, especially during concurrent replacements. Compare trusted trees while no one is editing them.
 
+## Build a PDF on macOS
+
+Select one or more local PDFs or single-frame PNG, JPEG, HEIC or TIFF images in one folder. Open **PDF builder** from the selection’s context menu or the command palette. Each row shows a thumbnail, the source file and the original page number.
+
+- Clear the checkboxes for pages to skip. To extract one page, choose **Clear page selection** and select that page.
+- Move individual rows up or down or reverse the list. For precise ordering, enter the current row numbers and choose **Select in this order**. For example, `4, 2-3, 1` places row 4 first, then rows 2, 3 and 1. Descending ranges work too. Each row can appear once. Other rows stay available but unchecked.
+- Review the thumbnails, choose a new name ending in `.pdf` and click **Save separate PDF**. The output is stored alongside the originals. Existing files are never replaced. **Stop** cancels work before publication. **Show saved PDF** reveals the result in the pane.
+
+**Text covered by annotations can become visible in the new PDF.** The builder recreates page contents and omits annotations, links, forms, bookmarks and digital signatures. It refuses documents with pending redaction annotations. Apply redactions in a PDF editor first. Check the copy before sharing.
+
+After saving, the app verifies the output bytes and rechecks the file, folder and source identities. If it cannot confirm the result, inspect the destination manually. The app leaves the published file in place. A temporary file that no longer matches the original open file is preserved for inspection.
+
+Images are oriented and scaled to at most 4096 pixels on the longer side. Review the result before relying on it. The builder rejects encrypted or restricted PDFs, links and network folders. Limits are 32 files, 200 pages, 64 MiB total input, 32 megapixels per image and 96 MiB of output.
+
 ## Compare folders
 
 Open the folders in the two panes and choose **Compare folders** from the command palette or the Settings menu. The comparison looks at exact relative names throughout both folder trees, including hidden files. Results show items present on one side, different files and type conflicts. **Show matches** includes the matching files and links. Unreadable folders appear as one error row for the affected branch.
@@ -676,6 +690,20 @@ To transfer a collection, open its common parent folder first. Under **Import an
 An import or export error names the collection file. If a particular entry caused the error, the message also shows its position and path. Export preserves files already using the chosen name.
 
 Portable collections also work on SMB shares. If a PawCommander connection drops or the mounted share changes during import, the collection stays out of the catalog. An SMB export uses an unused filename. If the connection drops after creation and the export reports an unconfirmed write, check the new file before retrying.
+
+## Document checklists on macOS
+
+Open a local folder and choose **Document checklist…** in Settings or the Command Palette. Enter a template name and one requirement per line. A label before the vertical bar is optional. For example
+
+    Passport | ID-?.jpg
+    Invoice | bills/invoice*.pdf
+    contracts/signed.pdf
+
+Use relative paths, with literal folder names. In the filename, `*` matches any number of characters and `?` matches one character. Filename matching ignores case and normalizes Unicode. Blank lines are ignored. Checks stay within the named folders. A single file may satisfy several independent requirements.
+
+**Save template** keeps the name and rules in your local profile. **New template** starts another list. Choose a saved template to edit or delete it. The app asks before discarding drafts or deleting a template. A profile holds up to 32 templates with 64 requirements and 8 KiB of rules each. A relative path may have up to 16 folder levels.
+
+**Check folder** also works without saving a draft. The report lists each requirement and lets you filter by status. **Present** means one matching regular file could be opened for reading. **Missing** means there was no match or a required subfolder is absent. **Ambiguous** means multiple matching names, with up to five examples. **Unavailable** covers access failures, links, non-regular files, changes during a scan or folders over 100,000 entries. Before displaying a report, the checker revisits each folder, including those initially missing, and rechecks every single readable match. A detected change makes the affected requirements unavailable. Files can still change after a check. The checker does not inspect document contents, follow links inside the folder, modify files or store reports. Choose **Check again** after a change.
 
 ## Create files from templates on macOS
 

@@ -28,6 +28,12 @@ fn main() {
             .flag("-fobjc-arc")
             .compile("paw_ocr");
         println!("cargo:rustc-link-lib=framework=Vision");
+        let builder = "src/preview/pdf_builder/macos.m";
+        println!("cargo:rerun-if-changed={builder}");
+        cc::Build::new()
+            .file(builder)
+            .flag("-fobjc-arc")
+            .compile("paw_pdf_builder");
         let pdf = "src/preview/pdf/macos.m";
         println!("cargo:rerun-if-changed={pdf}");
         cc::Build::new()

@@ -137,6 +137,8 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             Command::AddToShelf => return self.add_to_shelf(),
             #[cfg(target_os = "macos")]
+            Command::BuildPdf => return self.open_pdf_builder(ctx),
+            #[cfg(target_os = "macos")]
             Command::ShareItems => return self.begin_share(ctx),
             Command::OtherPane => {
                 if self.settings.split {
@@ -244,6 +246,8 @@ impl PawCommander {
             Command::CopyToPane => Action::Transfer(TransferKind::Copy),
             #[cfg(target_os = "macos")]
             Command::CompatibleNames => Action::CompatibleNames(None),
+            #[cfg(target_os = "macos")]
+            Command::DocumentCheck => Action::DocumentCheck(None),
             #[cfg(target_os = "macos")]
             Command::CopyToMany => Action::CopyToMany(None),
             #[cfg(target_os = "macos")]

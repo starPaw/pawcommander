@@ -2214,7 +2214,7 @@ pub(super) fn with_preserved_staging(
 
 /// Preserve held data and remove the local staging directory only while empty.
 #[cfg(target_os = "macos")]
-pub(super) fn with_preserved_empty_staging(
+pub(crate) fn with_preserved_empty_staging(
     target: &Location,
     cancel: &Cancellation,
     parent: Option<(&OwnedFd, &MutationMount)>,

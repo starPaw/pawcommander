@@ -15,6 +15,8 @@ mod metadata;
 pub(crate) mod ocr;
 #[cfg(target_os = "macos")]
 mod pdf;
+#[cfg(target_os = "macos")]
+pub(crate) mod pdf_builder;
 mod read_worker;
 mod source;
 #[cfg(target_os = "macos")]

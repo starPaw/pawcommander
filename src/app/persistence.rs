@@ -94,6 +94,8 @@ impl PawCommander {
 
     #[cfg(target_os = "macos")]
     pub(super) const FILE_TEMPLATES_KEY: &str = "pawcommander.file_templates";
+    #[cfg(target_os = "macos")]
+    pub(super) const DOCUMENT_TEMPLATES_KEY: &str = "pawcommander.document_checklists";
 
     #[cfg(target_os = "macos")]
     pub(super) const EXTENSIONS_KEY: &str = "pawcommander.viewer_extensions";
@@ -130,6 +132,17 @@ impl PawCommander {
             .storage
             .and_then(|storage| eframe::get_value(storage, Self::COLLECTIONS_KEY))
             .unwrap_or_default();
+        #[cfg(target_os = "macos")]
+        let document_templates = cc
+            .storage
+            .and_then(|storage| {
+                eframe::get_value::<crate::vfs::document_check::Library>(
+                    storage,
+                    Self::DOCUMENT_TEMPLATES_KEY,
+                )
+            })
+            .unwrap_or_default()
+            .validated();
         #[cfg(target_os = "macos")]
         let file_templates = cc
             .storage
@@ -251,6 +264,8 @@ impl PawCommander {
             collections,
             #[cfg(target_os = "macos")]
             file_templates,
+            #[cfg(target_os = "macos")]
+            document_templates,
             #[cfg(target_os = "macos")]
             project_templates: super::project_templates::load(cc.storage),
             #[cfg(target_os = "macos")]

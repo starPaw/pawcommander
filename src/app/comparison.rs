@@ -64,9 +64,13 @@ pub(super) enum ComparisonBody {
     #[cfg(target_os = "macos")]
     CompatibleNames(Box<super::compatible_names::CompatibleNamesDialog>),
     #[cfg(target_os = "macos")]
+    DocumentCheck(Box<super::document_check::Dialog>),
+    #[cfg(target_os = "macos")]
     MultiCopy(Box<super::multi_copy::Dialog>),
     #[cfg(target_os = "macos")]
     Sync(Box<super::folder_sync::FolderSyncDialog>),
+    #[cfg(target_os = "macos")]
+    PdfBuilder(Box<super::pdf_builder::Builder>),
     #[cfg(target_os = "macos")]
     ServerGroup(Box<super::server_compare::ServerGroup>),
     #[cfg(target_os = "macos")]
@@ -95,6 +99,8 @@ pub(super) enum ComparisonResponse {
     ApplyMerge(Box<crate::vfs::merge::MergePlan>),
     #[cfg(target_os = "macos")]
     ApplyCompatibleNames(Box<crate::vfs::compatible_names::Plan>),
+    #[cfg(target_os = "macos")]
+    DocumentTemplatesChanged(Box<crate::vfs::document_check::Library>),
     #[cfg(target_os = "macos")]
     ApplyMultiCopy(Box<crate::vfs::multi_copy::Plan>),
     #[cfg(target_os = "macos")]
@@ -170,6 +176,11 @@ impl ComparisonDialog {
     }
 
     #[cfg(target_os = "macos")]
+    pub(super) fn stop_pdf_builder(&self) -> bool {
+        matches!(&self.body, ComparisonBody::PdfBuilder(view) if view.stop())
+    }
+
+    #[cfg(target_os = "macos")]
     pub(super) fn stop_time_machine(&self) -> bool {
         matches!(&self.body, ComparisonBody::TimeMachine(view) if view.stop())
     }
@@ -225,9 +236,13 @@ impl ComparisonDialog {
             #[cfg(target_os = "macos")]
             ComparisonBody::CompatibleNames(view) => view.poll(),
             #[cfg(target_os = "macos")]
+            ComparisonBody::DocumentCheck(view) => view.poll(),
+            #[cfg(target_os = "macos")]
             ComparisonBody::MultiCopy(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::Sync(view) => view.poll(),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::PdfBuilder(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::ServerGroup(view) => view.poll(),
             #[cfg(target_os = "macos")]
@@ -302,9 +317,13 @@ impl ComparisonDialog {
             #[cfg(target_os = "macos")]
             ComparisonBody::CompatibleNames(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
+            ComparisonBody::DocumentCheck(view) => return view.show(ctx),
+            #[cfg(target_os = "macos")]
             ComparisonBody::MultiCopy(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::Sync(view) => return view.show(ctx, profiles),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::PdfBuilder(view) => return view.show(ctx, file_work),
             #[cfg(target_os = "macos")]
             ComparisonBody::ServerGroup(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
@@ -364,6 +383,11 @@ impl PawCommander {
         #[cfg(target_os = "macos")]
         if let ComparisonResponse::EjectVolume(target) = response {
             self.eject_volume(target, ctx);
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if let ComparisonResponse::DocumentTemplatesChanged(library) = response {
+            self.document_templates = *library;
             return;
         }
         #[cfg(target_os = "macos")]

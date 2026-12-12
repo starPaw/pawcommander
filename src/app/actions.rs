@@ -255,6 +255,8 @@ pub(super) enum Action {
     #[cfg(target_os = "macos")]
     CompatibleNames(Option<egui::Id>),
     #[cfg(target_os = "macos")]
+    DocumentCheck(Option<egui::Id>),
+    #[cfg(target_os = "macos")]
     CopyToMany(Option<egui::Id>),
     #[cfg(target_os = "macos")]
     Distribute,
@@ -848,6 +850,8 @@ impl PawCommander {
             Action::Copy(cut) => self.copy_files(cut),
             #[cfg(target_os = "macos")]
             Action::CompatibleNames(return_focus) => self.open_compatible_names(return_focus, ctx),
+            #[cfg(target_os = "macos")]
+            Action::DocumentCheck(focus) => self.open_document_check(focus, ctx),
             #[cfg(target_os = "macos")]
             Action::CopyToMany(focus) => self.open_multi_copy(focus, ctx),
             #[cfg(target_os = "macos")]
@@ -1524,7 +1528,7 @@ impl PawCommander {
             let acts_on_selection = acts_on_selection
                 || matches!(
                     action,
-                    Action::Shortcut(Command::AddToShelf | Command::ShareItems)
+                    Action::Shortcut(Command::AddToShelf | Command::BuildPdf | Command::ShareItems)
                 );
             if acts_on_selection
                 && !tab

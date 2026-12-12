@@ -103,6 +103,15 @@ impl PawCommander {
                 #[cfg(target_os = "macos")]
                 Command::AddToShelf => idle && writable && has_selection,
                 #[cfg(target_os = "macos")]
+                Command::BuildPdf => {
+                    idle && has_selection
+                        && tab.path.local().is_some()
+                        && selected.iter().all(|item| {
+                            item.local()
+                                .is_some_and(crate::preview::pdf_builder::supported)
+                        })
+                }
+                #[cfg(target_os = "macos")]
                 Command::ShareItems => {
                     idle && self.sharing.is_none()
                         && has_selection
@@ -134,6 +143,8 @@ impl PawCommander {
                 }
                 #[cfg(target_os = "macos")]
                 Command::CompatibleNames => self.can_preview_compatible_names(),
+                #[cfg(target_os = "macos")]
+                Command::DocumentCheck => self.can_check_documents(),
                 #[cfg(target_os = "macos")]
                 Command::CopyToMany | Command::Distribute => self.can_copy_to_many(),
                 #[cfg(target_os = "macos")]

@@ -546,6 +546,14 @@ pub(super) fn entry_widget(
                 ui.close();
             }
             #[cfg(target_os = "macos")]
+            if path.local().is_some_and(crate::preview::pdf_builder::supported)
+                && ui.add_enabled(idle && !tab.selected.is_empty(), egui::Button::new(crate::i18n::text!("Конструктор PDF"))).clicked()
+            {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::Shortcut(crate::shortcuts::Command::BuildPdf));
+                ui.close();
+            }
+            #[cfg(target_os = "macos")]
             if path.local().is_some()
                 && ui.button(crate::i18n::text!("Пользовательские действия…")).clicked()
             {
