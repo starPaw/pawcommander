@@ -29,6 +29,12 @@ The UI supports English, Russian, and Czech on macOS. Add static messages to [th
 
 ## Optional integration checks
 
+For changes to [Apple Shortcuts](docs/USER_GUIDE.md#apple-shortcuts-on-macos), test the packaged app on macOS 13 or later with full Xcode. The [Swift checks](tests/shortcuts/VerifyActions.swift) call the actions directly and skip the system entry point. Launch the new bundle in an isolated test account and use a temporary shortcut to check a fresh extension launch.
+
+1. Pass a file containing exactly `abc` without a newline to **Calculate SHA-256 with PawCommander**. Expect `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`.
+2. Use **Compare Files with PawCommander** on that file and a copy. Expect true. Replace the copy with a file containing `abd` and expect false.
+3. If several builds are installed, verify the running extension belongs to the test bundle. Remove the temporary shortcut after the check.
+
 On macOS, `cargo test --locked disposable_https_browse -- --ignored` exercises the WebDAV browser transport against a disposable HTTPS server with Basic authentication. Set `PAWCOMMANDER_TEST_WEBDAV_URL`, `PAWCOMMANDER_TEST_WEBDAV_USER` and `PAWCOMMANDER_TEST_WEBDAV_PASSWORD` for the test process. The collection should contain `hello.txt`, `space name.txt` and `subfolder/nested.txt`. For a private fixture CA, point `CURL_CA_BUNDLE` at its PEM certificate for this run.
 
 To check downloads against the same server, set `PAWCOMMANDER_TEST_WEBDAV_SAMPLE` to a local reference copy of `space name.txt` and run `cargo test --locked disposable_https_download -- --ignored`. The server must provide the file size and a strong ETag and honor `If-Match`. The test compares the downloaded bytes with the reference and checks that a stale version or occupied destination leaves the destination directory intact.

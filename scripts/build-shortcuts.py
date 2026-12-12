@@ -60,7 +60,10 @@ def embed(bundle):
         metadata = work / "actions.swiftconstvalues"
         (work / "sources").write_text(str(SOURCE) + "\n")
         (work / "values").write_text(str(metadata) + "\n")
+        # Match Xcode's macOS extension entry point. Starting at Swift main
+        # skips the system bootstrap when Shortcuts launches the extension.
         run("xcrun", "swiftc", "-parse-as-library", "-application-extension", "-O",
+            "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain",
             "-sdk", sdk, "-target", triple, "-module-name", MODULE,
             "-Xfrontend", "-const-gather-protocols-file", "-Xfrontend", work / "protocols",
             "-Xfrontend", "-emit-const-values-path", "-Xfrontend", metadata,
