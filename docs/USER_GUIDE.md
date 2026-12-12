@@ -153,7 +153,7 @@ Open **Settings → Transfer speed…** or choose **Speed…** in the active ope
 
 Jobs keep the source paths, destination, and action captured when submitted. Changing tabs or clipboard contents does not retarget them. Paths and conflicts are checked when each job starts, so a preceding job can create a destination or cause a later source to disappear. Queued work is not a snapshot or a reservation against other applications. Writes to overlapping paths wait for each other. See [parallel transfers on macOS](#parallel-transfers-on-macos) for details. Dragging files to another application remains unavailable during file operations.
 
-The queue automatically starts its next job as soon as its resources and an active slot are available. The preceding result stays visible until another result or notice replaces it; completed file-operation results remain in **Result history**. Remove pending jobs to prevent them from starting. Pending jobs belong to the current app session and are not restored after a crash or forced termination. Normal window closing waits for every job to finish. You can remove pending jobs and stop active transfers individually.
+The queue automatically starts its next job as soon as its resources and an active slot are available. The preceding result stays visible until another result or notice replaces it; completed file-operation results remain in **Result history**. Remove pending jobs to prevent them from starting. By default pending jobs last for the current session. On macOS, you can [save pending transfers](#saved-transfer-queue-on-macos) for review after a crash. Normal window closing waits for every job to finish. You can remove pending jobs and stop active transfers individually.
 
 If the operating system cannot start a worker, the queue pauses with all pending jobs retained. Choose **Retry queue** after resolving the error, or remove pending jobs. A worker-start failure does not create a completed-operation history entry.
 
@@ -183,7 +183,21 @@ Before a job starts, PawCommander saves a small description in `PawCommander/rec
 
 A report does not prove that every source is unchanged or that nothing reached the destination. Inspect both folders and **Result history** before repeating an operation. Live jobs in another running instance are omitted. Normal completion clears the marker after the result-history save is acknowledged; a caught worker panic or failed history save retains it. Corrupt or unreadable records are reported and preserved.
 
-The report lists temporary-copy locations recorded by the interrupted job. A **planned temporary folder** was recorded before creation and may not exist or may contain someone else's data; a **registered temporary copy** was acknowledged as created. Local receipts retain the directory's identity. Remote receipts identify the recorded path, not the current remote object. The report does not scan arbitrary temporary folders, verify their contents, restore queued jobs, retry work, or remove data. Markers remain available for manual review and can appear again on later launches. Recovery after power loss is not guaranteed.
+The report lists temporary-copy locations recorded by the interrupted job. A **planned temporary folder** was recorded before creation and may not exist or may contain someone else's data; a **registered temporary copy** was acknowledged as created. Local receipts retain the directory's identity. Remote receipts identify the recorded path, not the current remote object. Opening the report does not scan arbitrary temporary folders, restore queued jobs, retry work or remove data. Markers remain available for manual review and can appear again on later launches. Recovery after power loss is not guaranteed.
+
+### Saved transfer queue on macOS
+
+In **Settings → Crash recovery**, enable **Save queued copies and moves on this Mac** before submitting transfers. The option starts off. New ordinary copies and moves create records on a background worker under `PawCommander/recovery/queue-v1`. **Saving queue…** indicates that records are still being prepared or cleared. Only a fully saved record can survive interruption. Protected folder approvals, clipboard cuts, requests from other apps, undo, retries, sync jobs, passwords and private keys are excluded.
+
+To keep a waiting job across a normal restart, expand **Queued** and choose **Defer until restart** after the entry is saved. The job leaves the live queue. Finish or stop running jobs before quitting.
+
+After a restart, open **Crash recovery** and choose **Review job**. Check the paths, direction and list of remaining sources, tick the acknowledgement and choose **Check and resume job**. Startup discovery reads the local records without connecting to a server. Each job requires a new decision. Closing the window or choosing **Cancel** retains the record. To forget a saved job choose **Remove queue entry…** and confirm. This removes its record only.
+
+PawCommander matches SFTP routes against currently available profiles, including the port, account and jump host. Reconnect the original profile if prompted. Normal read-only rules, protected folder checks and conflict decisions still apply. The app checks destination identity and source and target trees again. Local checks use the device, file identity, permissions, size and timestamps. SFTP checks also read regular files to compute SHA-256, which can add significant network traffic. Records contain paths, account and server names and fingerprints. Save the queue only where this information can remain on the Mac.
+
+A top-level item is marked as started on disk before its first possible change. After a crash the queue excludes started, skipped and completed roots. This can exclude a root that had just been marked when the process stopped. Check both locations and the interrupted transfer list for those roots. Only unstarted roots from the recorded selection are eligible for a new job. Review the order manually if you previously reordered waiting jobs.
+
+Unavailable or changed paths, unsupported links, missing SFTP metadata, a damaged record or an ambiguous profile stop the restored job. Queue tracking supports up to 4,096 selected roots, 100,000 inspected entries and a 4 MiB manifest per job. If a new transfer cannot be recorded, check the paths or turn off queue recovery before submitting it again. Turning the option off leaves earlier records and already submitted transfers unchanged.
 
 ### Result history
 
@@ -465,7 +479,7 @@ Open **Transfer speed** to select **Run transfers one at a time**. This changes 
 
 The queue checks its first waiting job without skipping ahead. Concurrent reads can share local files. A write reserves the whole destination folder, including its subfolders and any names chosen during conflict resolution. A move also reserves its sources. One SFTP host is reserved across accounts, ports and jump routes. A missing path, a symbolic link as the selected source, more than 256 local roots, a cut from the clipboard or an operation without a known transfer plan runs separately. The queue checks local filesystem identities in the background.
 
-For servers reachable under different names or mounts, select sequential transfers if they can point to the same storage. External changes to paths after the check can also invalidate the comparison. A pending queue does not survive closing the application. The existing recovery view can still report interrupted jobs.
+For servers reachable under different names or mounts, select sequential transfers if they can point to the same storage. External changes to paths after the check can also invalidate the comparison. Optional queue recovery handles unstarted items separately from interrupted transfers.
 
 ## Protected folders on macOS
 

@@ -2423,6 +2423,65 @@ fn openssh_read_only_copy_and_resume() {
     );
     let mut access = Access::default();
     access.set(Account::from(&reader), true);
+    // The saved-plan check must not write through a read-only session.
+    // Reopening first binds to the matching live profile. A wrong port
+    // cannot satisfy it, even with the same account name and server.
+    {
+        use crate::vfs::queue;
+        let ctx = eframe::egui::Context::default();
+        let mut worker = queue::Service::default();
+        let queue_root = root.join("saved-queue");
+        let downloaded = local.join("queue-destination");
+        fs::create_dir(downloaded.path()).unwrap();
+        let ticket = worker
+            .capture(
+                &ctx,
+                queue_root.clone(),
+                queue::Request {
+                    sources: vec![original.clone()],
+                    destination: downloaded.clone(),
+                    kind: TransferKind::Copy,
+                    verify: true,
+                },
+                &Default::default(),
+            )
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let wait = |worker: &queue::Service| {
+            while worker.busy() && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            assert!(!worker.busy() && !worker.warning());
+        };
+        wait(&worker);
+        assert!(ticket.deferral().unwrap().defer());
+        drop(ticket);
+        wait(&worker);
+        let offer = queue::scan(&queue_root).0.pop().unwrap();
+        assert!(offer.request(std::slice::from_ref(&writer)).is_err());
+        let request = offer.request(std::slice::from_ref(&reader)).unwrap();
+        let mut progress = Progress::default();
+        progress.saved_queue = Some(worker.restore(&ctx, offer).unwrap());
+        progress.set_copy_verification(true);
+        access.run(|| {
+            let result = vfs::transfer_with_conflicts(
+                &request.sources,
+                &request.destination,
+                request.kind,
+                &mut progress,
+                |_| panic!("Unexpected conflict"),
+                |_, _| {},
+            );
+            assert!(result.is_ok());
+        });
+        wait(&worker);
+        assert!(queue::scan(&queue_root).0.is_empty());
+        assert_eq!(
+            fs::read(downloaded.join("original.bin").path()).unwrap(),
+            bytes
+        );
+        assert_eq!(fs::read(original.path()).unwrap(), bytes);
+    }
     access.run(|| {
         assert_eq!(read_directory(&input, &|| false).unwrap().len(), 1);
         assert_eq!(

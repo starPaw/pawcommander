@@ -301,6 +301,10 @@ impl PawCommander {
                         self.system_open_error = None;
                     }
                 }
+                #[cfg(target_os = "macos")]
+                if self.jobs.saved.busy() {
+                    ui.label(crate::i18n::text!("Сохранение очереди…"));
+                }
                 self.pending_queue_ui(ui);
             });
         if let Some(slot) = stop_requested {
@@ -332,6 +336,8 @@ impl PawCommander {
             }
         }
         let mut remove = None;
+        #[cfg(target_os = "macos")]
+        let mut defer = None;
         let mut reorder = None;
         egui::CollapsingHeader::new(crate::tr_format!(
             "Queued: {} · active: {}",
@@ -339,7 +345,7 @@ impl PawCommander {
         ))
         .id_salt("pending_file_jobs")
         .show(ui, |ui| {
-            ui.label(crate::i18n::text!("Остановка действует только на выбранное задание. Ожидающие задания хранятся до закрытия приложения."));
+            ui.label(crate::i18n::text!("Остановка действует только на выбранное задание. Сохранение очереди на Mac включается в разделе восстановления."));
             egui::ScrollArea::vertical().id_salt("pending_jobs_scroll").max_height(120.0).show(ui, |ui| {
                 for (index, job) in self.jobs.pending.iter().enumerate() {
                     ui.push_id(index, |ui| {
@@ -350,6 +356,12 @@ impl PawCommander {
                             let down = ui.add_enabled(index + 1 < self.jobs.pending.len(), egui::Button::new("↓")).on_hover_text(crate::i18n::text!("Позже"));
                             paint_focus(ui, &down, 5);
                             if down.clicked() { reorder = Some((index, 1)); }
+                            #[cfg(target_os = "macos")]
+                            if let Some(control)=job.deferral(){
+                                let later=ui.add_enabled(control.ready(),egui::Button::new(crate::i18n::text!("Отложить до перезапуска")));
+                                paint_focus(ui,&later,5);
+                                if later.clicked(){defer=Some(index);}
+                            }
                             let cancel = ui.button(crate::i18n::text!("Удалить из очереди"));
                             paint_focus(ui, &cancel, 5);
                             if cancel.clicked() { remove = Some(index); }
@@ -359,6 +371,11 @@ impl PawCommander {
                 }
             });
         });
+        #[cfg(target_os = "macos")]
+        if let Some(index) = defer {
+            self.defer_pending_job(index);
+            return;
+        }
         if let Some(index) = remove {
             self.remove_pending_job(index);
         } else if let Some((index, direction)) = reorder {

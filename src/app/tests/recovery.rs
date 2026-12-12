@@ -285,3 +285,58 @@ fn recovery_report_suspends_existing_new_folder_dialog_enter() {
     assert!(app.jobs.current.is_none());
     assert!(!root.path().join("must-not-be-created").exists());
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn saved_queue_deferral_reenters_the_normal_queue_only_after_review() {
+    use crate::{recovery::queue::Action, vfs::queue};
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let folder = base.join("journal");
+    let source = base.join("source");
+    let destination = base.join("target");
+    std::fs::create_dir(&destination).unwrap();
+    std::fs::write(&source, b"saved queue proof").unwrap();
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    {
+        let mut app = PawCommander::new(&cc, Some(base.clone()));
+        app.recovery = crate::recovery::Recovery::for_test(folder.clone(), &ctx);
+        app.recovery.queue.enabled = true;
+        let held = hold_queue(&mut app);
+        app.start_transfer(
+            &ctx,
+            "copy",
+            vec![source.clone().into()],
+            destination.clone().into(),
+            TransferKind::Copy,
+            false,
+        );
+        poll_queue_until(&mut app, &ctx, |app| {
+            app.jobs
+                .pending
+                .front()
+                .and_then(|job| job.deferral())
+                .is_some_and(|control| control.ready())
+        });
+        app.defer_pending_job(0);
+        held.send(JobCompletion::text(Ok("released".into())))
+            .unwrap();
+        poll_queue_until(&mut app, &ctx, |app| !app.jobs.is_busy());
+        assert!(!destination.join("source").exists());
+    }
+    let mut restarted = PawCommander::new(&cc, Some(base.clone()));
+    restarted.recovery = crate::recovery::Recovery::for_test(folder.clone(), &ctx);
+    restarted.history = History::for_test(base.join("history.json"), &ctx);
+    poll_queue_until(&mut restarted, &ctx, |app| app.recovery.is_open());
+    assert!(!restarted.jobs.is_busy());
+    assert!(!destination.join("source").exists());
+    let offer = queue::scan(&folder).0.pop().unwrap();
+    restarted.saved_queue_action(&ctx, Action::Continue(offer));
+    poll_queue_until(&mut restarted, &ctx, |app| !app.jobs.is_busy());
+    assert_eq!(
+        std::fs::read(destination.join("source")).unwrap(),
+        b"saved queue proof"
+    );
+    assert!(queue::scan(&folder).0.is_empty());
+}

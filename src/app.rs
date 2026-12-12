@@ -515,6 +515,10 @@ impl eframe::App for PawCommander {
             });
             self.recovery.show(ctx);
             #[cfg(target_os = "macos")]
+            if let Some(action) = self.recovery.queue.request.take() {
+                self.saved_queue_action(ctx, action);
+            }
+            #[cfg(target_os = "macos")]
             if let Some(offer) = self.recovery.take_resume_request() {
                 self.resume_copy(ctx, offer);
             }
@@ -833,6 +837,8 @@ impl eframe::App for PawCommander {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         #[cfg(target_os = "macos")]
         self.protection.save(storage);
+        #[cfg(target_os = "macos")]
+        self.recovery.queue.save(storage);
         #[cfg(target_os = "macos")]
         self.versions.save(storage);
         #[cfg(target_os = "macos")]

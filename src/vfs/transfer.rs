@@ -570,7 +570,17 @@ pub(super) fn transfer_run(
             super::sftp::require_write(source)?;
         }
     }
+    #[cfg(target_os = "macos")]
+    let mut receipt = progress
+        .saved_queue
+        .take()
+        .map(|ticket| ticket.open(progress))
+        .transpose()?;
     let mut plan = transfer_plan(sources, destination, kind, progress)?;
+    #[cfg(target_os = "macos")]
+    if let Some(stored) = &mut receipt {
+        stored.check(&plan, destination, kind, progress)?;
+    }
     if let Some(retry) = &progress.retry {
         for item in &mut plan {
             retry.use_previous_target(item);
@@ -636,6 +646,10 @@ pub(super) fn transfer_run(
             match decision {
                 Decision::Cancel => return Err(TransferError::Cancelled),
                 Decision::Skip => {
+                    #[cfg(target_os = "macos")]
+                    if let Some(stored) = &mut receipt {
+                        stored.claim(&item, destination, progress)?;
+                    }
                     progress.results.skip_selected(
                         &item.original,
                         item.target.display(),
@@ -743,6 +757,11 @@ pub(super) fn transfer_run(
         }
         if let Some(retry) = &mut progress.retry {
             retry.begin_attempt(&item, kind == TransferKind::Copy || copy_move);
+        }
+        // A crash from here on must never offer this root as unstarted.
+        #[cfg(target_os = "macos")]
+        if let Some(stored) = &mut receipt {
+            stored.claim(&item, destination, progress)?;
         }
         let result = match kind {
             TransferKind::Copy => {

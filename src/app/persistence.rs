@@ -277,7 +277,12 @@ impl PawCommander {
             }),
             show_help: false,
             history: History::new(&cc.egui_ctx),
-            recovery: crate::recovery::Recovery::new(&cc.egui_ctx),
+            recovery: {
+                let report = crate::recovery::Recovery::new(&cc.egui_ctx);
+                #[cfg(target_os = "macos")]
+                let report = report.with_queue_settings(cc.storage);
+                report
+            },
             #[cfg(any(target_os = "windows", test))]
             windows_drives: super::drives::WindowsDrives::default(),
             show_history: false,

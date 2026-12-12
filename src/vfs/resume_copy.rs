@@ -137,6 +137,13 @@ impl SavedTime {
     }
 }
 
+pub(super) fn queue_digest(
+    file: &Location,
+    progress: &mut Progress,
+) -> Result<[u8; 32], TransferError> {
+    FileProof::read(file, ResumeRole::Source, progress).map(|(proof, _)| proof.digest)
+}
+
 impl FileProof {
     fn read(
         file: &Location,

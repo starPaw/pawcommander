@@ -65,7 +65,19 @@ pub(super) struct UndoJob {
     pub batch: crate::vfs::UndoBatch,
 }
 
+#[cfg(target_os = "macos")]
+impl PendingJob {
+    pub(super) fn deferral(&self) -> Option<&crate::vfs::queue::Deferral> {
+        match &self.work {
+            JobWork::Transfer(_, _, ready) => ready.as_ref(),
+            _ => None,
+        }
+    }
+}
+
 struct TransferRequest {
+    #[cfg(target_os = "macos")]
+    restore: Option<crate::vfs::queue::Offer>,
     label: String,
     sources: Vec<Location>,
     destination: Location,
@@ -105,7 +117,11 @@ type FileWork = Box<dyn FnOnce(&mut Progress) -> FileResult + Send>;
 
 enum JobWork {
     #[cfg(target_os = "macos")]
-    Transfer(Arc<parallel::Scope>, FileWork),
+    Transfer(
+        Option<Arc<parallel::Scope>>,
+        FileWork,
+        Option<crate::vfs::queue::Deferral>,
+    ),
     Text(TextWork),
     File(FileWork),
     #[cfg(target_os = "macos")]
@@ -138,7 +154,7 @@ impl JobWork {
             Self::Text(work) => WorkResult::Text(work(progress)),
             Self::File(work) => WorkResult::File(work(progress)),
             #[cfg(target_os = "macos")]
-            Self::Transfer(_, work) => WorkResult::File(work(progress)),
+            Self::Transfer(_, work, _) => WorkResult::File(work(progress)),
             #[cfg(target_os = "macos")]
             Self::CreateFile(job) => {
                 let target = job.target();
@@ -239,6 +255,8 @@ impl PendingJob {
 #[derive(Default)]
 pub(super) struct JobQueue {
     #[cfg(target_os = "macos")]
+    pub(super) saved: crate::vfs::queue::Service,
+    #[cfg(target_os = "macos")]
     parallel: parallel::Parallel,
     pub(super) current: Option<Job>,
     pub(super) pending: VecDeque<PendingJob>,
@@ -269,6 +287,11 @@ impl JobQueue {
     }
 
     pub(super) fn is_busy(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        if self.saved.busy() {
+            return true;
+        }
+
         self.active().next().is_some() || !self.pending.is_empty()
     }
 
@@ -813,7 +836,7 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             let (scope, new_approvals) = {
                 let scope = match &work {
-                    JobWork::Transfer(scope, _) => Some(scope.clone()),
+                    JobWork::Transfer(scope, ..) => scope.clone(),
                     _ => None,
                 };
                 let mut limits = self.settings.transfer_limits.clone();
@@ -1101,6 +1124,58 @@ impl PawCommander {
             && !self.search.visible
     }
 
+    #[cfg(target_os = "macos")]
+    pub(super) fn saved_queue_action(
+        &mut self,
+        ctx: &egui::Context,
+        action: crate::recovery::queue::Action,
+    ) {
+        use crate::recovery::queue::Action;
+        let offer = match action {
+            Action::Continue(offer) => offer,
+            Action::Discard(offer) => {
+                let label = crate::i18n::text!("Удалить запись очереди…");
+                self.start_file_job(ctx, label, offer.path().display().to_string(), move |_| {
+                    FileResult::text(offer.discard())
+                });
+                return;
+            }
+        };
+        let known = self
+            .panes
+            .iter()
+            .flat_map(|pane| pane.tabs.iter().map(|tab| &tab.path))
+            .chain(&self.settings.sftp_profiles)
+            .filter_map(Location::sftp_endpoint)
+            .cloned()
+            .collect::<Vec<_>>();
+        let request = match offer.request(&known) {
+            Ok(request) => request,
+            Err(error) => {
+                self.notice = Some((crate::i18n::file_error(&error), true));
+                return;
+            }
+        };
+        self.submit_transfer(
+            ctx,
+            TransferRequest {
+                label: if offer.moving() {
+                    crate::i18n::text!("Перенос из очереди")
+                } else {
+                    crate::i18n::text!("Копирование из очереди")
+                }
+                .into(),
+                sources: request.sources,
+                destination: request.destination,
+                kind: request.kind,
+                verify_copies: request.verify,
+                clipboard_cut: None,
+                retry: None,
+                restore: Some(offer),
+            },
+        );
+    }
+
     pub(super) fn start_transfer(
         &mut self,
         ctx: &egui::Context,
@@ -1116,6 +1191,8 @@ impl PawCommander {
         self.submit_transfer(
             ctx,
             TransferRequest {
+                #[cfg(target_os = "macos")]
+                restore: None,
                 label: label.into(),
                 sources,
                 destination,
@@ -1148,6 +1225,8 @@ impl PawCommander {
         self.submit_transfer(
             ctx,
             TransferRequest {
+                #[cfg(target_os = "macos")]
+                restore: None,
                 label: crate::tr_format!("Retry unfinished items"),
                 sources: job.transfer.sources(),
                 destination: job.transfer.destination.clone(),
@@ -1230,6 +1309,8 @@ impl PawCommander {
 
     fn submit_transfer(&mut self, ctx: &egui::Context, request: TransferRequest) {
         let TransferRequest {
+            #[cfg(target_os = "macos")]
+            restore,
             label,
             sources,
             destination,
@@ -1293,6 +1374,52 @@ impl PawCommander {
         }
         let (events, rx) = mpsc::channel();
         let worker_ctx = ctx.clone();
+        #[cfg(target_os = "macos")]
+        let ticket = {
+            use crate::vfs::queue::Request;
+            let recording = if let Some(offer) = restore {
+                self.jobs.saved.restore(ctx, offer).map(Some)
+            } else if self.recovery.queue.enabled && retry.is_none() && clipboard_cut.is_none() {
+                if let Some(message) = self.jobs.capacity_error() {
+                    self.notice = Some((crate::i18n::text(message).into(), true));
+                    return;
+                }
+                let Some(root) = self.recovery.directory() else {
+                    self.notice = Some((
+                        crate::i18n::text!("Папка записей восстановления недоступна.").into(),
+                        true,
+                    ));
+                    return;
+                };
+                self.jobs
+                    .saved
+                    .capture(
+                        ctx,
+                        root,
+                        Request {
+                            sources: sources.clone(),
+                            destination: destination.clone(),
+                            kind,
+                            verify: verify_copies,
+                        },
+                        &self.settings.transfer_limits,
+                    )
+                    .map(Some)
+            } else {
+                Ok(None)
+            };
+            match recording {
+                Ok(ticket) => ticket,
+                Err(error) => {
+                    self.notice = Some((crate::i18n::file_error(&error), true));
+                    return;
+                }
+            }
+        };
+        #[cfg(target_os = "macos")]
+        let deferred = ticket
+            .as_ref()
+            .and_then(crate::vfs::queue::Ticket::deferral);
         let retry_origin = retry.clone();
         #[cfg(target_os = "macos")]
         let resume_directory = if cfg!(test) {
@@ -1322,6 +1449,7 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             {
                 progress.resume_directory = resume_directory;
+                progress.saved_queue = ticket;
             }
             let cancellation = progress.cancellation();
             let result = fs_ops::transfer_with_conflicts(
@@ -1364,9 +1492,10 @@ impl PawCommander {
                 #[cfg(not(target_os = "macos"))]
                 work: JobWork::File(Box::new(work)),
                 #[cfg(target_os = "macos")]
-                work: match parallel {
-                    Some(scope) => JobWork::Transfer(scope, Box::new(work)),
-                    None => JobWork::File(Box::new(work)),
+                work: if parallel.is_some() || deferred.is_some() {
+                    JobWork::Transfer(parallel, Box::new(work), deferred)
+                } else {
+                    JobWork::File(Box::new(work))
                 },
                 transfer: Some(TransferInteraction {
                     events: rx,
@@ -1499,6 +1628,24 @@ impl PawCommander {
         );
     }
 
+    #[cfg(target_os = "macos")]
+    pub(super) fn defer_pending_job(&mut self, index: usize) {
+        if self
+            .jobs
+            .pending
+            .get(index)
+            .and_then(PendingJob::deferral)
+            .is_some_and(|control| control.defer())
+        {
+            self.remove_pending_job(index);
+            self.notice = Some((
+                crate::i18n::text!("Задание отложено. Откройте раздел восстановления на этом Mac.")
+                    .into(),
+                false,
+            ));
+        }
+    }
+
     pub(super) fn remove_pending_job(&mut self, index: usize) {
         if let Some(job) = self.jobs.pending.remove(index) {
             #[cfg(target_os = "macos")]
@@ -1587,6 +1734,10 @@ impl PawCommander {
     }
 
     pub(super) fn poll(&mut self, ctx: &egui::Context) {
+        #[cfg(target_os = "macos")]
+        if self.jobs.saved.warning() {
+            self.notice=Some((crate::i18n::text!("Не удалось убрать запись очереди. Проверьте раздел восстановления перед повтором.").into(),true));
+        }
         #[cfg(target_os = "macos")]
         self.protection.poll();
         #[cfg(target_os = "macos")]

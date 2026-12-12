@@ -104,7 +104,7 @@ impl JobQueue {
                 .as_ref()
                 .is_some_and(|scope| Arc::ptr_eq(scope, &check.running));
             let next = matches!(self.pending.front().map(|job|&job.work),
-                Some(JobWork::Transfer(scope,_)) if Arc::ptr_eq(scope,&check.next));
+                Some(JobWork::Transfer(Some(scope),..)) if Arc::ptr_eq(scope,&check.next));
             if serial || !current || !next {
                 p.check = None;
             }
@@ -119,7 +119,8 @@ impl JobQueue {
         let Some(running) = &p.front else {
             return false;
         };
-        let Some(JobWork::Transfer(next, _)) = self.pending.front().map(|job| &job.work) else {
+        let Some(JobWork::Transfer(Some(next), ..)) = self.pending.front().map(|job| &job.work)
+        else {
             return false;
         };
         if let Some(check) = &mut p.check {

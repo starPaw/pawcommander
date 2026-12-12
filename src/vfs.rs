@@ -34,6 +34,8 @@ mod preview;
 pub(crate) mod project_cleanup;
 #[cfg(target_os = "macos")]
 pub(crate) mod protection;
+#[cfg(target_os = "macos")]
+pub(crate) mod queue;
 mod read_scope;
 #[cfg(target_os = "macos")]
 pub(crate) mod resume_copy;
