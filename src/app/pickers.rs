@@ -127,6 +127,8 @@ impl PawCommander {
                 #[cfg(target_os = "macos")]
                 Command::DiskUsage => self.can_analyze_disk_usage(),
                 #[cfg(target_os = "macos")]
+                Command::ProjectCleanup => self.can_clean_projects(),
+                #[cfg(target_os = "macos")]
                 Command::Collections => !self.conflict_open(),
                 #[cfg(target_os = "macos")]
                 Command::Help => idle,

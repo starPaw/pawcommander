@@ -397,6 +397,14 @@ The scan counts allocated blocks reported by macOS for files and folders, skips 
 
 In an SMB share connected through PawCommander, the scan uses only the selected volume. If that volume disconnects or changes, the scan stops and reports the cause. The sizes already counted remain available as a partial result.
 
+## Clean up projects on macOS
+
+Open a local project or a folder of projects and choose **Project cleanup** from Settings or the command palette. Select **Scan projects**. The scan looks for Node.js dependencies in `node_modules`, Cargo output in `target`, Python environments in `.venv` and Xcode build output under `DerivedData`. It checks project and build markers before listing a folder. A shared Xcode cache lists matching project folders individually.
+
+Review the paths and estimated allocated sizes. No folders are selected initially. The estimate excludes files with multiple hard links, and APFS clones may share blocks. Symbolic links inside a selected folder move with it. The scan does not follow them or cross onto another volume. It skips unverified trees, including nested repositories, and stops at 100,000 entries, 128 levels or 32 MiB of paths.
+
+Stop active builds before proceeding. Mark the folders you intend to move, choose **Review selected** and confirm **Move to trash**. All contents move together, including any personal files you added. The queue checks the selection again and stops on a change or an error. **Stop** leaves previously completed items in the Trash. Check **Result history** for original paths and recovery messages. If needed, drag a folder back from the Trash to its original parent. PawCommander never empties the Trash.
+
 ## Tags and collections on macOS
 
 Select local files or folders and open **Tags and collections** from Settings or the command palette. Create or choose a collection, then click **Add selection**. Enter comma-separated PawCommander tags when adding several objects. Select an existing row to edit its tags, use **Filter by tag** to find tagged items, or choose **Show in pane** to select the item at its current location. Removing an item or a collection removes its saved references. The files and folders stay where they are.

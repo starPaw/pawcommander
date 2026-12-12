@@ -64,6 +64,8 @@ pub enum Command {
     #[cfg(target_os = "macos")]
     DiskUsage,
     #[cfg(target_os = "macos")]
+    ProjectCleanup,
+    #[cfg(target_os = "macos")]
     MountedVolumes,
     #[cfg(target_os = "macos")]
     Collections,
@@ -90,7 +92,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 19 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 43 + 20 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
@@ -149,6 +151,8 @@ impl Command {
         Self::FlatFiles,
         #[cfg(target_os = "macos")]
         Self::DiskUsage,
+        #[cfg(target_os = "macos")]
+        Self::ProjectCleanup,
         #[cfg(target_os = "macos")]
         Self::MountedVolumes,
         #[cfg(target_os = "macos")]
@@ -232,6 +236,8 @@ impl Command {
             Self::FlatFiles => text!("Плоский список файлов"),
             #[cfg(target_os = "macos")]
             Self::DiskUsage => text!("Анализ занятого места"),
+            #[cfg(target_os = "macos")]
+            Self::ProjectCleanup => text!("Очистка проектов"),
             #[cfg(target_os = "macos")]
             Self::MountedVolumes => text!("Подключённые тома…"),
             #[cfg(target_os = "macos")]
@@ -337,10 +343,9 @@ impl Profile {
             FolderJump => (CMD_SHIFT, Key::J),
             #[cfg(target_os = "macos")]
             OpenLinkedZsh | CustomActions | SyncFolders | CreateLink | FindDuplicates
-            | DiskUsage | Collections | NewFile | PasteAsFile | CompatibleNames
-            | MountedVolumes | Help | LinkNavigation | FileShelf | AddToShelf | TabGroups => {
-                return None
-            }
+            | DiskUsage | ProjectCleanup | Collections | NewFile | PasteAsFile
+            | CompatibleNames | MountedVolumes | Help | LinkNavigation | FileShelf | AddToShelf
+            | TabGroups => return None,
             Preview
             | EditInZed
             | OpenTerminal
