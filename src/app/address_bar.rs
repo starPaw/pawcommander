@@ -83,7 +83,7 @@ pub(super) fn address_bar(
                                 FontId::proportional(12.0),
                                 colors.mauve,
                             ).size();
-                            (size.x + 6.0).min((width - 58.0).clamp(0.0, 144.0))
+                            (size.x + 24.0).min((width - 58.0).clamp(0.0, 162.0))
                         });
                         #[cfg(target_os = "macos")]
                         let width = width - branch_width;
@@ -208,12 +208,18 @@ pub(super) fn address_bar(
                         }
                         #[cfg(target_os = "macos")]
                         if let Some(label) = branch && branch_width >= 20.0 {
-                            ui.add_sized(
+                            let button = ui.add_sized(
                                 [branch_width - ui.spacing().item_spacing.x, icons::COMPACT_SIZE],
-                                egui::Label::new(
+                                egui::Button::new(
                                     egui::RichText::new(&label).size(12.0).color(colors.mauve),
-                                ).truncate(),
-                            ).on_hover_text(label);
+                                ).frame(false).truncate(),
+                            );
+                            let title = format!("{label} · {}", crate::i18n::text!("Ветки Git"));
+                            ui.ctx().accesskit_node_builder(button.id, |node| node.set_label(title.clone()));
+                            paint_focus(ui, &button, 4);
+                            if button.on_hover_text(title).clicked() {
+                                actions.push(Action::GitBranches(index, tab.id));
+                            }
                         }
                     }
                 });

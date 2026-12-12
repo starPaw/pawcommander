@@ -61,6 +61,14 @@ The `open`, `workspace` and `search` commands create a window with a temporary c
 
 Exit status `0` means help displayed or the window closed normally. `1` reports settings or startup errors, `2` reports invalid arguments, and `3` reports an unavailable folder or workspace.
 
+## Local Git branches on macOS
+
+In a local working tree, click the **Git · branch** label beside the folder path. Review the repository root, current branch and commit. To make a local branch at that commit, enter its name, choose **Create branch…** and confirm. The current branch stays active. Choose **Switch…** beside a local branch, verify its name and commit, then confirm to update tracked files throughout the working tree. If your current folder disappears on the target branch, PawCommander opens the repository root.
+
+The working tree must be clean. Save staged, modified and untracked files in Git, resolve conflicts and finish ongoing Git operations before choosing **Refresh**. A branch in use by another worktree is unavailable. The app checks repository identity and branch tips again at confirmation and refuses collisions with ignored files. Keep other editors from saving during checkout. If a filesystem failure interrupts an update, inspect your files and Git status before continuing.
+
+Branch management uses the local Git library. It does not fetch, push, run external hooks, stash changes or force checkout. Repositories without a first commit, submodules, sparse or assume-unchanged index entries and ambiguous branch names are unsupported.
+
 ## ZIP and TAR archives
 
 Double-click a local `.zip` or uncompressed `.tar` file, or select it and press `Enter`. PawCommander opens the archive in the current pane and reads its directory structure and metadata. **Open** in the search results pane also opens the archive in the active pane. Browse nested folders from the file list. From the archive root, use **Parent folder** to return to the folder containing the archive. Use **Back** and **Forward** to revisit locations, and **Refresh** to reread an archive after it changes.
