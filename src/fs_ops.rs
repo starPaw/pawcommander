@@ -135,14 +135,16 @@ pub fn read_directory(
     let mut entries = Vec::new();
     visit_directory(path, cancelled, |entry| entries.push(entry))?;
     if !cancelled() {
-        entries.sort_by(|a, b| {
-            b.is_dir
-                .cmp(&a.is_dir)
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-                .then_with(|| a.name.cmp(&b.name))
-        });
+        sort_directory(&mut entries);
     }
     Ok(entries)
+}
+
+fn sort_directory(entries: &mut [FileEntry]) {
+    // Keep the original spelling as the tie-breaker. Build keys once per
+    // entry instead of allocating two lowercase names per comparison.
+    entries
+        .sort_by_cached_key(|entry| (!entry.is_dir, entry.name.to_lowercase(), entry.name.clone()));
 }
 
 pub fn visit_directory(
@@ -2284,6 +2286,37 @@ mod tests {
     }
 
     use tempfile::tempdir;
+
+    #[test]
+    fn directory_order_is_stable_for_case_ties_and_distinct_unicode_spellings() {
+        let mut entries: Vec<_> = [
+            ("a", false),
+            ("A", false),
+            ("a", false),
+            ("z", true),
+            ("É", false),
+            ("E\u{301}", false),
+            ("ΟΣ", false),
+            ("οσ", false),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(index, (name, is_dir))| FileEntry {
+            path: PathBuf::from(name),
+            name: name.into(),
+            is_dir,
+            is_symlink: false,
+            size: index as u64,
+            modified: None,
+            metadata: Default::default(),
+        })
+        .collect();
+        sort_directory(&mut entries);
+        assert_eq!(
+            entries.iter().map(|e| e.size).collect::<Vec<_>>(),
+            [3, 1, 0, 2, 5, 4, 6, 7]
+        );
+    }
 
     #[test]
     fn listing_keeps_hidden_files_and_orders_directories_first() {

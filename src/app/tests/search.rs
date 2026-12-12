@@ -16,7 +16,7 @@ fn search_result_is_selected_after_loading_and_stale_result_is_reported() {
     ))
     .unwrap();
     tab.poll();
-    assert_eq!(tab.selected, BTreeSet::from([location.clone()]));
+    assert_eq!(*tab.selected, BTreeSet::from([location.clone()]));
     assert_eq!(tab.cursor, Some(location.clone()));
     assert_eq!(tab.scroll_to, Some(location.clone()));
     assert!(tab.reveal_after_load.is_none());

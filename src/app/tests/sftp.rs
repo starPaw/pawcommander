@@ -35,7 +35,7 @@ fn permissions_command_requires_an_sftp_selection_and_preview() {
         modified: None,
         metadata: Default::default(),
     }]);
-    tab.selected = BTreeSet::from([selected]);
+    *tab.selected = BTreeSet::from([selected]);
     app.run_shortcut(Command::ChangePermissions, &ctx);
     assert!(matches!(&app.dialog, Some(Dialog::ChangePermissions(editor)) if !editor.can_apply()));
 

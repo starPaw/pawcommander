@@ -478,11 +478,8 @@ impl eframe::App for PawCommander {
         let drop_enabled = self.drop_enabled() && !self.native_drag.active();
         let zed_available = self.tools.zed.is_some();
         if self.settings.preview {
-            let selected = self.selected();
-            let fingerprint = selected
-                .first()
-                .and_then(|path| self.tab().entries.iter().find(|entry| &entry.path == path))
-                .map(crate::preview::Fingerprint::from);
+            let view = self.folder_view(self.active);
+            let (first, count) = self.panes[self.active].tab_mut().preview_selection(view);
             let narrow = ctx.content_rect().width() < 900.0;
             egui::Panel::right("preview")
                 .default_size(if narrow { 155.0 } else { 260.0 })
@@ -501,10 +498,14 @@ impl eframe::App for PawCommander {
                         .begin(panel_ui);
                     let ui = &mut card.content_ui;
                     ui.set_min_size(ui.available_size());
-                    if selected.len() > 1 {
-                        ui.label(crate::tr_format!("Selected items: {}", selected.len()));
+                    if count > 1 {
+                        ui.label(crate::tr_format!("Selected items: {}", count));
                     }
-                    self.preview.show(ui, selected.first(), fingerprint);
+                    self.preview.show(
+                        ui,
+                        first.map(|entry| &entry.path),
+                        first.map(crate::preview::Fingerprint::from),
+                    );
                     card.end(panel_ui);
                 });
         }

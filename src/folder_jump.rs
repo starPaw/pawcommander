@@ -1,7 +1,7 @@
 use crate::i18n::text;
+use crate::name_match::normalize;
 use crate::vfs::Location;
 use eframe::egui;
-use icu_normalizer::ComposingNormalizerBorrowed;
 use serde::{Deserialize, Serialize, Serializer};
 use std::cmp::Reverse;
 
@@ -186,7 +186,7 @@ impl FolderHistory {
     }
 
     pub fn ranked(&self, query: &str) -> Vec<&Location> {
-        let query = folded(query.trim());
+        let query = normalize(query.trim());
         let mut matches: Vec<_> = self
             .visits
             .iter()
@@ -227,18 +227,15 @@ where
     )
 }
 
-fn folded(text: &str) -> String {
-    let lowercase: String = text.chars().flat_map(char::to_lowercase).collect();
-    ComposingNormalizerBorrowed::new_nfc()
-        .normalize(&lowercase)
-        .into_owned()
-}
-
 fn match_quality(query: &str, location: &Location) -> Option<(u8, usize)> {
-    let name = folded(&location.name());
-    let path = folded(&location.path().to_string_lossy());
-    let address = location.remote().then(|| folded(&location.display()));
-    let mut paths = std::iter::once(path.as_str()).chain(address.as_deref());
+    let name = location.name();
+    let name = normalize(&name);
+    let path = location.path().to_string_lossy();
+    let path = normalize(&path);
+    let address = location
+        .remote()
+        .then(|| normalize(&location.display()).into_owned());
+    let mut paths = std::iter::once(path.as_ref()).chain(address.as_deref());
 
     if name == query || paths.clone().any(|path| path == query) {
         return Some((0, 0));
@@ -258,7 +255,7 @@ fn match_quality(query: &str, location: &Location) -> Option<(u8, usize)> {
     if let Some(gaps) = subsequence_gaps(query, &name) {
         return Some((5, gaps));
     }
-    std::iter::once(path.as_str())
+    std::iter::once(path.as_ref())
         .chain(address.as_deref())
         .filter_map(|path| subsequence_gaps(query, path))
         .min()

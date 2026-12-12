@@ -181,7 +181,7 @@ fn directory_tree_targets_the_active_pane_and_preserves_current_selection() {
     let parent_row = tree_row("Tree parent", Toggled::False);
     let history_length = app.tab().history.len();
     run(&mut app, click(current_row));
-    assert_eq!(app.tab().selected, BTreeSet::from([file]));
+    assert_eq!(*app.tab().selected, BTreeSet::from([file]));
     assert_eq!(app.tab().history.len(), history_length);
 
     run(&mut app, click(parent_row));

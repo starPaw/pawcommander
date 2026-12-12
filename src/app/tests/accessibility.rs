@@ -126,7 +126,7 @@ fn accessibility_tree_keeps_file_parent_focus_and_selection_across_views() {
     let row = grid.nodes.iter().find(|(id, _)| *id == folder_id).unwrap();
     assert_eq!(row.1.role(), Role::CheckBox);
     assert_eq!(row.1.toggled(), Some(Toggled::True));
-    app.tab_mut().selected = BTreeSet::from([folder.clone()]);
+    *app.tab_mut().selected = BTreeSet::from([folder.clone()]);
     let spatial_focus = run(&mut app, key(egui::Key::ArrowRight));
     assert_eq!(spatial_focus.focus, file_id);
     run(&mut app, key(egui::Key::Delete));
