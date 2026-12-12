@@ -36,6 +36,8 @@ mod external_editors;
 mod file_compare;
 #[cfg(target_os = "macos")]
 mod file_dialog;
+#[cfg(target_os = "macos")]
+mod file_macros;
 mod file_result;
 #[cfg(target_os = "macos")]
 mod file_shelf;
@@ -65,7 +67,11 @@ mod monitor;
 #[cfg(target_os = "macos")]
 mod multi_copy;
 #[cfg(target_os = "macos")]
+mod project_templates;
+#[cfg(target_os = "macos")]
 mod protection;
+#[cfg(target_os = "macos")]
+mod rename_table;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use linked_navigation::tests::exercise_navigation;
 mod pane_view;
@@ -89,6 +95,8 @@ mod sidebar;
 #[cfg(target_os = "macos")]
 mod smb_connections;
 mod state;
+#[cfg(target_os = "macos")]
+mod sync_events;
 #[cfg(target_os = "macos")]
 mod sync_profiles;
 #[cfg(target_os = "macos")]
@@ -166,6 +174,8 @@ pub struct PawCommander {
     #[cfg(target_os = "macos")]
     file_templates: crate::vfs::file_templates::Library,
     #[cfg(target_os = "macos")]
+    project_templates: crate::vfs::project_templates::Library,
+    #[cfg(target_os = "macos")]
     extensions: extensions::Extensions,
     preview: Preview,
     thumbnails: Thumbnails,
@@ -177,6 +187,10 @@ pub struct PawCommander {
     file_shelf: file_shelf::FileShelf,
     #[cfg(target_os = "macos")]
     folder_rules: folder_rules::FolderRules,
+    #[cfg(target_os = "macos")]
+    file_macros: file_macros::Library,
+    #[cfg(target_os = "macos")]
+    sync_events: sync_events::Events,
     #[cfg(target_os = "macos")]
     activity: activity::Feed,
     clipboard: Option<Clipboard>,
@@ -320,6 +334,10 @@ impl eframe::App for PawCommander {
         self.poll_volumes(ctx);
         #[cfg(target_os = "macos")]
         self.poll_folder_rules(ctx);
+        #[cfg(target_os = "macos")]
+        self.poll_file_macros();
+        #[cfg(target_os = "macos")]
+        self.poll_sync_events(ctx);
         #[cfg(target_os = "macos")]
         self.poll_external_editors(ctx);
         #[cfg(target_os = "macos")]
@@ -902,7 +920,10 @@ impl eframe::App for PawCommander {
             eframe::set_value(storage, Self::SYNC_PROFILES_KEY, &self.sync_profiles);
             eframe::set_value(storage, Self::COLLECTIONS_KEY, &self.collections);
             eframe::set_value(storage, Self::FOLDER_RULES_KEY, &self.folder_rules.saved);
+            eframe::set_value(storage, Self::FILE_MACROS_KEY, &self.file_macros.saved);
+            eframe::set_value(storage, Self::SYNC_EVENTS_KEY, &self.sync_events.saved());
             eframe::set_value(storage, Self::FILE_TEMPLATES_KEY, &self.file_templates);
+            project_templates::save(storage, &self.project_templates);
             if let Some(path) = self.last_linked_folder.as_deref() {
                 eframe::set_value(
                     storage,

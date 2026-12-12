@@ -223,6 +223,8 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             Command::NewFile => Action::NewFile(None),
             #[cfg(target_os = "macos")]
+            Command::ProjectTemplates => return self.open_project_templates(ctx),
+            #[cfg(target_os = "macos")]
             Command::PasteAsFile => Action::PasteAsFile(None),
             #[cfg(target_os = "macos")]
             Command::CreateLink => Action::CreateLink,

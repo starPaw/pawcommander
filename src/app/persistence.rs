@@ -82,11 +82,15 @@ impl PawCommander {
 
     #[cfg(target_os = "macos")]
     pub(super) const SYNC_PROFILES_KEY: &str = "pawcommander.sync_profiles";
+    #[cfg(target_os = "macos")]
+    pub(super) const SYNC_EVENTS_KEY: &str = "pawcommander.sync_events.v1";
 
     #[cfg(target_os = "macos")]
     pub(super) const COLLECTIONS_KEY: &str = "pawcommander.collections";
     #[cfg(target_os = "macos")]
     pub(super) const FOLDER_RULES_KEY: &str = "pawcommander.folder_rules.v1";
+    #[cfg(target_os = "macos")]
+    pub(super) const FILE_MACROS_KEY: &str = "pawcommander.file_macros.v1";
 
     #[cfg(target_os = "macos")]
     pub(super) const FILE_TEMPLATES_KEY: &str = "pawcommander.file_templates";
@@ -248,6 +252,8 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             file_templates,
             #[cfg(target_os = "macos")]
+            project_templates: super::project_templates::load(cc.storage),
+            #[cfg(target_os = "macos")]
             extensions,
             preview: Preview::new(),
             thumbnails: Thumbnails::new(&cc.egui_ctx),
@@ -256,6 +262,18 @@ impl PawCommander {
             properties: None,
             #[cfg(target_os = "macos")]
             file_shelf: Default::default(),
+            #[cfg(target_os = "macos")]
+            sync_events: super::sync_events::Events::restore(
+                cc.storage
+                    .and_then(|s| eframe::get_value(s, Self::SYNC_EVENTS_KEY))
+                    .unwrap_or_default(),
+            ),
+            #[cfg(target_os = "macos")]
+            file_macros: super::file_macros::Library::restore(
+                cc.storage
+                    .and_then(|s| eframe::get_value(s, Self::FILE_MACROS_KEY))
+                    .unwrap_or_default(),
+            ),
             #[cfg(target_os = "macos")]
             folder_rules: super::folder_rules::FolderRules::restore(
                 cc.storage

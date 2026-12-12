@@ -1,6 +1,7 @@
 //! A rule can only move a regular direct child one level down. The scanner
 //! never enters a destination. The planner performs no writes.
 mod execute;
+pub(crate) mod file_macros;
 mod scan;
 #[cfg(test)]
 mod tests;

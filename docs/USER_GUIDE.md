@@ -135,6 +135,18 @@ Select local or SFTP files and folders and choose **Add to shelf** from the cont
 
 Navigate to the destination and choose **Copy here**, **Move here…** followed by **Confirm move**, or **Create archive…**. The shelf stores paths and reads the files when the job runs. Existing transfer rules apply. Successfully moved items leave the shelf. Skipped and failed items stay on it. Copying or archiving retains the references.
 
+## Project templates on macOS
+
+In a local folder, choose **Project templates** in Settings or the Command Palette. Enter the project name. The starter tree includes a source folder, a README and a dated note. Select a folder and choose **Add folder** or **Add text file**. Selecting a file adds a sibling. Edit a folder name to rename its entire branch. **Remove from tree** asks before removing a branch from the draft.
+
+Use `{name}` for the project name and `{date}` for the displayed local date in YYYY-MM-DD format. Both work in the root name, every child name and UTF-8 file contents. Write `{{name}}` or `{{date}}` to keep a literal placeholder. Use a single component per name. Paths, dot components and names that collide after expansion, case folding or Unicode normalization are rejected.
+
+**Save template** stores the title and unexpanded tree locally in plain text. Leave out credentials. The current project name is separate. **Open template** restores a saved tree. Replacement and deletion require confirmation. Up to 16 templates can share 1 MiB. A tree can have 128 items including its root, 16 levels below it, 64 KiB per file and 256 KiB overall.
+
+**Preview project** checks the destination and displays the actual names and contents. **Create project** queues the reviewed tree. PawCommander writes and verifies the tree privately, then publishes the new root without replacing an existing entry. Stop before publication cancels the whole project. After publication the complete folder remains. If the destination changed or another item took the name, resolve that conflict and preview again.
+
+After you queue a project with an unsaved template, reopening **Project templates** brings back the draft and project name in the current folder. This also works if you stop the job. Check the destination and preview again. Save the template explicitly to keep it after quitting.
+
 ## Batch rename
 
 Select at least two files or folders in one local or SFTP directory and press `F2`. Edit the template and choose **Preview names** to compare the current names with the proposed ones. **Rename** becomes available when the preview contains a change and all proposed names are valid and free.
@@ -142,6 +154,21 @@ Select at least two files or folders in one local or SFTP directory and press `F
 Use `{stem}` for the base name, `{ext}` for the extension including its dot, and `{n}` for a counter in the displayed selection order. Set the starting number and minimum digits for zero padding. For example, `photo-{n}{ext}` with three digits produces `photo-001.jpg`. The optional regular expression applies to the base name before the template. Use replacement groups such as `$1`, and double braces to include literal braces. Batch rename uses UTF-8 names. For folders, `{stem}` is the entire name.
 
 Existing names, including names held by other items in the selection, and colliding proposals block the batch before it starts. **Stop** or `Shift+Esc` stops between changes. After a stop or partial failure, **Result history** shows the confirmed renames and the remaining items. Use **Undo changes** in the same session to restore confirmed renames when their original names are still free and the renamed items can be verified.
+
+### Name table and CSV on macOS
+
+Select at least two items in the same folder and press `F2`. Choose **Name table** and edit the new names individually. To start from a template, choose **Preview names** in **Template**, then **Edit preview in table**. **Reset names** discards the table edits. Current names identify the selected files and stay fixed.
+
+For a CSV import, choose a local file with **Choose CSV…** or enter its path. A relative path starts in the selected local folder. For SFTP selections use an absolute local CSV path. Enable **First row is a header** if needed, then choose **Import CSV**. A UTF-8 file may start with a BOM. Supply two comma-separated, single-line names per record, current name first. Enclose commas in double quotes and double any literal quotation mark.
+
+```csv
+"photo, 01.jpg","Praha, 01.jpg"
+notes.txt,"Проект ""Лето"".txt"
+```
+
+Rows can be in any order. Matches are case-sensitive and use canonical Unicode equivalence. Blank lines are ignored and unlisted rows retain their current edits. A malformed record, unknown name, ambiguous match or repeated source rejects the entire import. Input is limited to 4 MiB and 4096 bytes per name. Names are literal, including `{n}` and `$1`. No template expansion runs on imported data.
+
+Choose **Preview names** after the last edit. Inspect row errors, correct any collisions and preview again. **Rename** uses the normal batch operation, including protection prompts, SFTP write restrictions, Stop and session Undo. Cancelling the dialog before applying leaves the filesystem untouched.
 
 ## Copying, moving, and conflicts
 
@@ -409,6 +436,17 @@ For Downloads, open the exact folder you want to organize and choose **Add Downl
 
 If a selected file, its parent, a condition or a destination changes, the batch stops. Preview again after a conflict. If the root was replaced, stop watching and explicitly select the current folder again. A cancelled or failed batch can leave earlier moves and newly created folders in place. Check **Session log** for the last 100 events and operation history for recorded per-file paths and outcomes. Session logs, previews, approvals and watch state are discarded on exit.
 
+## File macros on macOS
+
+Select regular files in one local pane. Open **Macros** in the sidebar and choose **Record macro**. Give the sequence a non-sensitive name. Choose actions in order, then **Finish recording** and **Save macro**. During recording no file changes occur. A saved macro contains only its title and action identifiers. The recorder ignores keystrokes, clipboard contents, terminal commands, paths, passwords and other activity outside this window. **Edit a copy** creates an independent sequence. Removing a saved macro leaves files untouched.
+
+- **Calculate SHA-256** records a digest in **Last run** for the session. Name actions add a three-digit number in filename order, prepend the local modification date in YYYY-MM-DD format or replace spaces with underscores.
+- Copy and move actions switch the working set to the other pane. After copying, subsequent actions affect the new copies and preserve the original files. For example, record **Copy to the other pane**, **Prefix with a number**, then **Calculate SHA-256**.
+- Select different files and reopen **Macros** to run a saved sequence against them. **Preview selection** computes every intermediate and final name. Review the paths, acknowledge them and choose **Run macro**. Each step runs on the whole selection before the next step begins.
+- The regular queue requests separate confirmation for protected renames and moves, including those planned for a future copy. Stop through the queue or reopen **Macros** and choose **Stop macro**. **Last run** shows completed and unfinished actions. Operation history keeps a result per original file. A stop or error leaves earlier changes in place. Inspect both panes before preparing another plan.
+
+You can save 32 macros, with up to 12 actions each and 128 files per run. Use writable local folders. Links, multiply linked files, dot names, folders, archives as destinations and remote locations are excluded. Copy uses a staged, SHA-256-verified file and preserves basic permission bits and modification time. On macOS the copy also requests ACLs and extended attributes from the system. A reported metadata error prevents publication. Moves require one volume. A target must be free and unique even if an earlier action would vacate that name. Nothing is overwritten. A changed input, folder or intermediate output stops the sequence.
+
 ## Compare folders
 
 Open the folders in the two panes and choose **Compare folders** from the command palette or the Settings menu. The comparison looks at exact relative names throughout both folder trees, including hidden files. Results show items present on one side, different files and type conflicts. **Show matches** includes the matching files and links. Unreadable folders appear as one error row for the affected branch.
@@ -564,6 +602,18 @@ The preview replaces Windows and FAT forbidden characters, prefixes reserved dev
 On FAT and exFAT, the preview reserves space and names for macOS `._` metadata files. It gives selected files using that prefix a distinct name on the destination. On exFAT, files appear as PawCommander copies them. After an interruption, the result identifies any unfinished output for inspection. [AppleDouble file format](https://datatracker.ietf.org/doc/html/rfc1740#section-5).
 
 **Move** uses an exclusive rename to hold the original tree and verifies the copy before removing files. For a FAT, exFAT or read-only source, choose **Copy**. This command transfers the contents of local regular files and folders and attempts to preserve permissions and timestamps. The plan is limited to 100,000 entries and 32 MiB of paths. The destination limit counts macOS companion files when applicable.
+
+## Sync events on macOS
+
+Save a profile in **Folder synchronization**, then select **Sync events** in the sidebar. Choose the profile and add up to eight observations. The first matching observation shows a proposal in the sidebar. A proposal itself never starts synchronization.
+
+- **Left disk** or **Right disk** uses a profile folder on a separate local volume connected when you add the event. The disk is checked every eight seconds. Keep the original mount point and profile folder. Recognition requires an unambiguous volume UUID. A matching name alone is insufficient. A disk already present can produce the first proposal.
+- **Left SFTP** or **Right SFTP** checks the selected folder every 30 seconds in the same authenticated session and route. Connect manually first. Background checks never prompt for credentials, open new network connections or read file contents. Reopen the session if it has expired.
+- Choose a local hour and minute, then **Add daily event**, or choose **Start now, repeat daily**. The first check at or after the selected minute while enabled proposes that day's run. A repeated local hour does not repeat a delivered event. Time missed before starting or on earlier days is skipped.
+
+Choose **Preview profile…** to build the standard plan with the saved pair, direction, exclusions and delete setting locked. Review its copy, replace and delete rows. **Apply plan** is still a separate action in the regular queue, with the usual safeguards. A disk or server event is checked again for preview and at queue dispatch. Closing the preview or choosing **Dismiss event** consumes that occurrence. The next attachment, newly authenticated session or next scheduled day can produce a fresh proposal.
+
+**Pause** clears the current proposal and stops further checks. **Remove event** forgets its settings without changing the synchronization profile. Events store a fingerprint of the profile, the condition and the last day offered for schedules. Editing or removing a profile invalidates its events. After relaunch, choose **Start watching** to resume a saved event. An already connected disk or server is a new observation after relaunch.
 
 ## One-way folder synchronization on macOS
 

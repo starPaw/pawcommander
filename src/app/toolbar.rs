@@ -159,6 +159,8 @@ impl PawCommander {
                                 #[cfg(target_os = "macos")]
                                 (Command::NewFile, Action::NewFile(Some(button.id)), self.can_create_file()),
                                 #[cfg(target_os = "macos")]
+                                (Command::ProjectTemplates,Action::Shortcut(Command::ProjectTemplates),self.can_create_project()),
+                                #[cfg(target_os = "macos")]
                                 (Command::CompatibleNames, Action::CompatibleNames(Some(button.id)), self.can_preview_compatible_names()),
                                 (
                                     Command::CompareFolders,

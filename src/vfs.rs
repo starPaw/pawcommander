@@ -39,6 +39,8 @@ mod preview;
 #[cfg(target_os = "macos")]
 pub(crate) mod project_cleanup;
 #[cfg(target_os = "macos")]
+pub(crate) mod project_templates;
+#[cfg(target_os = "macos")]
 pub(crate) mod protection;
 #[cfg(target_os = "macos")]
 pub(crate) mod queue;
@@ -57,6 +59,8 @@ mod smb_output;
 mod staged_file;
 #[cfg(target_os = "macos")]
 mod sync;
+#[cfg(target_os = "macos")]
+pub(crate) mod sync_event;
 mod transfer;
 mod undo;
 #[cfg(target_os = "macos")]

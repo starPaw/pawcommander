@@ -6,6 +6,10 @@ use eframe::egui;
 use std::sync::{mpsc, Arc};
 
 pub(super) struct BatchRenameDialog {
+    #[cfg(target_os = "macos")]
+    table: super::rename_table::Table,
+    #[cfg(target_os = "macos")]
+    read_only: bool,
     sources: Arc<[Location]>,
     rules: BatchRenameRules,
     work: Option<PreviewWork>,
@@ -24,9 +28,13 @@ impl Drop for PreviewWork {
 }
 
 impl BatchRenameDialog {
-    pub(super) fn new(sources: Vec<Location>) -> Self {
+    pub(super) fn new(sources: Vec<Location>, #[cfg(target_os = "macos")] read_only: bool) -> Self {
         Self {
             sources: sources.into(),
+            #[cfg(target_os = "macos")]
+            table: Default::default(),
+            #[cfg(target_os = "macos")]
+            read_only,
             rules: BatchRenameRules::default(),
             work: None,
             preview: None,
@@ -35,6 +43,21 @@ impl BatchRenameDialog {
 
     pub(super) fn show(&mut self, ui: &mut egui::Ui, focus: bool) {
         self.poll_preview();
+        #[cfg(target_os = "macos")]
+        {
+            use super::rename_table::Response;
+            if self.read_only {
+                ui.colored_label(ui.visuals().warn_fg_color, text!("SFTP · Только чтение"));
+            }
+            match self
+                .table
+                .show(ui, &self.sources, self.work.is_some(), &mut self.preview)
+            {
+                Response::Rules => {}
+                Response::Table => return,
+                Response::Check => return self.start_preview(ui.ctx()),
+            }
+        }
         let rules = &mut self.rules;
         let mut changed = false;
         ui.add_enabled_ui(self.work.is_none(), |ui| {
@@ -106,10 +129,17 @@ impl BatchRenameDialog {
     }
 
     pub(super) fn can_apply(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        if self.read_only {
+            return false;
+        }
         matches!(&self.preview, Some(Ok(preview)) if self.work.is_none() && preview.can_apply())
     }
 
     pub(super) fn into_plan(self) -> Option<BatchRenamePreview> {
+        if !self.can_apply() {
+            return None;
+        }
         self.preview.and_then(Result::ok)
     }
 
@@ -117,6 +147,8 @@ impl BatchRenameDialog {
         self.preview = None;
         let sources = self.sources.clone();
         let rules = self.rules.clone();
+        #[cfg(target_os = "macos")]
+        let names = self.table.proposals();
         let cancel = Cancellation::default();
         let worker_cancel = cancel.clone();
         let (sender, result) = mpsc::channel();
@@ -124,6 +156,13 @@ impl BatchRenameDialog {
         match std::thread::Builder::new()
             .name("pawcommander-rename-preview".into())
             .spawn(move || {
+                #[cfg(target_os = "macos")]
+                let result = if let Some(names) = names {
+                    BatchRenamePreview::build_table(&sources, &names, &worker_cancel)
+                } else {
+                    BatchRenamePreview::build(&sources, &rules, &worker_cancel)
+                };
+                #[cfg(not(target_os = "macos"))]
                 let result = BatchRenamePreview::build(&sources, &rules, &worker_cancel);
                 let _ = sender.send(result);
                 ctx.request_repaint();

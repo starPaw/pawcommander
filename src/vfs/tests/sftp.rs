@@ -1704,6 +1704,25 @@ fn openssh_round_trip_and_host_verification() {
     check_sftp_initial_folder(&endpoint, &root);
     #[cfg(target_os = "macos")]
     {
+        use crate::vfs::sync_event::probe as probe_sync_event;
+        // Availability means an existing authenticated connection and a
+        // directory accessible through it. A saved address alone is silent.
+        let original = probe_sync_event(&remote_root).unwrap().unwrap();
+        assert!(probe_sync_event(&remote_root).unwrap().as_ref() == Some(&original));
+        assert!(probe_sync_event(&remote_root.join("missing-event-folder")).is_err());
+        sessions().lock().unwrap().remove(&endpoint);
+        assert!(probe_sync_event(&remote_root).unwrap().is_none());
+        assert!(!sessions().lock().unwrap().contains_key(&endpoint));
+        let next = connect(&endpoint, "", "test-passphrase", &known).unwrap();
+        sessions()
+            .lock()
+            .unwrap()
+            .insert(endpoint.clone(), next.into());
+        let reconnected = probe_sync_event(&remote_root).unwrap().unwrap();
+        assert!(reconnected != original);
+    }
+    #[cfg(target_os = "macos")]
+    {
         let local = tempfile::tempdir_in(local_root.path()).unwrap();
         let remote = tempfile::tempdir_in(remote_root.path()).unwrap();
         crate::app::exercise_navigation([
@@ -2359,6 +2378,7 @@ fn openssh_round_trip_and_host_verification() {
         crate::vfs::file_templates::check_sftp(&remote_root);
         super::super::sync::sync_round_trip(&remote_root);
         super::super::sync::two_way_round_trip(&remote_root);
+        super::super::batch_rename::sftp_table_rename(&remote_root);
     }
     sessions().lock().unwrap().remove(&endpoint);
 }

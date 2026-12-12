@@ -333,3 +333,52 @@ fn folder_rules_activity_is_recorded_only_for_confirmed_moves() {
         path.join("Sorted").join(moved.path().file_name().unwrap())
     );
 }
+
+#[test]
+fn macro_activity_excludes_reads_unchanged_files_and_cancelled_steps() {
+    use crate::vfs::folder_rules::file_macros::{Plan, Step};
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().canonicalize().unwrap();
+    let a = Location::Local(path.join("A"));
+    let b = Location::Local(path.join("B"));
+    fs::create_dir(a.path()).unwrap();
+    fs::create_dir(b.path()).unwrap();
+    fs::write(a.join("one file.txt").path(), b"one").unwrap();
+    let mut feed = Feed::default();
+    feed.toggle();
+    let mut progress = Progress::default();
+    progress.activity = feed.writer();
+    let cancellation = progress.cancellation();
+    let plan = Plan::build(
+        vec![a.join("one file.txt")],
+        [Some(a.clone()), Some(b.clone())],
+        &[
+            Step::Copy,
+            Step::Underscores,
+            Step::Digest,
+            Step::Underscores,
+            Step::Move,
+        ],
+        &cancellation,
+    )
+    .unwrap();
+    let cancelled = plan.execute(&mut progress, |index, _, _| {
+        if index == 3 {
+            cancellation.request();
+        }
+    });
+    assert!(matches!(
+        cancelled,
+        Err(crate::operations::TransferError::Cancelled)
+    ));
+    let entries = feed.snapshot();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].kind, Kind::Renamed);
+    assert_eq!(entries[0].path, b.join("one_file.txt").path());
+    assert_eq!(entries[1].kind, Kind::Copied);
+    assert_eq!(
+        entries[1].from.as_deref(),
+        Some(a.join("one file.txt").path())
+    );
+    assert_eq!(entries[1].path, b.join("one file.txt").path());
+}

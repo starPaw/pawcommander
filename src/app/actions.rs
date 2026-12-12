@@ -228,6 +228,10 @@ pub(super) enum Action {
     #[cfg(target_os = "macos")]
     FolderRules,
     #[cfg(target_os = "macos")]
+    FileMacros,
+    #[cfg(target_os = "macos")]
+    SyncEvents,
+    #[cfg(target_os = "macos")]
     Collections(Option<egui::Id>),
     #[cfg(target_os = "macos")]
     SyncFolders(Option<egui::Id>),
@@ -830,6 +834,10 @@ impl PawCommander {
             Action::FolderSnapshots => self.open_folder_snapshots(ctx),
             #[cfg(target_os = "macos")]
             Action::FolderRules => self.open_folder_rules(ctx),
+            #[cfg(target_os = "macos")]
+            Action::FileMacros => self.open_file_macros(ctx),
+            #[cfg(target_os = "macos")]
+            Action::SyncEvents => self.open_sync_events(ctx),
             Action::Paste(move_here) if self.drop_enabled() => self.paste_files(move_here, ctx),
             Action::Transfer(kind) if !self.conflict_open() && self.settings.split => {
                 let sources = self.selected();
@@ -1201,6 +1209,8 @@ impl PawCommander {
             } else {
                 Dialog::BatchRename(Box::new(super::batch_rename::BatchRenameDialog::new(
                     selected,
+                    #[cfg(target_os = "macos")]
+                    self.settings.sftp_access.blocks(&self.tab().path),
                 )))
             });
             self.dialog_focus = true;

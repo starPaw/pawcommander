@@ -168,6 +168,14 @@ impl PawCommander {
                         if place_button(ui, &self.folder_rules.caption(), false) {
                             actions.push(Action::FolderRules);
                         }
+                        #[cfg(target_os = "macos")]
+                        if place_button(ui, &self.sync_events.caption(), false) {
+                            actions.push(Action::SyncEvents);
+                        }
+                        #[cfg(target_os = "macos")]
+                        if place_button(ui, crate::i18n::text!("Макросы"), false) {
+                            actions.push(Action::FileMacros);
+                        }
                         self.workspace_places(ui, actions);
                         ui.add_space(6.0);
                         egui::CollapsingHeader::new(crate::i18n::text!("Ваши файлы"))

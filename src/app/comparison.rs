@@ -30,6 +30,10 @@ pub(super) enum ComparisonBody {
     #[cfg(target_os = "macos")]
     FolderRules,
     #[cfg(target_os = "macos")]
+    FileMacros(Box<super::file_macros::Browser>),
+    #[cfg(target_os = "macos")]
+    SyncEvents,
+    #[cfg(target_os = "macos")]
     TimeMachine(Box<super::time_machine::Browser>),
     #[cfg(target_os = "macos")]
     SettingsTransfer(Box<super::settings_transfer::SettingsTransfer>),
@@ -43,6 +47,8 @@ pub(super) enum ComparisonBody {
     Collections(Box<super::collections::CollectionsDialog>),
     #[cfg(target_os = "macos")]
     NewFile(Box<super::file_templates::FileTemplatesDialog>),
+    #[cfg(target_os = "macos")]
+    Projects(Box<super::project_templates::Projects>),
     #[cfg(target_os = "macos")]
     PasteAsFile(Box<super::paste_file::PasteFileDialog>),
     #[cfg(target_os = "macos")]
@@ -61,9 +67,16 @@ pub(super) enum ComparisonResponse {
     #[cfg(target_os = "macos")]
     OpenCommandPalette(String),
     #[cfg(target_os = "macos")]
+    CreateProject(Box<crate::vfs::project_templates::Plan>),
+    #[cfg(target_os = "macos")]
     RefreshGit(super::git_status::BranchRefresh),
     #[cfg(target_os = "macos")]
-    ApplySync(super::folder_sync::Plan),
+    ApplySync(
+        super::folder_sync::Plan,
+        Option<Box<super::sync_events::Guard>>,
+    ),
+    #[cfg(target_os = "macos")]
+    PreviewSyncEvent(usize, Box<super::sync_events::Guard>),
     #[cfg(target_os = "macos")]
     ApplyMerge(Box<crate::vfs::merge::MergePlan>),
     #[cfg(target_os = "macos")]
@@ -80,6 +93,8 @@ pub(super) enum ComparisonResponse {
     OpenVolume(std::path::PathBuf),
     #[cfg(target_os = "macos")]
     ApplyFolderRules(Box<crate::vfs::folder_rules::Plan>),
+    #[cfg(target_os = "macos")]
+    RunMacro(Box<crate::vfs::folder_rules::file_macros::Plan>),
     #[cfg(target_os = "macos")]
     RecoveredFile(std::path::PathBuf),
     #[cfg(target_os = "macos")]
@@ -111,8 +126,11 @@ struct Shared<'a> {
     profiles: &'a mut Vec<super::sync_profiles::SyncProfile>,
     catalog: &'a mut crate::vfs::collections::Catalog,
     templates: &'a mut crate::vfs::file_templates::Library,
+    projects: &'a mut crate::vfs::project_templates::Library,
     volumes: &'a mut super::volumes::VolumeBrowser,
     rules: &'a mut super::folder_rules::FolderRules,
+    macros: &'a mut super::file_macros::Library,
+    events: &'a mut super::sync_events::Events,
     file_work: bool,
 }
 
@@ -155,6 +173,10 @@ impl ComparisonDialog {
             #[cfg(target_os = "macos")]
             ComparisonBody::FolderRules => {}
             #[cfg(target_os = "macos")]
+            ComparisonBody::FileMacros(view) => view.poll(),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::SyncEvents => {}
+            #[cfg(target_os = "macos")]
             ComparisonBody::TimeMachine(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::SettingsTransfer(view) => view.poll(),
@@ -168,6 +190,8 @@ impl ComparisonDialog {
             ComparisonBody::Collections(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::NewFile(view) => view.poll(),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::Projects(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::PasteAsFile(view) => view.poll(),
             #[cfg(target_os = "macos")]
@@ -191,8 +215,11 @@ impl ComparisonDialog {
             profiles,
             catalog,
             templates,
+            projects,
             volumes,
             rules,
+            macros,
+            events,
             file_work,
         } = shared;
         let open = match &mut self.body {
@@ -211,6 +238,10 @@ impl ComparisonDialog {
             #[cfg(target_os = "macos")]
             ComparisonBody::FolderRules => return rules.show(ctx),
             #[cfg(target_os = "macos")]
+            ComparisonBody::FileMacros(view) => return view.show(ctx, macros),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::SyncEvents => return events.show(ctx, profiles),
+            #[cfg(target_os = "macos")]
             ComparisonBody::TimeMachine(view) => return view.show(ctx, file_work),
             #[cfg(target_os = "macos")]
             ComparisonBody::SettingsTransfer(view) => return view.show(ctx),
@@ -224,6 +255,8 @@ impl ComparisonDialog {
             ComparisonBody::Collections(view) => return view.show(ctx, catalog),
             #[cfg(target_os = "macos")]
             ComparisonBody::NewFile(view) => return view.show(ctx, templates),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::Projects(view) => return view.show(ctx, projects),
             #[cfg(target_os = "macos")]
             ComparisonBody::PasteAsFile(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
@@ -257,8 +290,11 @@ impl PawCommander {
                 profiles: &mut self.sync_profiles,
                 catalog: &mut self.collections,
                 templates: &mut self.file_templates,
+                projects: &mut self.project_templates,
                 volumes: &mut self.volumes,
                 rules: &mut self.folder_rules,
+                macros: &mut self.file_macros,
+                events: &mut self.sync_events,
                 file_work,
             },
         );
@@ -305,13 +341,20 @@ impl PawCommander {
         self.comparison = None;
         #[cfg(target_os = "macos")]
         match response {
+            ComparisonResponse::CreateProject(plan) => self.enqueue_project(plan, ctx),
             ComparisonResponse::OpenCommandPalette(query) => {
                 let focus = self.palette_focus_to_restore.take();
                 Self::restore_focus(ctx, focus);
                 self.open_command_palette(ctx, focus, query);
             }
-            ComparisonResponse::ApplySync(plan) => self.enqueue_folder_sync(plan, ctx),
+            ComparisonResponse::ApplySync(plan, event) => {
+                self.enqueue_folder_sync(plan, event, ctx)
+            }
+            ComparisonResponse::PreviewSyncEvent(index, guard) => {
+                self.preview_sync_event(index, *guard, ctx)
+            }
             ComparisonResponse::ApplyFolderRules(plan) => self.enqueue_folder_rules(*plan, ctx),
+            ComparisonResponse::RunMacro(plan) => self.enqueue_file_macro(ctx, *plan),
             ComparisonResponse::ApplyMerge(plan) => self.enqueue_folder_merge(plan, ctx),
             ComparisonResponse::ApplyMultiCopy(plan) => self.enqueue_multi_copy(*plan, ctx),
             ComparisonResponse::ApplyCompatibleNames(plan) => {

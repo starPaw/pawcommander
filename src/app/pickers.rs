@@ -106,6 +106,8 @@ impl PawCommander {
                 Command::RestoreSelection => tab.previous_selection.is_some(),
                 Command::NewFolder => idle && writable,
                 #[cfg(target_os = "macos")]
+                Command::ProjectTemplates => self.can_create_project(),
+                #[cfg(target_os = "macos")]
                 Command::NewFile | Command::PasteAsFile => self.can_create_file(),
                 #[cfg(target_os = "macos")]
                 Command::CompatibleNames => self.can_preview_compatible_names(),

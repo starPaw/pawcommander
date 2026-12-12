@@ -81,6 +81,8 @@ pub enum Command {
     #[cfg(target_os = "macos")]
     NewFile,
     #[cfg(target_os = "macos")]
+    ProjectTemplates,
+    #[cfg(target_os = "macos")]
     CreateLink,
     Trash,
     CopyToPane,
@@ -100,7 +102,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 24 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 43 + 25 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
@@ -176,6 +178,8 @@ impl Command {
         Self::NewFolder,
         #[cfg(target_os = "macos")]
         Self::NewFile,
+        #[cfg(target_os = "macos")]
+        Self::ProjectTemplates,
         #[cfg(target_os = "macos")]
         Self::CreateLink,
         Self::Trash,
@@ -269,6 +273,8 @@ impl Command {
             Self::NewFolder => text!("Создать папку"),
             #[cfg(target_os = "macos")]
             Self::NewFile => text!("Новый файл"),
+            #[cfg(target_os = "macos")]
+            Self::ProjectTemplates => text!("Шаблоны проектов"),
             #[cfg(target_os = "macos")]
             Self::CreateLink => text!("Создать ссылку"),
             Self::Trash => text!("В корзину с подтверждением"),
@@ -367,9 +373,10 @@ impl Profile {
             FolderJump => (CMD_SHIFT, Key::J),
             #[cfg(target_os = "macos")]
             OpenLinkedZsh | CustomActions | SyncFolders | MergeFolders | CreateLink
-            | FindDuplicates | DiskUsage | ProjectCleanup | Collections | NewFile | PasteAsFile
-            | CompatibleNames | CopyToMany | Distribute | MountedVolumes | Help
-            | LinkNavigation | FileShelf | Activity | AddToShelf | TabGroups => return None,
+            | FindDuplicates | DiskUsage | ProjectCleanup | Collections | NewFile
+            | ProjectTemplates | PasteAsFile | CompatibleNames | CopyToMany | Distribute
+            | MountedVolumes | Help | LinkNavigation | FileShelf | Activity | AddToShelf
+            | TabGroups => return None,
             Preview
             | EditInZed
             | OpenTerminal

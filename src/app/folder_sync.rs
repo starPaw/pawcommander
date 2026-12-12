@@ -49,6 +49,7 @@ pub(super) struct FolderSyncDialog {
     options: Options,
     profile: ProfilePicker,
     phase: Phase<Preview>,
+    event: Option<Box<super::sync_events::Guard>>,
     run: u64,
 }
 
@@ -59,8 +60,25 @@ impl FolderSyncDialog {
             options,
             profile,
             phase: Phase::Ready,
+            event: None,
             run: 0,
         }
+    }
+
+    pub(super) fn for_event(
+        index: usize,
+        profile: &SyncProfile,
+        guard: super::sync_events::Guard,
+        ctx: &egui::Context,
+    ) -> Option<Self> {
+        let mut dialog = Self::new(
+            profile.folders()?,
+            profile.options.clone(),
+            ProfilePicker::new(None, Some(index)),
+        );
+        dialog.event = Some(Box::new(guard));
+        dialog.build(ctx);
+        Some(dialog)
     }
 
     pub(super) fn poll(&mut self) {
@@ -75,7 +93,11 @@ impl FolderSyncDialog {
             folders.swap(0, 1);
         }
         self.run = self.run.wrapping_add(1);
+        let event = self.event.clone();
         self.phase = Phase::start(ctx, move |progress| {
+            if let Some(guard) = &event {
+                guard.verify(&progress.cancellation())?;
+            }
             let exclusions = Exclusions::parse(&options.exclusions)?;
             let plan = if direction == Direction::Both {
                 Plan::TwoWay(Box::new(TwoWayPlan::build(folders, exclusions, progress)?))
@@ -87,6 +109,9 @@ impl FolderSyncDialog {
                     progress,
                 )?))
             };
+            if let Some(guard) = &event {
+                guard.verify(&progress.cancellation())?;
+            }
             Ok(Preview {
                 plan,
                 checked: false,
@@ -96,7 +121,11 @@ impl FolderSyncDialog {
 
     fn review(&mut self, ctx: &egui::Context, action: Review) {
         if let Phase::Finished(mut preview) = std::mem::replace(&mut self.phase, Phase::Ready) {
+            let event = self.event.clone();
             self.phase = Phase::start(ctx, move |progress| {
+                if let Some(guard) = &event {
+                    guard.verify(&progress.cancellation())?;
+                }
                 preview.checked = !matches!(action, Review::Keep(..));
                 match (&mut preview.plan, action) {
                     (Plan::OneWay(plan), _) => plan.verify(progress)?,
@@ -125,7 +154,8 @@ impl FolderSyncDialog {
         let modal = egui::Modal::new(egui::Id::unique("folder_sync")).show(ctx, |ui| {
             ui.set_width((ctx.content_rect().width() - 44.0).clamp(200.0, 740.0));
             ui.heading(Command::SyncFolders.label());
-            let changed = ui.add_enabled_ui(!running, |ui| {
+            if self.event.is_some(){ui.label(text!("Предпросмотр по событию. Настройки профиля зафиксированы."));}
+            let changed = ui.add_enabled_ui(!running && self.event.is_none(), |ui| {
                 let pair_changed = self.profile.show(ui, profiles, &mut self.folders, &mut self.options);
                 show_pair(ui, &self.folders, [crate::i18n::key!("Левая папка"), crate::i18n::key!("Правая папка")]);
                 let direction = self.options.direction;
@@ -218,7 +248,7 @@ impl FolderSyncDialog {
         } else if apply
             && let Phase::Finished(preview) = std::mem::replace(&mut self.phase, Phase::Ready)
         {
-            return ComparisonResponse::ApplySync(preview.plan);
+            return ComparisonResponse::ApplySync(preview.plan, self.event.take());
         } else if build {
             self.build(ctx);
         } else if let Some(action) = review {
@@ -421,7 +451,12 @@ impl PawCommander {
         !self.conflict_open() && (self.can_compare_folders() || !self.sync_profiles.is_empty())
     }
 
-    pub(super) fn enqueue_folder_sync(&mut self, plan: Plan, ctx: &egui::Context) {
+    pub(super) fn enqueue_folder_sync(
+        &mut self,
+        plan: Plan,
+        event: Option<Box<super::sync_events::Guard>>,
+        ctx: &egui::Context,
+    ) {
         let (folders, label, direction) = match &plan {
             Plan::OneWay(plan) => (
                 plan.folders(),
@@ -440,6 +475,9 @@ impl PawCommander {
             label,
             format!("{} {direction} {}", left.display(), right.display()),
             move |progress| {
+                if let Some(guard) = &event {
+                    guard.verify(&progress.cancellation())?;
+                }
                 let SyncReport { completed, result } = match plan {
                     Plan::OneWay(plan) => plan.apply(progress),
                     Plan::TwoWay(plan) => plan.apply(progress),
