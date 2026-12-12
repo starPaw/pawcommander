@@ -24,6 +24,8 @@ impl PawCommander {
                     }
                     let tab = self.tab();
                     let writable = !tab.path.is_archive();
+                    #[cfg(target_os = "macos")]
+                    let writable = writable && !self.flat_active();
                     for (icon, tip, enabled, action) in [
                         (Icon::Back, Command::Back, tab.history_index > 0, Action::Back),
                         (Icon::Forward, Command::Forward, tab.history_index + 1 < tab.history.len(), Action::Forward),
@@ -178,6 +180,8 @@ impl PawCommander {
                                 #[cfg(target_os = "macos")]
                                 (Command::FindDuplicates, Action::FindDuplicates(Some(button.id)), self.can_find_duplicates()),
                                 #[cfg(target_os = "macos")]
+                                (Command::FlatFiles, Action::Shortcut(Command::FlatFiles), !self.conflict_open() && (self.flat_files.is_open() || writable)),
+                                #[cfg(target_os = "macos")]
                                 (Command::DiskUsage, Action::DiskUsage(Some(button.id)), self.can_analyze_disk_usage()),
                                 #[cfg(target_os = "macos")]
                                 (Command::Collections, Action::Collections(Some(button.id)), !self.conflict_open()),
@@ -188,6 +192,8 @@ impl PawCommander {
                                 #[cfg(target_os = "macos")]
                                 (Command::PasteAsFile, Action::PasteAsFile(Some(button.id)), self.can_create_file()),
                             ] {
+                                #[cfg(target_os = "macos")]
+                                let enabled = enabled && (!self.flat_active() || matches!(command, Command::FlatFiles | Command::FileShelf));
                                 let compare = ui.add_enabled(enabled, egui::Button::new(
                                     self.settings.shortcuts.hint(ctx, command, command.label()),
                                 ));

@@ -4,6 +4,8 @@ use crate::test_ui::ContextExt as _;
 mod content;
 mod directory;
 mod filters;
+#[cfg(target_os = "macos")]
+pub(crate) mod flat;
 mod index;
 pub(crate) mod panel;
 mod remote;

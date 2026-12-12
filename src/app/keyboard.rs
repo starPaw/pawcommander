@@ -28,6 +28,19 @@ fn name_input(event: &egui::Event) -> Option<&str> {
 
 impl PawCommander {
     pub(super) fn run_shortcut(&mut self, command: Command, ctx: &egui::Context) {
+        #[cfg(target_os = "macos")]
+        if self.flat_active()
+            && !matches!(
+                command,
+                Command::FlatFiles
+                    | Command::Palette
+                    | Command::Refresh
+                    | Command::OtherPane
+                    | Command::FileShelf
+            )
+        {
+            return;
+        }
         let action = match command {
             Command::EditPath => return self.tab_mut().begin_address(),
             Command::Filter => {
@@ -186,6 +199,8 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             Command::FindDuplicates => Action::FindDuplicates(None),
             #[cfg(target_os = "macos")]
+            Command::FlatFiles => return self.toggle_flat_files(ctx),
+            #[cfg(target_os = "macos")]
             Command::DiskUsage => Action::DiskUsage(None),
             #[cfg(target_os = "macos")]
             Command::Collections => Action::Collections(None),
@@ -258,6 +273,11 @@ impl PawCommander {
         if self.keyboard_blocked(ctx) {
             #[cfg(target_os = "macos")]
             self.tab_mut().reset_type_select();
+            return None;
+        }
+        #[cfg(target_os = "macos")]
+        if self.flat_active() {
+            self.flat_keyboard(ctx);
             return None;
         }
         // egui drops a text field's focus on Escape before this update runs.

@@ -278,6 +278,8 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             remote_editor: Default::default(),
             tools: crate::tools::Tools::detect(),
+            #[cfg(target_os = "macos")]
+            flat_files: Default::default(),
             search,
         }
     }

@@ -40,6 +40,8 @@ mod file_shelf;
 #[cfg(target_os = "macos")]
 mod file_templates;
 #[cfg(target_os = "macos")]
+mod flat_files;
+#[cfg(target_os = "macos")]
 mod folder_sync;
 mod footer;
 #[cfg(target_os = "macos")]
@@ -194,6 +196,8 @@ pub struct PawCommander {
     #[cfg(target_os = "macos")]
     remote_editor: external_editors::Session,
     tools: crate::tools::Tools,
+    #[cfg(target_os = "macos")]
+    flat_files: flat_files::FlatFiles,
     search: crate::search::Search,
 }
 
@@ -228,6 +232,10 @@ impl PawCommander {
     }
 
     fn selected(&self) -> Vec<Location> {
+        #[cfg(target_os = "macos")]
+        if self.flat_active() {
+            return Vec::new();
+        }
         self.tab().selected_visible(self.folder_view(self.active))
     }
 
@@ -337,6 +345,10 @@ impl eframe::App for PawCommander {
             })
         {
             self.tab_held = false;
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if self.flat_active() {
             return;
         }
         let pane_keys = (!ctx.egui_wants_keyboard_input() || self.file_row_focus(ctx).is_some())
@@ -497,7 +509,10 @@ impl eframe::App for PawCommander {
         self.sidebar(ui, &mut actions);
         let drop_enabled = self.drop_enabled() && !self.native_drag.active();
         let zed_available = self.tools.zed.is_some();
-        if self.settings.preview {
+        let preview = self.settings.preview;
+        #[cfg(target_os = "macos")]
+        let preview = preview && !self.flat_files.is_open();
+        if preview {
             let view = self.folder_view(self.active);
             let (first, count) = self.panes[self.active].tab_mut().preview_selection(view);
             let narrow = ctx.content_rect().width() < 900.0;
@@ -548,6 +563,10 @@ impl eframe::App for PawCommander {
                             .layout(egui::Layout::top_down(egui::Align::Min)),
                     );
                     pane_ui.set_clip_rect(ui.clip_rect().intersect(rect));
+                    #[cfg(target_os = "macos")]
+                    if self.show_flat_files(index, &mut pane_ui) {
+                        continue;
+                    }
                     render_pane(
                         &mut pane_ui,
                         &mut self.panes[index],
@@ -607,6 +626,8 @@ impl eframe::App for PawCommander {
                 Err(error) => self.notice = Some((error, true)),
             }
         }
+        #[cfg(target_os = "macos")]
+        self.poll_flat_files(ctx);
         if let Some(action) = self.search.panel.poll(ctx) {
             self.dispatch_search_result(action, ctx);
         }

@@ -68,6 +68,13 @@ impl PawCommander {
             &self.settings.shortcuts,
             keys,
             |command| match command {
+                #[cfg(target_os = "macos")]
+                _ if self.flat_active() => {
+                    matches!(
+                        command,
+                        Command::FlatFiles | Command::Refresh | Command::FileShelf
+                    ) || command == Command::OtherPane && self.settings.split
+                }
                 Command::Back => tab.history_index > 0,
                 Command::Forward => tab.history_index + 1 < tab.history.len(),
                 Command::Parent => tab.path.parent().is_some(),
@@ -115,6 +122,8 @@ impl PawCommander {
                 Command::CompareFiles => self.files_to_compare().is_some(),
                 #[cfg(target_os = "macos")]
                 Command::FindDuplicates => self.can_find_duplicates(),
+                #[cfg(target_os = "macos")]
+                Command::FlatFiles => idle && writable,
                 #[cfg(target_os = "macos")]
                 Command::DiskUsage => self.can_analyze_disk_usage(),
                 #[cfg(target_os = "macos")]
