@@ -357,6 +357,16 @@ Each group starts with one file marked **Keep**. Select a different one if desir
 
 In an SMB share connected through PawCommander, a disconnected or replaced volume stops the search. If the volume changes after the search, reconnect and run a fresh search before sending copies to Trash.
 
+## Search disconnected disks on macOS
+
+In **Devices → Mounted volumes…**, choose **Index volume…** for a local disk with a volume UUID. Confirm the selected volume before indexing it. PawCommander stores the name of the disk, its volume UUID, index date and relative file and folder names, including hidden names, unencrypted under `~/Library/Application Support/PawCommander/Volume Catalogs`. It reads metadata without opening file contents. Only index disks whose names and paths you want to keep on this Mac.
+
+After unplugging a disk, open **Devices → Disk catalog**. Enter a file name or part of a relative path, then choose **Search**. Search ignores case, shows the first 1,000 matches with disk name, short ID and index date, and counts all matches. These results describe the last index. The disk can remain disconnected. Damaged indexes are excluded.
+
+After reconnecting, choose **Update index…**. PawCommander identifies the volume by UUID even if the mount path changed. An unavailable or ambiguous volume prevents the update. **Stop** interrupts a scan between filesystem calls. A cancelled or failed scan keeps the previous index. **Remove index…** deletes the local index after confirmation and leaves the disk untouched.
+
+The catalog holds 128 indexes. A scan is limited to 2,000,000 entries, 256 MiB of index data, 128 folder levels and 4,096 bytes per path. The skipped count includes protected directories, links, special files and other mounted volumes. The scan does not follow symbolic links.
+
 ## Analyze disk usage on macOS
 
 Open a local folder and choose **Analyze disk usage** from Settings or the command palette. **Size tree** shows each folder's total and lets you expand its children. **Largest files** ranks regular files by allocated space and shows exact allocated bytes and file length in the tooltip. **Disk map** uses area to show relative sizes. Select a folder tile to inspect that branch, or use **Parent folder** to return. The map groups smaller entries under **Other entries**.

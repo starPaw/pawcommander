@@ -1,4 +1,6 @@
 //! Mounted filesystem statistics and non-forced macOS ejection.
+pub(crate) mod catalog;
+
 use crate::i18n::text;
 use std::{
     ffi::{c_char, CStr, CString, OsStr},
@@ -19,6 +21,7 @@ struct DeviceInfo {
     can_eject: bool,
     name: [c_char; 1024],
     protocol: [c_char; 128],
+    uuid: [u8; 16],
 }
 
 unsafe extern "C" {
@@ -54,6 +57,7 @@ pub(crate) struct Volume {
     pub(crate) capacity: Option<u64>,
     pub(crate) available: Option<u64>,
     pub(crate) eject: Option<EjectTarget>,
+    pub(crate) catalog: Option<catalog::Target>,
 }
 
 pub(crate) enum Placement {
@@ -165,7 +169,17 @@ fn volume(stat: &libc::statfs) -> Option<Volume> {
         whole_id: info.whole_id,
         disk_image: matches!(placement, Placement::DiskImage),
     });
+    let catalog =
+        (local_device && info.uuid != [0; 16] && info.media_id != 0).then(|| catalog::Target {
+            uuid: info.uuid,
+            path: path.to_owned(),
+            name: name.clone(),
+            device: device.to_owned(),
+            fsid: mount_id(stat),
+            media_id: info.media_id,
+        });
     Some(Volume {
+        catalog,
         name,
         path: path.to_owned(),
         filesystem: filesystem.into_owned(),
