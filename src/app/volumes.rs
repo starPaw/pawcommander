@@ -1,3 +1,5 @@
+mod catalog;
+
 use super::{
     comparison::ComparisonBody, comparison::ComparisonDialog, comparison::ComparisonResponse,
     PawCommander,
@@ -17,6 +19,7 @@ use std::{
 #[derive(Default)]
 pub(super) struct VolumeBrowser {
     rows: Vec<Volume>,
+    catalog: catalog::Browser,
     worker: Option<Worker>,
     confirmation: Option<EjectTarget>,
     notice: Option<(String, bool)>,
@@ -37,6 +40,10 @@ pub(super) fn wait_for_eject() -> &'static str {
 }
 
 impl VolumeBrowser {
+    pub(super) fn stop_catalog(&self) -> bool {
+        self.catalog.stop()
+    }
+
     pub(super) fn ejecting(&self) -> bool {
         self.worker.as_ref().is_some_and(|worker| worker.ejecting)
     }
@@ -73,6 +80,7 @@ impl VolumeBrowser {
     }
 
     fn poll(&mut self) -> Option<Vec<PathBuf>> {
+        self.catalog.poll();
         let worker = self.worker.as_ref()?;
         let result = match worker.reply.try_recv() {
             Ok(result) => result,
@@ -117,6 +125,16 @@ impl VolumeBrowser {
     }
 
     pub(super) fn show(&mut self, ctx: &egui::Context, file_work: bool) -> ComparisonResponse {
+        if self.catalog.visible {
+            return match self.catalog.show(ctx) {
+                catalog::Response::Open => ComparisonResponse::Open,
+                catalog::Response::Close => ComparisonResponse::Close,
+                catalog::Response::Mounted => {
+                    self.refresh(ctx);
+                    ComparisonResponse::Open
+                }
+            };
+        }
         let idle = self.worker.is_none();
         let ejecting = self.ejecting();
         let mut response = ComparisonResponse::Open;
@@ -183,6 +201,17 @@ impl VolumeBrowser {
                                 if ui.add_enabled(idle, egui::Button::new(text!("Открыть"))).clicked() {
                                     response = ComparisonResponse::OpenVolume(row.path.clone());
                                 }
+                                if let Some(target) = &row.catalog {
+                                    let index = ui.add_enabled(idle, egui::Button::new(text!("Индексировать…")));
+                                    ctx.accesskit_node_builder(index.id, |node| {
+                                        node.set_label(format!("{} · {}", text!("Индексировать…"), target.name.escape_debug()));
+                                    });
+                                    if index.clicked() {
+                                        self.catalog.open(ctx, Some(target.clone()));
+                                    }
+                                } else {
+                                    ui.weak(text!("Для индекса нужен локальный том с UUID."));
+                                }
                                 if let Some(target) = &row.eject
                                     && ui.add_enabled(idle && !file_work, egui::Button::new(text!("Извлечь…"))).clicked()
                                 {
@@ -196,6 +225,9 @@ impl VolumeBrowser {
             ui.horizontal_wrapped(|ui| {
                 if ui.add_enabled(idle, egui::Button::new(text!("Обновить"))).clicked() {
                     self.refresh(ctx);
+                }
+                if ui.add_enabled(!ejecting, egui::Button::new(text!("Каталог дисков"))).clicked() {
+                    self.catalog.open(ctx, None);
                 }
                 if ui.add_enabled(!ejecting, egui::Button::new(text!("Закрыть"))).clicked() {
                     response = ComparisonResponse::Close;
@@ -223,6 +255,15 @@ fn size(bytes: Option<u64>) -> String {
 }
 
 impl PawCommander {
+    pub(super) fn open_offline_catalog(&mut self, ctx: &egui::Context) {
+        if self.volumes.ejecting() || self.conflict_open() {
+            return;
+        }
+        self.volumes.confirmation = None;
+        self.volumes.catalog.open(ctx, None);
+        self.comparison = Some(ComparisonDialog::new(ComparisonBody::Volumes, None, ctx));
+    }
+
     pub(super) fn open_volumes(&mut self, ctx: &egui::Context) {
         self.volumes.confirmation = None;
         self.volumes.refresh(ctx);
@@ -234,7 +275,10 @@ impl PawCommander {
     }
 
     pub(super) fn eject_volume(&mut self, target: EjectTarget, ctx: &egui::Context) {
-        if self.volume_file_work_active() || self.volumes.worker.is_some() {
+        if self.volume_file_work_active()
+            || self.volumes.worker.is_some()
+            || self.volumes.catalog.visible
+        {
             return;
         }
         self.volumes.confirmation = None;

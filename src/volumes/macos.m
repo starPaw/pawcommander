@@ -11,6 +11,7 @@ typedef struct {
     bool can_eject;
     char name[1024];
     char protocol[128];
+    uint8_t uuid[16];
 } VolumeInfo;
 
 enum { Unknown, Internal, External, DiskImage };
@@ -109,6 +110,11 @@ void paw_volume_info(const char *device, VolumeInfo *output) {
         NSDictionary *volume_info = disk_info(disk);
         NSDictionary *device_info = disk_info(storage);
         int32_t kind = placement(device_info);
+        CFUUIDRef uuid = (__bridge CFUUIDRef)volume_info[(__bridge NSString *)kDADiskDescriptionVolumeUUIDKey];
+        if (uuid && CFGetTypeID(uuid) == CFUUIDGetTypeID()) {
+            CFUUIDBytes bytes = CFUUIDGetUUIDBytes(uuid);
+            memcpy(output->uuid, &bytes, sizeof(output->uuid));
+        }
         output->media_id = media_id(disk);
         output->whole_id = media_id(storage);
         output->placement = kind;

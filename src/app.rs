@@ -293,7 +293,7 @@ impl eframe::App for PawCommander {
         // Hidden windows receive close requests through logic-only ticks too.
         if ctx.input(|i| i.viewport().close_requested()) {
             #[cfg(target_os = "macos")]
-            if self.volumes.ejecting() {
+            if self.volumes.ejecting() || self.volumes.stop_catalog() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 return;
             }
