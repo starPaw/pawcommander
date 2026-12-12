@@ -49,6 +49,8 @@ pub(super) enum ComparisonBody {
     MultiCopy(Box<super::multi_copy::Dialog>),
     #[cfg(target_os = "macos")]
     Sync(Box<super::folder_sync::FolderSyncDialog>),
+    #[cfg(target_os = "macos")]
+    Merge(Box<super::folder_merge::FolderMerge>),
 }
 
 pub(super) enum ComparisonResponse {
@@ -60,6 +62,8 @@ pub(super) enum ComparisonResponse {
     RefreshGit(super::git_status::BranchRefresh),
     #[cfg(target_os = "macos")]
     ApplySync(super::folder_sync::Plan),
+    #[cfg(target_os = "macos")]
+    ApplyMerge(Box<crate::vfs::merge::MergePlan>),
     #[cfg(target_os = "macos")]
     ApplyCompatibleNames(Box<crate::vfs::compatible_names::Plan>),
     #[cfg(target_os = "macos")]
@@ -156,6 +160,8 @@ impl ComparisonDialog {
             ComparisonBody::MultiCopy(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::Sync(view) => view.poll(),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::Merge(view) => view.poll(),
         }
     }
 
@@ -203,6 +209,8 @@ impl ComparisonDialog {
             ComparisonBody::MultiCopy(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::Sync(view) => return view.show(ctx, profiles),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::Merge(view) => return view.show(ctx),
         };
         if open {
             ComparisonResponse::Open
@@ -277,6 +285,7 @@ impl PawCommander {
                 self.open_command_palette(ctx, focus, query);
             }
             ComparisonResponse::ApplySync(plan) => self.enqueue_folder_sync(plan, ctx),
+            ComparisonResponse::ApplyMerge(plan) => self.enqueue_folder_merge(plan, ctx),
             ComparisonResponse::ApplyMultiCopy(plan) => self.enqueue_multi_copy(*plan, ctx),
             ComparisonResponse::ApplyCompatibleNames(plan) => {
                 self.enqueue_compatible_names(*plan, ctx)

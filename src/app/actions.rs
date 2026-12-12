@@ -229,6 +229,8 @@ pub(super) enum Action {
     Collections(Option<egui::Id>),
     #[cfg(target_os = "macos")]
     SyncFolders(Option<egui::Id>),
+    #[cfg(target_os = "macos")]
+    MergeFolders(Option<egui::Id>),
     AddToArchive,
     RemoveFromArchive,
     Trash,
@@ -954,6 +956,8 @@ impl PawCommander {
             Action::Collections(return_focus) => self.open_collections(return_focus, ctx),
             #[cfg(target_os = "macos")]
             Action::SyncFolders(return_focus) => self.open_folder_sync(return_focus, ctx),
+            #[cfg(target_os = "macos")]
+            Action::MergeFolders(return_focus) => self.open_folder_merge(return_focus, ctx),
             Action::Trash if !self.conflict_open() => {
                 let paths = self.selected();
                 if !paths.is_empty() {

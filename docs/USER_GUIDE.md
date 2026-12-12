@@ -385,6 +385,16 @@ Choose **Create link** from the command palette or a local file's context menu. 
 
 An error mark and tooltip identify a symbolic link with a missing, unavailable or looping target. **Properties** shows the stored target path and its current status. Recursive listings and counts skip symbolic-link branches. You can open a working folder link directly.
 
+## Merge folders on macOS
+
+Open the two folders side by side, focus the source and choose **Merge folders** in the Settings menu or Command Palette. The destination is the opposite pane. Local folders and connected SFTP locations work on either side. **Reverse and rescan** exchanges their roles and resets the selection. A read-only SFTP destination can still be inspected.
+
+1. Expand or collapse folders in **Full tree**, or choose **Conflicts only**. Files are compared by SHA-256. The short hashes and sizes read from source to destination. Hover for the full relative path and hashes.
+2. Select individual **Add** or **Replace** rows. **Select all new** selects every missing file and empty folder, including those outside the current filter. It never authorizes a replacement. **Clear selection** clears both kinds of choice. Only the parents needed by selected children are created. Links and file-versus-folder conflicts, including their descendants, stay untouched.
+3. **Review selection** lists the chosen relative paths even under collapsed folders. Go back to adjust them, cancel without writing, or choose **Apply merge**. Destination-only files stay in place. There is no deletion option.
+
+Reading and hashing run in the background. Stop a scan or cancel a queued merge from the operation controls. The app checks both complete trees again before writing, so a change while reviewing or waiting in the queue requires another scan. Existing protection and version settings apply to replacements. Each new subtree or replacement is staged and verified before publication. Stopping keeps earlier completed groups. If the server cannot confirm publication, inspect the reported paths before trying again.
+
 ## Compare folders
 
 Open the folders in the two panes and choose **Compare folders** from the command palette or the Settings menu. The comparison looks at exact relative names throughout both folder trees, including hidden files. Results show items present on one side, different files and type conflicts. **Show matches** includes the matching files and links. Unreadable folders appear as one error row for the affected branch.

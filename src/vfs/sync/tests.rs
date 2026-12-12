@@ -587,6 +587,7 @@ fn excluded_child_blocks_a_parent_replacement_or_deletion() {
 }
 
 pub(in crate::vfs) fn sync_round_trip(remote: &Location) {
+    super::merge::tests::round_trip(remote);
     use super::super::{sftp, transfer::remote_source_matches};
 
     let local = tempfile::tempdir().unwrap();

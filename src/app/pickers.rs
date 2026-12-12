@@ -138,6 +138,8 @@ impl PawCommander {
                 Command::Help => idle,
                 #[cfg(target_os = "macos")]
                 Command::SyncFolders => self.can_open_folder_sync(),
+                #[cfg(target_os = "macos")]
+                Command::MergeFolders => self.can_compare_folders(),
                 Command::AddToArchive => {
                     idle && !writable && !self.archive_add_sources().is_empty()
                 }

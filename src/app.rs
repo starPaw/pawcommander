@@ -44,6 +44,8 @@ mod file_templates;
 #[cfg(target_os = "macos")]
 mod flat_files;
 #[cfg(target_os = "macos")]
+mod folder_merge;
+#[cfg(target_os = "macos")]
 mod folder_sync;
 mod footer;
 #[cfg(target_os = "macos")]

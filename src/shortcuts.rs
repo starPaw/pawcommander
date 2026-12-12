@@ -73,6 +73,8 @@ pub enum Command {
     Collections,
     #[cfg(target_os = "macos")]
     SyncFolders,
+    #[cfg(target_os = "macos")]
+    MergeFolders,
     AddToArchive,
     RemoveFromArchive,
     NewFolder,
@@ -98,7 +100,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 23 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 43 + 24 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
@@ -167,6 +169,8 @@ impl Command {
         Self::Collections,
         #[cfg(target_os = "macos")]
         Self::SyncFolders,
+        #[cfg(target_os = "macos")]
+        Self::MergeFolders,
         Self::AddToArchive,
         Self::RemoveFromArchive,
         Self::NewFolder,
@@ -258,6 +262,8 @@ impl Command {
             Self::Collections => text!("Теги и коллекции"),
             #[cfg(target_os = "macos")]
             Self::SyncFolders => text!("План синхронизации папок"),
+            #[cfg(target_os = "macos")]
+            Self::MergeFolders => text!("Объединить папки"),
             Self::AddToArchive => text!("Добавить в архив"),
             Self::RemoveFromArchive => text!("Удалить из архива"),
             Self::NewFolder => text!("Создать папку"),
@@ -360,8 +366,8 @@ impl Profile {
             FlatFiles => return None,
             FolderJump => (CMD_SHIFT, Key::J),
             #[cfg(target_os = "macos")]
-            OpenLinkedZsh | CustomActions | SyncFolders | CreateLink | FindDuplicates
-            | DiskUsage | ProjectCleanup | Collections | NewFile | PasteAsFile
+            OpenLinkedZsh | CustomActions | SyncFolders | MergeFolders | CreateLink
+            | FindDuplicates | DiskUsage | ProjectCleanup | Collections | NewFile | PasteAsFile
             | CompatibleNames | CopyToMany | Distribute | MountedVolumes | Help
             | LinkNavigation | FileShelf | Activity | AddToShelf | TabGroups => return None,
             Preview

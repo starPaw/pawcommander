@@ -107,6 +107,8 @@ pub(crate) use sftp::{
 #[cfg(target_os = "macos")]
 pub(crate) use sftp_properties::{visit_properties, PropertyEvent};
 #[cfg(target_os = "macos")]
+pub(crate) use sync::merge;
+#[cfg(target_os = "macos")]
 pub(crate) use sync::{Exclusions, Reconcile, ReconcileConflict, TwoWayPlan};
 #[cfg(target_os = "macos")]
 pub(crate) use sync::{SyncChange, SyncPlan, SyncReport};

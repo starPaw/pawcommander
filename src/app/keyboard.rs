@@ -215,6 +215,8 @@ impl PawCommander {
             Command::Collections => Action::Collections(None),
             #[cfg(target_os = "macos")]
             Command::SyncFolders => Action::SyncFolders(None),
+            #[cfg(target_os = "macos")]
+            Command::MergeFolders => Action::MergeFolders(None),
             Command::AddToArchive => Action::AddToArchive,
             Command::RemoveFromArchive => Action::RemoveFromArchive,
             Command::NewFolder => Action::NewFolder,

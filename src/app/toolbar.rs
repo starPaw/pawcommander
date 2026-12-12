@@ -183,6 +183,8 @@ impl PawCommander {
                                 #[cfg(target_os = "macos")]
                                 (Command::SyncFolders, Action::SyncFolders(Some(button.id)), self.can_open_folder_sync()),
                                 #[cfg(target_os = "macos")]
+                                (Command::MergeFolders, Action::MergeFolders(Some(button.id)), self.can_compare_folders()),
+                                #[cfg(target_os = "macos")]
                                 (Command::FileShelf, Action::Shortcut(Command::FileShelf), !self.conflict_open()),
                                 #[cfg(target_os = "macos")]
                                 (Command::Activity, Action::Shortcut(Command::Activity), !self.conflict_open()),
