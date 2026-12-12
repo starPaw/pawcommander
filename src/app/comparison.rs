@@ -36,6 +36,12 @@ pub(super) enum ComparisonBody {
     #[cfg(target_os = "macos")]
     TimeMachine(Box<super::time_machine::Browser>),
     #[cfg(target_os = "macos")]
+    SimilarImages(Box<super::similar_images::Browser>),
+    #[cfg(target_os = "macos")]
+    ImageCompare(Box<super::image_compare::Browser>),
+    #[cfg(target_os = "macos")]
+    ImageExport(Box<super::image_exports::Browser>),
+    #[cfg(target_os = "macos")]
     ArchiveSearch(Box<super::archive_search::Browser>),
     #[cfg(target_os = "macos")]
     OfflineSftp(Box<super::offline_sftp::Browser>),
@@ -63,6 +69,10 @@ pub(super) enum ComparisonBody {
     CompareGit(Box<super::git_compare::BranchComparison>),
     #[cfg(target_os = "macos")]
     CompatibleNames(Box<super::compatible_names::CompatibleNamesDialog>),
+    #[cfg(target_os = "macos")]
+    PhotoSets(Box<super::photo_sets::Dialog>),
+    #[cfg(target_os = "macos")]
+    CardImport(Box<super::card_import::Dialog>),
     #[cfg(target_os = "macos")]
     DocumentCheck(Box<super::document_check::Dialog>),
     #[cfg(target_os = "macos")]
@@ -100,6 +110,10 @@ pub(super) enum ComparisonResponse {
     #[cfg(target_os = "macos")]
     ApplyCompatibleNames(Box<crate::vfs::compatible_names::Plan>),
     #[cfg(target_os = "macos")]
+    ApplyPhotoSets(Box<crate::vfs::photo_sets::Plan>),
+    #[cfg(target_os = "macos")]
+    ApplyCardImport(Box<crate::vfs::card_import::Plan>),
+    #[cfg(target_os = "macos")]
     DocumentTemplatesChanged(Box<crate::vfs::document_check::Library>),
     #[cfg(target_os = "macos")]
     ApplyMultiCopy(Box<crate::vfs::multi_copy::Plan>),
@@ -109,6 +123,8 @@ pub(super) enum ComparisonResponse {
     TrashProjectFolders(Box<crate::vfs::project_cleanup::Plan>),
     #[cfg(target_os = "macos")]
     RevealItem(Location),
+    #[cfg(target_os = "macos")]
+    ExportImages(Box<crate::vfs::image_exports::Plan>),
     #[cfg(target_os = "macos")]
     ApplyFinderTags(Box<crate::vfs::collections::finder_tags::Plan>),
     #[cfg(target_os = "macos")]
@@ -208,6 +224,12 @@ impl ComparisonDialog {
             #[cfg(target_os = "macos")]
             ComparisonBody::TimeMachine(view) => view.poll(),
             #[cfg(target_os = "macos")]
+            ComparisonBody::SimilarImages(view) => view.poll(),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::ImageCompare(view) => view.poll(),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::ImageExport(view) => view.poll(),
+            #[cfg(target_os = "macos")]
             ComparisonBody::ArchiveSearch(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::OfflineSftp(view) => view.poll(),
@@ -235,6 +257,10 @@ impl ComparisonDialog {
             ComparisonBody::CompareGit(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::CompatibleNames(view) => view.poll(),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::PhotoSets(view) => view.poll(),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::CardImport(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::DocumentCheck(view) => view.poll(),
             #[cfg(target_os = "macos")]
@@ -289,6 +315,12 @@ impl ComparisonDialog {
             #[cfg(target_os = "macos")]
             ComparisonBody::TimeMachine(view) => return view.show(ctx, file_work),
             #[cfg(target_os = "macos")]
+            ComparisonBody::SimilarImages(view) => return view.show(ctx),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::ImageCompare(view) => return view.show(ctx),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::ImageExport(view) => return view.show(ctx),
+            #[cfg(target_os = "macos")]
             ComparisonBody::ArchiveSearch(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::OfflineSftp(view) => return view.show(ctx, file_work),
@@ -316,6 +348,10 @@ impl ComparisonDialog {
             ComparisonBody::CompareGit(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::CompatibleNames(view) => return view.show(ctx),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::PhotoSets(view) => return view.show(ctx),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::CardImport(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::DocumentCheck(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
@@ -424,6 +460,8 @@ impl PawCommander {
             ComparisonResponse::RunMacro(plan) => self.enqueue_file_macro(ctx, *plan),
             ComparisonResponse::ApplyMerge(plan) => self.enqueue_folder_merge(plan, ctx),
             ComparisonResponse::ApplyMultiCopy(plan) => self.enqueue_multi_copy(*plan, ctx),
+            ComparisonResponse::ApplyPhotoSets(plan) => self.enqueue_photo_sets(*plan, ctx),
+            ComparisonResponse::ApplyCardImport(plan) => self.enqueue_card_import(*plan, ctx),
             ComparisonResponse::ApplyCompatibleNames(plan) => {
                 self.enqueue_compatible_names(*plan, ctx)
             }
@@ -432,6 +470,7 @@ impl PawCommander {
                 self.enqueue_project_cleanup(*plan, ctx)
             }
             ComparisonResponse::RevealItem(path) => self.reveal_search_result(path, ctx),
+            ComparisonResponse::ExportImages(plan) => self.enqueue_image_export(*plan, ctx),
             ComparisonResponse::ApplyFinderTags(plan) => self.apply_finder_tags(*plan, ctx),
             ComparisonResponse::OfflineSftp(command) => self.offline_action(*command, ctx),
             ComparisonResponse::OpenVolume(path) => {

@@ -322,6 +322,8 @@ impl Confirmation {
                         Change::Delete(item) if item.remote() => (text!("Удаление без Корзины по SFTP"), display(item)),
                         Change::Delete(item) => (text!("В корзину"), display(item)),
                         Change::FinderTags(item) => (text!("Изменить теги Finder"),display(item)),
+                        Change::Create(item) => (text!("Создать"), display(item)),
+                        Change::ImageCopy(item) => (text!("Создать копию изображения"), display(item)),
                         Change::Replace(item) => (text!("Заменить"), display(item)),
                         Change::Move(from, to) => (text!("Переместить"), format!("{} -> {}", display(from), display(to))),
                     };

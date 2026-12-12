@@ -92,6 +92,46 @@ Search reads ZIP, TAR, 7z, RAR and gzip, xz or bzip2 compressed TAR files using 
 
 Each search scans at most 32 archives, 32 MiB each and 128 MiB of input in total. Folder discovery inspects up to 5,000 directory entries. The search budgets up to 20,000 members and 64 MiB of declared uncompressed sizes, including skipped members. Text files over 1 MiB and regular expression lines over 64 KiB are skipped. Search shows up to 250 results. Long paths, large metadata and time or resource limits can stop it earlier. The reader allows up to eight seconds per archive within a 30-second search budget.
 
+## Convert images on macOS
+
+Select up to 16 still images from one local folder. Choose **Convert images** from the context menu or Command Palette. PNG, JPEG, TIFF, HEIC, HEIF, BMP, GIF and WebP input depend on the codecs available on this Mac. Animated and multipage images are excluded.
+
+1. Choose PNG, JPEG or TIFF. **Longest side** limits width or height while preserving proportions. Use a preset, enter a pixel limit, or use zero for the original size. Small pictures are never enlarged. ImageIO applies the stored orientation. Copies use 8-bit sRGB channels. PNG and TIFF keep transparency. JPEG uses adjustable lossy compression and a white background.
+2. Choose **Beside originals** or **To the other pane** for a different local folder. **Estimate size** encodes in memory. Review names, dimensions, transparency, individual sizes and the estimated total. Changing a setting clears that estimate.
+3. Choose **Create copies** to submit the batch to the file queue. Approve the destination separately if it is protected. A file such as `photo.jpg` becomes `photo.jpg.export.png` when exporting to PNG. No existing item is replaced. The source and encoded data are checked again before each new file is published. **Stop** keeps earlier completed copies. Check **Result history** for partial work. New copies appear in the activity feed when recording is enabled.
+
+Each original can use up to 32 MiB, 8,192 pixels per side and 16,777,216 pixels overall. Each copy can use up to 64 MiB. The batch allows 128 MiB of originals and 128 MiB of copies. Links, unavailable locations, damaged images and conflicting names stop the batch. Conversion renders new pixels. Source metadata, color profiles and precision are not guaranteed to carry over.
+
+## Make copies without metadata on macOS
+
+Select local still images and choose **Copies without metadata** in the context menu or Command Palette. Select an output folder and use **Estimate size** to review names, sizes and detected categories of source metadata. The preview shows categories without exposing values. It cannot identify every source field.
+
+**Create copies** writes a fresh PNG such as `photo.jpg.clean.png`. The process applies orientation, keeps dimensions and transparency and renders 8-bit sRGB pixels. It drops embedded metadata such as GPS, camera and EXIF fields, IPTC, XMP, comments, alternate images and source color profiles. The original, including its metadata, stays in place. The normal image export limits, protected-destination approval and refusal to overwrite apply.
+
+The image reader reopens the encoded PNG. Before publication the queue rereads the staged file, checks its bytes and PNG checksums, allows only the header, image data and end marker, and rejects extended attributes except the system’s own `com.apple.provenance` mark, which macOS can attach to a new file. A failed check blocks that copy. Stop retains copies that have already passed verification.
+
+The filename and visible details such as faces, addresses, captions, QR codes or watermarks may still identify people and places. Check the picture and rename the new file before sharing. The filesystem maintains normal file information such as owner and creation date. Other apps can add attributes after creation.
+
+## Compare images on macOS
+
+Select two local still images in one pane, or select one in each pane. Choose **Compare images** in the context menu or Command Palette. The labels A and B identify the paths and oriented dimensions. Comparison takes a read-only snapshot of the rendered 8-bit sRGB pixels. Use **Refresh** to reread both files.
+
+- **Split view** places A to the left of the divider and B to its right. Drag the divider or change its position using the slider or percentage buttons.
+- **Overlay** places B over A. Adjust the opacity of B to inspect alignment.
+- **Pixel differences** highlights changed color in pink and changed opacity in purple. Blue and yellow show areas that belong only to A or B. The counter includes unequal extents and ignores hidden colors in fully transparent pixels.
+
+The images share a top-left origin without stretching. The checkerboard shows transparency. Use **Fit**, choose **100%** for one display pixel per image pixel or zoom in to 800% and scroll. Hover for coordinates. Comparison accepts the same local still-image inputs as conversion, up to 4,096 pixels per side and the graphics device limit. **Stop** cancels reading.
+
+## Find similar photos on macOS
+
+Select one local photo and choose **Similar photos** in the context menu or Command Palette. Select **Reference folder** or **Other pane**, optionally include hidden files, then choose **Find similar photos**. The search reads images directly in the chosen folder and leaves originals untouched.
+
+The results compare the reference on the left with a candidate on the right. A percentage estimates visual similarity from small, oriented previews. **Possible crop** indicates a stronger match against a portion of one image. Adjust **Minimum similarity** to filter the results. **Compare images** opens the pixel viewer and returns to the list when closed. **Reveal matched photo** selects the file in the active pane. The app rechecks both files before opening them. The viewer keeps the versions found by the search. If either file changes, repeat the search to compare the new versions. There is no automatic deletion.
+
+The search checks whole frames and rectangular crops covering at least a quarter of the picture. Compression, resizing and modest crops can match. Rotation, filters, large edits, narrow crops and repeated backgrounds can produce misses or false positives. Even a score of 100% does not prove equal file contents. Review each match before acting.
+
+The scan checks up to 4,096 folder entries, 64 candidate images and 256 MiB of candidate data. It observes a one-minute budget between images. The individual reader has its own timeout. The image converter’s format and size limits apply. Previews fit within 180 pixels per side and need at least 16 pixels on both sides. Symbolic links, folders and other names for the reference file are excluded from the 64 candidates. Skips and partial results are reported. **Stop** cancels decoding or scoring.
+
 ## ZIP and TAR archives
 
 Double-click a local `.zip` or uncompressed `.tar` file, or select it and press `Enter`. PawCommander opens the archive in the current pane and reads its directory structure and metadata. **Open** in the search results pane also opens the archive in the active pane. Browse nested folders from the file list. From the archive root, use **Parent folder** to return to the folder containing the archive. Use **Back** and **Forward** to revisit locations, and **Refresh** to reread an archive after it changes.
@@ -199,6 +239,27 @@ The proposed format is `Invoice - 2025-03-21 - North Bay.pdf`. The app looks for
 
 Hover over a field to see its source line. **Select complete suggestions** picks fully read results with all three fields and no prior manual edit in the table. Select other proposals individually with **Use name**. **Stop** or **Back to table** leaves the existing names unchanged. **Use selected names** puts the chosen suggestions in the editable table. Nothing is renamed until you choose **Preview names**, resolve conflicts and confirm the batch. If a PDF changes, generate fresh suggestions or reset the names. The normal batch rename safeguards and Undo apply.
 
+## Memory card import on macOS
+
+Open the card or its `DCIM` folder in the active pane. Open the root of your photo library in the other pane. Choose **Import from memory card…** in Settings or the Command Palette, enter an event name, then click **Review import**. Both folders must be local and neither can contain the other.
+
+The preview groups RAW, JPEG and XMP files by photo set and shows **event / shooting date / camera / original name**. For example, `Camp/2024-06-18/Nikon Z 6/DSC_0312.NEF`. The app reads up to 8 MiB from the JPEG header and then the RAW header if needed. Missing EXIF fields use the original file's local modification day and the folder `Unknown camera`. The preview identifies these fallbacks.
+
+A SHA-256 comparison checks images against regular files of matching sizes in the library and other sets in this plan. The scan skips PawCommander temporary transfer directories so an interrupted copy cannot count as a completed import. A renamed file can be found even under a different event or extension. Keep using the same library root to find previous imports. No persistent index is created. When the same JPEG appears twice on the card, a RAW + JPEG pair takes priority over a single JPEG with extra XMP files. A partial match skips the whole set to avoid separating companions. Review skipped sets and keep the card until you have checked all unique originals and sidecars. Changes to XMP alone do not trigger another import. Ambiguous sets, empty images, occupied names and links are skipped. The scan stays on each selected volume, skips hidden card folders, and stops on inaccessible directories. Limits are 4,096 sets, 100,000 entries per tree and 24 folder levels.
+
+**Import new sets** confirms only the new sets. The queue checks both trees again, requests separate approval for protected destinations and verifies every staged copy with SHA-256. It checks for new companions again before and after publishing each set. It never replaces existing files or deletes originals. If stopped, completed sets and newly created folders can remain. Review the same library again to skip finished sets safely.
+
+## Photo sets on macOS
+
+Open a local folder and choose **Photo sets…** in Settings or the Command Palette. Files in the current folder with the same base name appear together. For example, `DSC_0312.NEF`, `DSC_0312.JPG`, `DSC_0312.xmp` and `DSC_0312.NEF.xmp` form one set. Selecting any member in the pane preselects the whole available set for review. A standalone RAW or JPEG is allowed. Links, orphan sidecars, hidden files and ambiguous matches are excluded.
+
+Choose **Copy to other pane** for a different local folder, or **Rename in place** for the originals. Edit one shared name per set. Original extensions, including double sidecar suffixes, retain their spelling. **Review photo sets** shows each old and new filename. Resolve all conflicts before confirming. An existing set with the same base name blocks a merge even when its extensions differ. Names cannot be swapped or changed only in case. A single plan accepts up to 4,096 sets from a folder with at most 100,000 entries.
+
+The queue rechecks membership, source versions and destination names after confirmation, including after any protected-folder prompt. A copy verifies each file with SHA-256 in private staging. It checks both folders for new companions before and after publishing each set. Cleanup removes only the staged copies that still match the files PawCommander created.
+
+**Undo** restores one renamed set at a time. A changed or missing member, a new companion or an occupied original name blocks the entire set. Resolve the conflict before retrying. Stopping can interrupt staging or preflight. Once a rename begins, PawCommander finishes or rolls back that set before stopping. Earlier completed sets remain in place.
+
+If a late conflict prevents a safe rollback, inspect both folders and Result history. A partial set cannot be restored automatically. Separate filesystem renames cannot make the full set atomic across a crash.
 ## Batch rename
 
 Select at least two files or folders in one local or SFTP directory and press `F2`. Edit the template and choose **Preview names** to compare the current names with the proposed ones. **Rename** becomes available when the preview contains a change and all proposed names are valid and free.

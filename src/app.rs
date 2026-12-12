@@ -8,6 +8,8 @@ mod address_bar;
 mod archive_search;
 mod batch_rename;
 mod bookmarks;
+#[cfg(target_os = "macos")]
+mod card_import;
 mod clipboard;
 #[cfg(target_os = "macos")]
 mod collections;
@@ -64,6 +66,10 @@ mod git_history;
 mod git_status;
 #[cfg(target_os = "macos")]
 mod help;
+#[cfg(target_os = "macos")]
+mod image_compare;
+#[cfg(target_os = "macos")]
+mod image_exports;
 mod jobs;
 mod keyboard;
 #[cfg(target_os = "macos")]
@@ -83,6 +89,8 @@ mod offline_sftp;
 #[cfg(target_os = "macos")]
 mod pdf_builder;
 #[cfg(target_os = "macos")]
+mod photo_sets;
+#[cfg(target_os = "macos")]
 mod project_templates;
 #[cfg(target_os = "macos")]
 mod protection;
@@ -92,6 +100,8 @@ mod rename_table;
 mod server_compare;
 #[cfg(target_os = "macos")]
 mod sharing;
+#[cfg(target_os = "macos")]
+mod similar_images;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use linked_navigation::tests::exercise_navigation;
 mod pane_view;

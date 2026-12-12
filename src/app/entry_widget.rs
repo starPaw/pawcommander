@@ -471,6 +471,38 @@ pub(super) fn entry_widget(
                 actions.push(Action::SearchArchives);
                 ui.close();
             }
+            #[cfg(target_os = "macos")]
+            if !is_dir && path.local().is_some_and(crate::vfs::image_exports::supported)
+                && ui.button(crate::i18n::text!("Конвертация изображений")).clicked()
+            {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::ExportImages);
+                ui.close();
+            }
+            #[cfg(target_os = "macos")]
+            if !is_dir && path.local().is_some_and(crate::vfs::image_exports::supported)
+                && ui.button(crate::i18n::text!("Копии без метаданных")).clicked()
+            {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::PrivateImages);
+                ui.close();
+            }
+            #[cfg(target_os = "macos")]
+            if !is_dir && path.local().is_some_and(crate::vfs::image_exports::supported)
+                && ui.button(crate::i18n::text!("Сравнить изображения")).clicked()
+            {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::CompareImages);
+                ui.close();
+            }
+            #[cfg(target_os = "macos")]
+            if !is_dir && path.local().is_some_and(crate::vfs::image_exports::supported)
+                && ui.button(crate::i18n::text!("Похожие фотографии")).clicked()
+            {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::SimilarImages);
+                ui.close();
+            }
             let local_archive = !is_dir
                 && tab.selected.len() == 1
                 && tab.selected.contains(&path)

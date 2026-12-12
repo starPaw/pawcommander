@@ -112,9 +112,11 @@ fn overlap(a: &Path, b: &Path) -> bool {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Change {
+    Create(Location),
     Delete(Location),
     Move(Location, Location),
     Replace(Location),
+    ImageCopy(Location),
     FinderTags(Location),
     Git {
         path: Location,
@@ -126,7 +128,11 @@ pub(crate) enum Change {
 impl Change {
     fn paths(&self) -> impl Iterator<Item = &Location> {
         let (first, second) = match self {
-            Self::Delete(path) | Self::Replace(path) | Self::FinderTags(path) => (path, None),
+            Self::Create(path)
+            | Self::Delete(path)
+            | Self::Replace(path)
+            | Self::ImageCopy(path)
+            | Self::FinderTags(path) => (path, None),
             Self::Git { path, .. } => (path, None),
             Self::Move(source, target) => (source, Some(target)),
         };

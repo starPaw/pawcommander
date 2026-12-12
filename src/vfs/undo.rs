@@ -18,6 +18,9 @@ use {
     std::fs::File,
 };
 
+#[cfg(target_os = "macos")]
+mod photo_sets;
+
 pub(super) const MAX_UNDO_ENTRIES: usize = 100_000;
 
 #[derive(Clone)]
@@ -365,6 +368,8 @@ impl UndoEntry {
 
 #[derive(Clone, Default)]
 pub(crate) struct UndoBatch {
+    #[cfg(target_os = "macos")]
+    photo_groups: BTreeMap<usize, usize>,
     entries: Vec<UndoEntry>,
     weight: usize,
 }
@@ -420,6 +425,16 @@ impl UndoBatch {
         }))?;
         let mut restored = 0;
         while let Some(entry) = self.entries.last() {
+            #[cfg(target_os = "macos")]
+            if let Some(&count) = self.photo_groups.get(&self.entries.len()) {
+                if let Some(stopped) =
+                    self.restore_photo_group(count, restored, progress, &mut read_restored)?
+                {
+                    return Ok(stopped);
+                }
+                restored += count;
+                continue;
+            }
             progress.results.begin(&entry.capture.current);
             let result = entry.restore(progress, &mut read_restored);
             let outcome = match &result {

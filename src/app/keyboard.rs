@@ -205,6 +205,14 @@ impl PawCommander {
             Command::CreateArchive => Action::CreateArchive,
             Command::ExtractArchive => Action::ExtractArchive,
             Command::VerifyArchive => Action::VerifyArchive,
+            #[cfg(target_os = "macos")]
+            Command::ExportImages => Action::ExportImages,
+            #[cfg(target_os = "macos")]
+            Command::SimilarImages => Action::SimilarImages,
+            #[cfg(target_os = "macos")]
+            Command::CompareImages => Action::CompareImages,
+            #[cfg(target_os = "macos")]
+            Command::PrivateImages => Action::PrivateImages,
             Command::CreateChecksumManifest => Action::CreateChecksumManifest,
             Command::VerifyChecksumManifest => Action::VerifyChecksumManifest,
             Command::CompareFolders => Action::CompareFolders(None),
@@ -246,6 +254,10 @@ impl PawCommander {
             Command::CopyToPane => Action::Transfer(TransferKind::Copy),
             #[cfg(target_os = "macos")]
             Command::CompatibleNames => Action::CompatibleNames(None),
+            #[cfg(target_os = "macos")]
+            Command::PhotoSets => Action::PhotoSets(None),
+            #[cfg(target_os = "macos")]
+            Command::CardImport => Action::CardImport(None),
             #[cfg(target_os = "macos")]
             Command::DocumentCheck => Action::DocumentCheck(None),
             #[cfg(target_os = "macos")]

@@ -453,6 +453,56 @@ impl PawCommander {
         );
     }
 
+    #[cfg(target_os = "macos")]
+    pub(super) fn enqueue_photo_sets(
+        &mut self,
+        plan: crate::vfs::photo_sets::Plan,
+        ctx: &egui::Context,
+    ) {
+        let label = if plan.rename {
+            crate::i18n::text!("Переименование фотокомплектов")
+        } else {
+            crate::i18n::text!("Копирование фотокомплектов")
+        };
+        let description = format!("{label} · {}", plan.target().display().escape_debug());
+        self.enqueue_photo_task(ctx, label, description, !plan.rename, move |progress| {
+            plan.apply(progress)
+        });
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn enqueue_photo_task(
+        &mut self,
+        ctx: &egui::Context,
+        label: &str,
+        description: String,
+        copying: bool,
+        work: impl FnOnce(&mut Progress) -> Result<String, TransferError> + Send + 'static,
+    ) {
+        let (_, events) = mpsc::channel();
+        self.submit_job(
+            ctx,
+            PendingJob {
+                label: label.into(),
+                description,
+                work: JobWork::text(move |progress| {
+                    progress.set_copy_verification(copying);
+                    progress.results.checked_files = copying.then_some(0);
+                    work(progress)
+                }),
+                transfer: Some(TransferInteraction {
+                    events,
+                    conflict: None,
+                    can_pause: copying,
+                }),
+                cut: None,
+                retry_origin: None,
+                undo_origin: None,
+                native_completion: None,
+            },
+        );
+    }
+
     pub(super) fn start_batch_rename(
         &mut self,
         ctx: &egui::Context,

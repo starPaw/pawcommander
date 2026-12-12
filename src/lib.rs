@@ -84,6 +84,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>) -> std::process::ExitC
             preview::pdf_builder::WORKER_ARG => std::process::exit(preview::pdf_builder::run()),
             preview::summary::WORKER_ARG => std::process::exit(preview::summary::run()),
             extensions::WORKER_ARG => std::process::exit(extensions::run_worker()),
+            vfs::image_exports::WORKER_ARG => std::process::exit(vfs::image_exports::run_worker()),
             search::archives::WORKER_ARG => std::process::exit(search::archives::run_worker()),
             _ => {}
         }

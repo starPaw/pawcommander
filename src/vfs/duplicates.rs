@@ -242,7 +242,7 @@ fn is_search_limit(error: &TransferError) -> bool {
         if matches!(error.as_ref(), DuplicateError::SearchLimit(_)))
 }
 
-fn is_staging_directory(name: &OsStr) -> bool {
+pub(super) fn is_staging_directory(name: &OsStr) -> bool {
     let Some(name) = name.to_str() else {
         return false;
     };

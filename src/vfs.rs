@@ -7,6 +7,8 @@ mod archive_extract;
 #[cfg(target_os = "macos")]
 mod archive_smb;
 mod batch_rename;
+#[cfg(target_os = "macos")]
+pub(crate) mod card_import;
 mod checksum;
 #[cfg(target_os = "macos")]
 pub(crate) mod collections;
@@ -29,12 +31,16 @@ pub(crate) mod file_templates;
 pub(crate) mod folder_rules;
 #[cfg(target_os = "macos")]
 mod guarded_directory;
+#[cfg(target_os = "macos")]
+pub(crate) mod image_exports;
 mod listing;
 mod location;
 #[cfg(target_os = "macos")]
 pub(crate) mod multi_copy;
 mod mutations;
 mod permissions;
+#[cfg(target_os = "macos")]
+pub(crate) mod photo_sets;
 #[cfg(target_os = "macos")]
 pub(crate) mod placement;
 mod preview;

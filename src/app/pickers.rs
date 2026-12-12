@@ -144,6 +144,10 @@ impl PawCommander {
                 #[cfg(target_os = "macos")]
                 Command::CompatibleNames => self.can_preview_compatible_names(),
                 #[cfg(target_os = "macos")]
+                Command::PhotoSets => self.can_open_photo_sets(),
+                #[cfg(target_os = "macos")]
+                Command::CardImport => self.can_import_card(),
+                #[cfg(target_os = "macos")]
                 Command::DocumentCheck => self.can_check_documents(),
                 #[cfg(target_os = "macos")]
                 Command::CopyToMany | Command::Distribute => self.can_copy_to_many(),
@@ -170,6 +174,27 @@ impl PawCommander {
                 Command::ProjectCleanup => self.can_clean_projects(),
                 #[cfg(target_os = "macos")]
                 Command::Collections => !self.conflict_open(),
+                #[cfg(target_os = "macos")]
+                Command::SimilarImages => {
+                    idle && writable
+                        && has_selection
+                        && selected.len() == 1
+                        && selected[0]
+                            .local()
+                            .is_some_and(crate::vfs::image_exports::supported)
+                }
+                #[cfg(target_os = "macos")]
+                Command::CompareImages => self.images_to_compare().is_some(),
+                #[cfg(target_os = "macos")]
+                Command::ExportImages | Command::PrivateImages => {
+                    idle && writable
+                        && has_selection
+                        && selected.len() <= crate::vfs::image_exports::MAX_FILES
+                        && selected.iter().all(|path| {
+                            path.local()
+                                .is_some_and(crate::vfs::image_exports::supported)
+                        })
+                }
                 #[cfg(target_os = "macos")]
                 Command::Help => idle,
                 #[cfg(target_os = "macos")]

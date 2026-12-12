@@ -42,6 +42,12 @@ fn main() {
             .compile("paw_pdf");
         println!("cargo:rustc-link-lib=framework=PDFKit");
         println!("cargo:rustc-link-lib=framework=CoreGraphics");
+        let encoder = "src/vfs/image_exports/macos.m";
+        println!("cargo:rerun-if-changed={encoder}");
+        cc::Build::new()
+            .file(encoder)
+            .flag("-fobjc-arc")
+            .compile("paw_image_exports");
         let metadata = "src/preview/metadata/macos.m";
         println!("cargo:rerun-if-changed={metadata}");
         cc::Build::new()

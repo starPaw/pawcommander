@@ -215,6 +215,14 @@ pub(super) enum Action {
     ExtractArchive,
     VerifyArchive,
     #[cfg(target_os = "macos")]
+    ExportImages,
+    #[cfg(target_os = "macos")]
+    CompareImages,
+    #[cfg(target_os = "macos")]
+    SimilarImages,
+    #[cfg(target_os = "macos")]
+    PrivateImages,
+    #[cfg(target_os = "macos")]
     SearchArchives,
     CreateChecksumManifest,
     VerifyChecksumManifest,
@@ -254,6 +262,10 @@ pub(super) enum Action {
     Transfer(TransferKind),
     #[cfg(target_os = "macos")]
     CompatibleNames(Option<egui::Id>),
+    #[cfg(target_os = "macos")]
+    PhotoSets(Option<egui::Id>),
+    #[cfg(target_os = "macos")]
+    CardImport(Option<egui::Id>),
     #[cfg(target_os = "macos")]
     DocumentCheck(Option<egui::Id>),
     #[cfg(target_os = "macos")]
@@ -851,6 +863,10 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             Action::CompatibleNames(return_focus) => self.open_compatible_names(return_focus, ctx),
             #[cfg(target_os = "macos")]
+            Action::PhotoSets(focus) => self.open_photo_sets(focus, ctx),
+            #[cfg(target_os = "macos")]
+            Action::CardImport(focus) => self.open_card_import(focus, ctx),
+            #[cfg(target_os = "macos")]
             Action::DocumentCheck(focus) => self.open_document_check(focus, ctx),
             #[cfg(target_os = "macos")]
             Action::CopyToMany(focus) => self.open_multi_copy(focus, ctx),
@@ -998,6 +1014,14 @@ impl PawCommander {
             Action::ProjectCleanup(return_focus) => self.open_project_cleanup(return_focus, ctx),
             #[cfg(target_os = "macos")]
             Action::Collections(return_focus) => self.open_collections(return_focus, ctx),
+            #[cfg(target_os = "macos")]
+            Action::SimilarImages => self.open_similar_images(ctx),
+            #[cfg(target_os = "macos")]
+            Action::CompareImages => self.open_image_compare(ctx),
+            #[cfg(target_os = "macos")]
+            Action::ExportImages => self.open_image_export(ctx, false),
+            #[cfg(target_os = "macos")]
+            Action::PrivateImages => self.open_image_export(ctx, true),
             #[cfg(target_os = "macos")]
             Action::SearchArchives => self.open_archive_search(ctx, None),
             #[cfg(target_os = "macos")]

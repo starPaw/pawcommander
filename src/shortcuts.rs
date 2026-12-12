@@ -65,6 +65,14 @@ pub enum Command {
     CreateArchive,
     ExtractArchive,
     VerifyArchive,
+    #[cfg(target_os = "macos")]
+    ExportImages,
+    #[cfg(target_os = "macos")]
+    CompareImages,
+    #[cfg(target_os = "macos")]
+    SimilarImages,
+    #[cfg(target_os = "macos")]
+    PrivateImages,
     CreateChecksumManifest,
     VerifyChecksumManifest,
     CompareFolders,
@@ -103,6 +111,10 @@ pub enum Command {
     #[cfg(target_os = "macos")]
     CompatibleNames,
     #[cfg(target_os = "macos")]
+    PhotoSets,
+    #[cfg(target_os = "macos")]
+    CardImport,
+    #[cfg(target_os = "macos")]
     DocumentCheck,
     #[cfg(target_os = "macos")]
     CopyToMany,
@@ -118,7 +130,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 33 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 43 + 39 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
@@ -179,6 +191,14 @@ impl Command {
         Self::CreateArchive,
         Self::ExtractArchive,
         Self::VerifyArchive,
+        #[cfg(target_os = "macos")]
+        Self::ExportImages,
+        #[cfg(target_os = "macos")]
+        Self::SimilarImages,
+        #[cfg(target_os = "macos")]
+        Self::CompareImages,
+        #[cfg(target_os = "macos")]
+        Self::PrivateImages,
         Self::CreateChecksumManifest,
         Self::VerifyChecksumManifest,
         Self::CompareFolders,
@@ -216,6 +236,10 @@ impl Command {
         Self::CopyToPane,
         #[cfg(target_os = "macos")]
         Self::CompatibleNames,
+        #[cfg(target_os = "macos")]
+        Self::PhotoSets,
+        #[cfg(target_os = "macos")]
+        Self::CardImport,
         #[cfg(target_os = "macos")]
         Self::DocumentCheck,
         #[cfg(target_os = "macos")]
@@ -290,6 +314,14 @@ impl Command {
             Self::CreateArchive => text!("Создать архив"),
             Self::ExtractArchive => text!("Распаковать выбранное"),
             Self::VerifyArchive => text!("Проверить архив"),
+            #[cfg(target_os = "macos")]
+            Self::ExportImages => text!("Конвертация изображений"),
+            #[cfg(target_os = "macos")]
+            Self::SimilarImages => text!("Похожие фотографии"),
+            #[cfg(target_os = "macos")]
+            Self::CompareImages => text!("Сравнить изображения"),
+            #[cfg(target_os = "macos")]
+            Self::PrivateImages => text!("Копии без метаданных"),
             Self::CreateChecksumManifest => text!("Создать манифест SHA-256"),
             Self::VerifyChecksumManifest => text!("Проверить манифест SHA-256"),
             Self::CompareFolders => text!("Сравнить папки"),
@@ -327,6 +359,10 @@ impl Command {
             Self::CopyToPane => text!("Копировать в соседнюю панель"),
             #[cfg(target_os = "macos")]
             Self::CompatibleNames => text!("Перенос с совместимыми именами"),
+            #[cfg(target_os = "macos")]
+            Self::PhotoSets => text!("Комплекты фотографий…"),
+            #[cfg(target_os = "macos")]
+            Self::CardImport => text!("Импорт с карты памяти…"),
             #[cfg(target_os = "macos")]
             Self::DocumentCheck => text!("Комплект документов…"),
             #[cfg(target_os = "macos")]
@@ -417,15 +453,21 @@ impl Profile {
             FocusToolbar => (Modifiers::NONE, Key::F10),
             Palette => (CMD_SHIFT, Key::P),
             #[cfg(target_os = "macos")]
+            ExportImages | PrivateImages => return None,
+            #[cfg(target_os = "macos")]
+            CompareImages => return None,
+            #[cfg(target_os = "macos")]
+            SimilarImages => return None,
+            #[cfg(target_os = "macos")]
             FlatFiles => return None,
             FolderJump => (CMD_SHIFT, Key::J),
             #[cfg(target_os = "macos")]
             OpenLinkedZsh | CustomActions | SyncFolders | BuildPdf | CompareServers
             | MergeFolders | CreateLink | FindDuplicates | DiskUsage | ProjectCleanup
             | Collections | NewFile | ProjectTemplates | PasteAsFile | FollowLog
-            | GitFileHistory | CompareGit | CompatibleNames | DocumentCheck | CopyToMany
-            | Distribute | MountedVolumes | Help | LinkNavigation | FileShelf | Activity
-            | MenuBar | AddToShelf | ShareItems | TabGroups => return None,
+            | GitFileHistory | CompareGit | CompatibleNames | PhotoSets | CardImport
+            | DocumentCheck | CopyToMany | Distribute | MountedVolumes | Help | LinkNavigation
+            | FileShelf | Activity | MenuBar | AddToShelf | ShareItems | TabGroups => return None,
             Preview
             | EditInZed
             | OpenTerminal

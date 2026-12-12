@@ -12,6 +12,8 @@ mod media;
 #[cfg(target_os = "macos")]
 mod metadata;
 #[cfg(target_os = "macos")]
+pub(crate) use metadata::import_fields;
+#[cfg(target_os = "macos")]
 pub(crate) mod ocr;
 #[cfg(target_os = "macos")]
 mod pdf;
@@ -58,7 +60,7 @@ pub(crate) use media::{run_media_worker, MEDIA_WORKER_ARG};
 #[cfg(target_os = "macos")]
 pub(crate) use pdf::{run_pdf_worker, PDF_WORKER_ARG};
 #[cfg(all(test, target_os = "macos"))]
-pub(crate) use tests::check_sftp_image_metadata;
+pub(crate) use tests::{check_sftp_image_metadata, photo_fixture};
 
 const TEXT_LIMIT: usize = 32 * 1024;
 const IMAGE_LIMIT: u64 = 20 * 1024 * 1024;
@@ -1705,7 +1707,7 @@ mod tests {
     }
 
     #[cfg(target_os = "macos")]
-    fn photo_fixture() -> Vec<u8> {
+    pub(crate) fn photo_fixture() -> Vec<u8> {
         use image::{codecs::jpeg::JpegEncoder, ExtendedColorType, ImageEncoder};
 
         fn entry(tiff: &mut Vec<u8>, tag: u16, kind: u16, count: u32, value: u32) {

@@ -193,6 +193,10 @@ impl PawCommander {
                                 #[cfg(target_os = "macos")]
                                 (Command::Activity, Action::Shortcut(Command::Activity), !self.conflict_open()),
                                 #[cfg(target_os = "macos")]
+                                (Command::PhotoSets, Action::PhotoSets(Some(button.id)), self.can_open_photo_sets()),
+                                #[cfg(target_os = "macos")]
+                                (Command::CardImport, Action::CardImport(Some(button.id)), self.can_import_card()),
+                                #[cfg(target_os = "macos")]
                                 (Command::DocumentCheck, Action::DocumentCheck(Some(button.id)), self.can_check_documents()),
                                 #[cfg(target_os = "macos")]
                                 (Command::PasteAsFile, Action::PasteAsFile(Some(button.id)), self.can_create_file()),
