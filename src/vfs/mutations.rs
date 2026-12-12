@@ -181,6 +181,8 @@ pub fn trash_entries_with_progress(
     if let Some(path) = paths.iter().find(|path| path.is_archive()) {
         return Err(TransferError::from(MutationError::ReadOnlyArchive(path.clone())).into());
     }
+    #[cfg(target_os = "macos")]
+    progress.authorize(paths.iter().cloned().map(super::protection::Change::Delete))?;
     if paths.iter().any(Location::remote) {
         if let Some(path) = paths.iter().find(|p| {
             !p.remote()

@@ -1008,6 +1008,14 @@ pub(crate) fn resume(
     let mut committed = false;
     let mut removed = false;
     let result = (|| {
+        use super::protection::Change;
+        let relocate = moving.then(|| Change::Move(paths.source.clone(), paths.target.clone()));
+        let replace = ticket
+            .receipt
+            .previous
+            .as_ref()
+            .map(|_| Change::Replace(paths.target.clone()));
+        progress.authorize(relocate.into_iter().chain(replace))?;
         let completion = if moving
             && (ticket.holding.is_some() || entry_metadata(&paths.stage.join("payload"))?.is_none())
         {

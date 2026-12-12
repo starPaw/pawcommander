@@ -299,6 +299,12 @@ impl BatchRenamePreview {
                 .map(|row| (row.source.clone(), Some(row.target().display()))),
         );
         let cancel = progress.cancellation();
+        #[cfg(target_os = "macos")]
+        progress.authorize(
+            changes
+                .iter()
+                .map(|row| super::protection::Change::Move(row.source.clone(), row.target())),
+        )?;
         for row in &changes {
             progress.item(row.source.path());
             if let Err(error) = self.check_row(row, &cancel) {

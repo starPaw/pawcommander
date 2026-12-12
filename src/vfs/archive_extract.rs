@@ -204,6 +204,10 @@ fn extract(
         let mut published = false;
         let result = (|| {
             #[cfg(target_os = "macos")]
+            if replace.is_some() {
+                progress.authorize([super::protection::Change::Replace(target.clone())])?;
+            }
+            #[cfg(target_os = "macos")]
             if smb_destination {
                 mount.recheck()?;
                 archive.verify_source()?;

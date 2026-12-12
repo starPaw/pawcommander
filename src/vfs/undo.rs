@@ -411,6 +411,13 @@ impl UndoBatch {
                     Some(entry.capture.original.display()),
                 )
             }));
+        #[cfg(target_os = "macos")]
+        progress.authorize(self.entries.iter().rev().map(|entry| {
+            super::protection::Change::Move(
+                entry.capture.current.clone(),
+                entry.capture.original.clone(),
+            )
+        }))?;
         let mut restored = 0;
         while let Some(entry) = self.entries.last() {
             progress.results.begin(&entry.capture.current);
@@ -480,6 +487,11 @@ pub(crate) fn rename_with_undo(
         .plan([(source.clone(), Some(target.display()))]);
     progress.results.begin(source);
     progress.item(source.path());
+    #[cfg(target_os = "macos")]
+    progress.authorize([super::protection::Change::Move(
+        source.clone(),
+        target.clone(),
+    )])?;
     #[cfg(target_os = "macos")]
     let local_mount = if let Some(path) = source.local() {
         progress.check_cancelled()?;

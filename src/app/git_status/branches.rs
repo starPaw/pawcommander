@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 
 pub(in crate::app) struct Branches {
+    protection: crate::app::protection::Protection,
     folder: PathBuf,
     view: Option<View>,
     input: String,
@@ -53,6 +54,7 @@ impl Issue {
             Self::Unsupported => text!("Не поддерживаются подмодули, скрытые изменения индекса и неоднозначные имена веток."),
             Self::Collision => text!("Переключение может заменить локальные файлы. Операция отменена."),
             Self::Interrupted => text!("Git не завершил операцию. Проверьте файлы, индекс и HEAD перед продолжением."),
+            Self::Protected => text!("Изменение Git не разрешено. Проверьте защищённые папки."),
             Self::Worker => text!("Не удалось выполнить фоновую задачу Git."),
         }
     }
@@ -78,6 +80,7 @@ impl PawCommander {
             return;
         };
         let mut branches = Branches {
+            protection: self.protection.for_branch_dialog(),
             folder: folder.to_owned(),
             view: None,
             input: String::new(),
@@ -131,6 +134,10 @@ impl Branches {
         let folder = self.folder.clone();
         let root = self.view.as_ref().map(|view| view.root().to_owned());
         let changing = request.is_some();
+        let mut progress = crate::operations::Progress::default();
+        if changing {
+            self.protection.install(&mut progress, ctx);
+        }
         let ctx = ctx.clone();
         let (send, result) = mpsc::channel();
         self.notice = None;
@@ -138,7 +145,20 @@ impl Branches {
         match std::thread::Builder::new()
             .name("pawcommander-git-branches".into())
             .spawn(move || {
-                let change = request.map(|req| repository::apply(&req).map(|()| req.change));
+                let change = request.map(|req| {
+                    repository::apply_with_review(&req, |paths| {
+                        progress
+                            .authorize(paths.iter().map(|path| {
+                                crate::vfs::protection::Change::Git {
+                                    path: crate::vfs::Location::Local(path.clone()),
+                                    branch: req.change.name().to_owned(),
+                                    checkout: matches!(&req.change, Change::Switch(_)),
+                                }
+                            }))
+                            .map_err(|_| Issue::Protected)
+                    })
+                    .map(|()| req.change)
+                });
                 let refresh = root.filter(|_| changing).map(|root| Refresh {
                     folder_gone: matches!(change, Some(Ok(Change::Switch(_)))) && !folder.is_dir(),
                     folder: folder.clone(),
@@ -162,6 +182,7 @@ impl Branches {
     }
 
     pub(in crate::app) fn poll(&mut self) {
+        self.protection.poll();
         let Some(worker) = self.worker.take() else {
             return;
         };
@@ -224,6 +245,10 @@ impl Branches {
         ctx: &egui::Context,
         file_work: bool,
     ) -> ComparisonResponse {
+        if self.protection.active() {
+            self.protection.show(ctx, true);
+            return ComparisonResponse::Open;
+        }
         if let Some(refresh) = self.refresh.take() {
             return ComparisonResponse::RefreshGit(refresh);
         }

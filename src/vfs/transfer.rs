@@ -660,6 +660,17 @@ pub(super) fn transfer_run(
         // A resolved conflict has not started the filesystem mutation.
         progress.results.clear_active();
     }
+    #[cfg(target_os = "macos")]
+    progress.authorize(ready.iter().flat_map(|item| {
+        use super::protection::Change;
+        let moving = (kind == TransferKind::Move)
+            .then(|| Change::Move(item.original.clone(), item.target.clone()));
+        let replacing = item
+            .replacement
+            .as_ref()
+            .map(|_| Change::Replace(item.target.clone()));
+        moving.into_iter().chain(replacing)
+    }))?;
     for item in ready {
         #[cfg(target_os = "macos")]
         {

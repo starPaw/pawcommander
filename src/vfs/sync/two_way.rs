@@ -272,6 +272,7 @@ impl TwoWayPlan {
         let cancel = progress.cancellation();
         let mut completed = 0;
         let result = (|| {
+            execution.authorize(progress)?;
             let lock = self.store.lock()?;
             let scopes = self.revalidate(progress)?;
             let target = self.target_tree(&rows, &cancel)?;

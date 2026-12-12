@@ -87,6 +87,14 @@ impl TrashPlan {
         let cancel = progress.cancellation();
         let mut report = TrashReport::default();
         let result = (|| {
+            progress.authorize(
+                self.groups
+                    .iter()
+                    .flat_map(|group| &group.copies)
+                    .map(|copy| {
+                        crate::vfs::protection::Change::Delete(self.root.location.join(&copy.path))
+                    }),
+            )?;
             let root_error = |cause| folder_error(&self.root.location, cause);
             cancel.check()?;
             let scope = self.open_scope().map_err(root_error)?;

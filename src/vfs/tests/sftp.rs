@@ -706,6 +706,41 @@ fn check_sftp_editor(local_root: &Location, remote_root: &Location, setstat_deni
         0o700
     );
     fs::write(edit.copy(), b"edited!!").unwrap();
+    {
+        use crate::vfs::protection::{Change, Gate, Root};
+        let rule = Root::capture(directory.clone(), &mut Progress::default()).unwrap();
+        let mut protected = Progress::default();
+        let inbox = Gate::attach(&mut protected, &[rule], false, || {});
+        let responder = std::thread::spawn(move || {
+            let mut denied = Vec::new();
+            for _ in 0..3 {
+                let question = inbox.recv_timeout(Duration::from_secs(10)).unwrap();
+                assert_eq!(question.hits.len(), 1);
+                denied.push(question.hits.into_iter().next().unwrap().change);
+                question.reply.send(false).unwrap();
+            }
+            denied
+        });
+        assert!(matches!(
+            edit.save(&mut protected),
+            Err(TransferError::Cancelled)
+        ));
+        assert!(matches!(
+            crate::vfs::rename_with_undo(&source, "new-name", &mut protected),
+            Err(TransferError::Cancelled)
+        ));
+        let refused =
+            crate::vfs::trash_entries_with_progress(std::slice::from_ref(&source), &mut protected)
+                .unwrap_err();
+        assert!(matches!(refused.error, TransferError::Cancelled));
+        let actions = responder.join().unwrap();
+        assert!(matches!(&actions[0], Change::Replace(path) if path == edit.target()));
+        assert!(matches!(&actions[1], Change::Move(path, _) if path == &source));
+        assert!(matches!(&actions[2], Change::Delete(path) if path == &source));
+        assert_eq!(fs::read(source.path()).unwrap(), b"original");
+        assert_eq!(fs::read(edit.copy()).unwrap(), b"edited!!");
+        assert!(!directory.join("new-name").path().exists());
+    }
     let mut cancelled = Progress::default();
     cancelled.cancellation().request();
     assert!(matches!(

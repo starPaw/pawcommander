@@ -54,6 +54,8 @@ mod keyboard;
 mod link_dialog;
 #[cfg(target_os = "macos")]
 mod linked_navigation;
+#[cfg(target_os = "macos")]
+mod protection;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use linked_navigation::tests::exercise_navigation;
 mod pane_view;
@@ -163,6 +165,8 @@ pub struct PawCommander {
     dialog_focus: bool,
     dialog_file_focus: Option<(u64, Location)>,
     jobs: JobQueue,
+    #[cfg(target_os = "macos")]
+    protection: protection::Protection,
     notice: Option<(String, bool)>,
     history: History,
     recovery: crate::recovery::Recovery,
@@ -667,6 +671,11 @@ impl eframe::App for PawCommander {
         if let Some(action) = self.search.panel.poll(ctx) {
             self.dispatch_search_result(action, ctx);
         }
+        #[cfg(target_os = "macos")]
+        if self.protection.active() {
+            self.protection.show(ctx, self.jobs.is_busy());
+            return;
+        }
         if self.dialog.is_none()
             && let Some(transfer) = self.jobs.transfer_mut()
             && let Some(conflict) = &mut transfer.conflict
@@ -785,6 +794,8 @@ impl eframe::App for PawCommander {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        #[cfg(target_os = "macos")]
+        self.protection.save(storage);
         // Leave readable paths for older builds and if the session cannot be decoded.
         let mut pinned_tab_counts = [0; 2];
         self.settings.locations = self

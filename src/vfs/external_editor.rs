@@ -159,6 +159,7 @@ impl RemoteEdit {
         if !self.revision.matches(&current) {
             return Err(RemoteEditError::RevisionChanged(self.target.clone()).into());
         }
+        progress.authorize([super::protection::Change::Replace(self.target.clone())])?;
         let mut published = false;
         let result = with_staging_typed(&self.target, Some(&cancel), |staging, preserve| {
             let payload = staging.join("payload");

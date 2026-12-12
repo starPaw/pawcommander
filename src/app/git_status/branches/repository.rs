@@ -36,6 +36,7 @@ pub(super) enum Issue {
     Unsupported,
     Collision,
     Interrupted,
+    Protected,
     Worker,
 }
 
@@ -441,7 +442,15 @@ fn check_new_paths(root: &Path, old: &Index, next: &Index) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn apply(request: &Request) -> Result<()> {
+#[cfg(test)]
+fn apply(request: &Request) -> Result<()> {
+    apply_with_review(request, |_| Ok(()))
+}
+
+pub(super) fn apply_with_review(
+    request: &Request,
+    review: impl FnOnce(&[PathBuf]) -> Result<()>,
+) -> Result<()> {
     let expected = &request.identity;
     let change = &request.change;
     if !valid(change.name()) {
@@ -455,6 +464,26 @@ pub(super) fn apply(request: &Request) -> Result<()> {
         return Err(Issue::Changed);
     }
     let others = other_admins(expected)?;
+    check_target(&repo, &others, change)?;
+    clean(&repo)?;
+
+    // Do not wait for user input under Git locks. A checkout can rewrite
+    // any tracked path in the worktree. Include the real metadata directories
+    // for linked worktrees even when they are outside that worktree.
+    let mut affected = vec![expected.admin.clone()];
+    if expected.common != expected.admin {
+        affected.push(expected.common.clone());
+    }
+    if let Change::Switch(branch) = change
+        && repo.find_commit(expected.oid)?.tree_id() != repo.find_commit(branch.oid)?.tree_id()
+    {
+        affected.push(expected.root.clone());
+    }
+    review(&affected)?;
+    let repo = Repository::discover(&request.folder)?;
+    if identity(&repo, &request.folder)? != *expected || other_admins(expected)? != others {
+        return Err(Issue::Changed);
+    }
     check_target(&repo, &others, change)?;
     clean(&repo)?;
 

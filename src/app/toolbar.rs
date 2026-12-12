@@ -100,31 +100,14 @@ impl PawCommander {
                             }
                             #[cfg(target_os = "macos")]
                             {
-                                let transfer = ui.add_enabled(
+                                let protection = ui.add_enabled(
                                     !self.conflict_open(),
-                                    egui::Button::new(crate::i18n::text!("Перенос настроек…")),
+                                    egui::Button::new(crate::i18n::text!("Защищённые папки")),
                                 );
-                                paint_focus(ui, &transfer, 5);
-                                if transfer.clicked() {
-                                    self.open_settings_transfer(button.id, ctx);
-                                    ui.close();
-                                }
-                                let extensions = ui.add_enabled(
-                                    !self.conflict_open(),
-                                    egui::Button::new(crate::i18n::text!("Расширения просмотра…")),
-                                );
-                                paint_focus(ui, &extensions, 5);
-                                if extensions.clicked() {
-                                    self.open_extensions(None, Some(button.id), ctx);
-                                    ui.close();
-                                }
-                                let report = ui.add_enabled(
-                                    !self.conflict_open(),
-                                    egui::Button::new(crate::i18n::text!("Диагностический отчёт…")),
-                                );
-                                paint_focus(ui, &report, 5);
-                                if report.clicked() {
-                                    self.open_diagnostics(button.id, ctx);
+                                paint_focus(ui, &protection, 5);
+                                if protection.clicked() {
+                                    let folder = self.tab().path.clone();
+                                    self.protection.manage(folder);
                                     ui.close();
                                 }
                             }
@@ -202,6 +185,36 @@ impl PawCommander {
                                 paint_focus(ui, &compare, 5);
                                 if compare.clicked() {
                                     actions.push(action);
+                                    ui.close();
+                                }
+                            }
+                            #[cfg(target_os = "macos")]
+                            {
+                                let transfer = ui.add_enabled(
+                                    !self.conflict_open(),
+                                    egui::Button::new(crate::i18n::text!("Перенос настроек…")),
+                                );
+                                paint_focus(ui, &transfer, 5);
+                                if transfer.clicked() {
+                                    self.open_settings_transfer(button.id, ctx);
+                                    ui.close();
+                                }
+                                let extensions = ui.add_enabled(
+                                    !self.conflict_open(),
+                                    egui::Button::new(crate::i18n::text!("Расширения просмотра…")),
+                                );
+                                paint_focus(ui, &extensions, 5);
+                                if extensions.clicked() {
+                                    self.open_extensions(None, Some(button.id), ctx);
+                                    ui.close();
+                                }
+                                let report = ui.add_enabled(
+                                    !self.conflict_open(),
+                                    egui::Button::new(crate::i18n::text!("Диагностический отчёт…")),
+                                );
+                                paint_focus(ui, &report, 5);
+                                if report.clicked() {
+                                    self.open_diagnostics(button.id, ctx);
                                     ui.close();
                                 }
                             }

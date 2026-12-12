@@ -413,6 +413,16 @@ Review the paths and estimated allocated sizes. No folders are selected initiall
 
 Stop active builds before proceeding. Mark the folders you intend to move, choose **Review selected** and confirm **Move to trash**. All contents move together, including any personal files you added. The queue checks the selection again and stops on a change or an error. **Stop** leaves previously completed items in the Trash. Check **Result history** for original paths and recovery messages. If needed, drag a folder back from the Trash to its original parent. PawCommander never empties the Trash.
 
+## Protected folders on macOS
+
+Open a local or SFTP folder, choose **Settings → Protected folders** and press **Protect current folder**. The list belongs to this application profile and stays on this Mac when portable preferences are transferred. Wait for the operation queue to finish before changing the list. Removing a rule requires a separate confirmation.
+
+PawCommander asks for a one-time approval before a built-in operation deletes, moves, renames or replaces an item in a protected folder. The same applies to moving an item into that folder and to deleting or moving its parent. Read the affected paths, mark **I reviewed the protected paths**, then select **Allow once**. Use **Cancel** or Escape to decline. An ordinary name conflict never grants this permission. A retry or an undo asks again. Archive edits affect the containing archive file. Extraction checks each approved replacement before changing it. Cancelling leaves any earlier completed entries intact.
+
+Protection applies to paths. It checks the selected folder and the resolved path recorded when the rule was added. Review the list after intentionally moving a protected folder or reconnecting a volume. For SFTP use the same host, user and port. Add a separate rule for another hostname or mount that reaches the same files. Creating a new file without replacing an existing one is allowed. External editors, Finder, other application instances, scripts and terminal commands can still modify files. Saving a working copy back to SFTP through PawCommander is checked. Use operating system or server permissions to enforce access restrictions.
+
+A Git branch switch can replace or remove tracked files. PawCommander checks the whole working tree when the target tree differs and checks Git metadata folders for both branch creation and switching. A protected subfolder can therefore trigger a warning even when that specific folder has no changes.
+
 ## Tags and collections on macOS
 
 Select local files or folders and open **Tags and collections** from Settings or the command palette. Create or choose a collection, then click **Add selection**. Enter comma-separated PawCommander tags when adding several objects. Select an existing row to edit its tags, use **Filter by tag** to find tagged items, or choose **Show in pane** to select the item at its current location. Removing an item or a collection removes its saved references. The files and folders stay where they are.

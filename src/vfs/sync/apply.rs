@@ -48,8 +48,9 @@ impl SyncPlan {
         };
         execution.plan_history(progress);
         let mut completed = 0;
-        let result = self
-            .revalidate(progress)
+        let result = execution
+            .authorize(progress)
+            .and_then(|()| self.revalidate(progress))
             .and_then(|scopes| execution.apply_groups(&scopes, progress, &mut completed, None));
         finish(result, completed, progress)
     }
@@ -75,6 +76,18 @@ pub(super) struct Execution<'a> {
 }
 
 impl Execution<'_> {
+    pub(super) fn authorize(&self, progress: &Progress) -> Result<(), TransferError> {
+        use crate::vfs::protection::Change;
+        progress.authorize(self.rows.iter().filter_map(|row| {
+            let path = self.observed[row.destination].root.join(&row.path);
+            match row.change {
+                SyncChange::Delete => Some(Change::Delete(path)),
+                SyncChange::Replace => Some(Change::Replace(path)),
+                SyncChange::Copy => None,
+            }
+        }))
+    }
+
     pub(super) fn plan_history(&self, progress: &mut Progress) {
         progress
             .results

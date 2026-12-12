@@ -73,6 +73,8 @@ fn rebuild(
 ) -> Result<(), TransferError> {
     let cancel = progress.cancellation();
     cancel.check()?;
+    #[cfg(target_os = "macos")]
+    progress.authorize([super::protection::Change::Replace(source.clone())])?;
     let format = Format::from_path(source.path())
         .ok_or_else(|| ArchiveError::UnsupportedFormat(source.clone()))?;
     let changed = || ArchiveError::SourceChanged(source.clone());

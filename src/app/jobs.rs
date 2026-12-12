@@ -766,6 +766,8 @@ impl PawCommander {
                 Progress::tracked()
             };
             progress.set_transfer_limits(&self.settings.transfer_limits);
+            #[cfg(target_os = "macos")]
+            self.protection.install(&mut reporter, ctx);
             let started = Instant::now();
             let history = self.history.sender();
             let history_label = label.clone();
@@ -1451,12 +1453,18 @@ impl PawCommander {
     }
 
     pub(super) fn conflict_open(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        if self.protection.active() {
+            return true;
+        }
         self.jobs
             .transfer()
             .is_some_and(|transfer| transfer.conflict.is_some())
     }
 
     pub(super) fn poll(&mut self, ctx: &egui::Context) {
+        #[cfg(target_os = "macos")]
+        self.protection.poll();
         self.poll_transfer();
         if self.conflict_open() && self.dialog_file_focus.is_none() {
             self.remember_dialog_file_focus(ctx);
