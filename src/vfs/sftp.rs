@@ -620,6 +620,20 @@ pub(super) fn cached(endpoint: &Endpoint) -> Result<CachedChannel, TransferError
     }
 }
 
+#[cfg(target_os = "macos")]
+pub(super) use super::sftp_access::require_write;
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn require_write(_: &Location) -> Result<(), TransferError> {
+    Ok(())
+}
+
+// Check before reusing or opening a write channel, even for probes and cleanup.
+pub(super) fn write_channel(location: &Location) -> Result<Sftp, TransferError> {
+    require_write(location)?;
+    remote(location)
+}
+
 pub(super) fn remote(location: &Location) -> Result<Sftp, TransferError> {
     let Location::Sftp { endpoint, .. } = location else {
         if location.is_archive() {

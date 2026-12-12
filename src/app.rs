@@ -72,6 +72,8 @@ mod selection;
 #[cfg(target_os = "macos")]
 mod settings_transfer;
 #[cfg(target_os = "macos")]
+mod sftp_access;
+#[cfg(target_os = "macos")]
 mod sftp_environments;
 mod sidebar;
 #[cfg(target_os = "macos")]
@@ -796,6 +798,8 @@ impl eframe::App for PawCommander {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         #[cfg(target_os = "macos")]
         self.protection.save(storage);
+        #[cfg(target_os = "macos")]
+        sftp_access::save(storage, &self.settings.sftp_access);
         // Leave readable paths for older builds and if the session cannot be decoded.
         let mut pinned_tab_counts = [0; 2];
         self.settings.locations = self

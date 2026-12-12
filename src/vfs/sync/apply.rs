@@ -17,7 +17,7 @@ use crate::{
             open_bound_staging, open_staging, retained, uncertain_directory, Directory,
         },
         read_scope::ReadScope,
-        sftp::remote,
+        sftp::write_channel,
         staged_file::StagedFile,
         transfer::{
             canonical, with_open_sync_staging, with_preserved_staging, with_tracked_staging,
@@ -78,6 +78,9 @@ pub(super) struct Execution<'a> {
 impl Execution<'_> {
     pub(super) fn authorize(&self, progress: &Progress) -> Result<(), TransferError> {
         use crate::vfs::protection::Change;
+        for row in self.rows {
+            crate::vfs::sftp::require_write(&self.observed[row.destination].root)?;
+        }
         progress.authorize(self.rows.iter().filter_map(|row| {
             let path = self.observed[row.destination].root.join(&row.path);
             match row.change {
@@ -476,7 +479,7 @@ fn make_directory(location: &Location) -> Result<(), TransferError> {
             .create(path)
             .map_err(|error| MutationError::local(path, LocalPathAction::CreateDirectory, error))?;
     } else {
-        remote(location)?
+        write_channel(location)?
             .mkdir(location.path(), 0o700)
             .map_err(|source| MutationError::CreateSftp {
                 destination: location.clone(),
@@ -558,7 +561,7 @@ fn stage_source(
                         AccessError::new(&target, AccessAction::CreateLink, error)
                     })?;
                 } else {
-                    remote(&target)?
+                    write_channel(&target)?
                         .symlink(Path::new(link), target.path())
                         .map_err(|error| {
                             AccessError::new(&target, AccessAction::CreateLink, error)

@@ -265,6 +265,8 @@ pub(super) fn render_pane(
                 drop_targets,
                 #[cfg(target_os = "macos")]
                 environment,
+                #[cfg(target_os = "macos")]
+                &settings.sftp_access,
             );
             let response = ui
                 .horizontal(|ui| {

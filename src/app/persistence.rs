@@ -106,6 +106,10 @@ impl PawCommander {
             .storage
             .and_then(|storage| eframe::get_value(storage, Self::SETTINGS_KEY))
             .unwrap_or_default();
+        #[cfg(target_os = "macos")]
+        {
+            settings.sftp_access = super::sftp_access::load(cc.storage);
+        }
         let workspaces = cc
             .storage
             .and_then(|storage| eframe::get_value(storage, Self::WORKSPACES_KEY))

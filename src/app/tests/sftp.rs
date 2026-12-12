@@ -239,6 +239,7 @@ fn sftp_environment_menu_labels_the_displayed_route_and_persists_changes() {
                     &mut actions,
                     &mut DropTargets::default(),
                     environment,
+                    &app.settings.sftp_access,
                 );
             },
         );
@@ -290,6 +291,9 @@ fn sftp_environment_menu_labels_the_displayed_route_and_persists_changes() {
         assert_eq!(app.settings.sftp_environments.get(&app.tab().path), None);
         previous = environment.label();
     }
+    click_text(&mut app, previous);
+    click_text(&mut app, crate::i18n::text!("Включить только чтение"));
+    assert!(app.settings.sftp_access.blocks(&remote));
     let mut storage = MemoryStorage::default();
     eframe::App::save(&mut app, &mut storage);
     assert!(!storage.0[PawCommander::SETTINGS_KEY].contains("SECRET_KEY"));
@@ -302,8 +306,65 @@ fn sftp_environment_menu_labels_the_displayed_route_and_persists_changes() {
     click_text(&mut reopened, previous);
     click_text(&mut reopened, crate::i18n::text!("Снять метку"));
     assert_eq!(reopened.settings.sftp_environments.get(&remote), None);
+    assert!(reopened.settings.sftp_access.blocks(&remote));
     let mut cleared = MemoryStorage::default();
     eframe::App::save(&mut reopened, &mut cleared);
     let restored: Settings = eframe::get_value(&cleared, PawCommander::SETTINGS_KEY).unwrap();
     assert_eq!(restored.sftp_environments.get(&remote), None);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn read_only_policy_is_taken_at_dispatch_and_cannot_be_weakened_while_queued() {
+    use crate::vfs::sftp_access::Account;
+    let fixture = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let mut app = PawCommander::new(&cc, Some(fixture.path().into()));
+    let endpoint = Endpoint {
+        host: "server.invalid".into(),
+        port: 2222,
+        user: "user".into(),
+        key: Some("/SECRET_KEY".into()),
+        jump: None,
+    };
+    let folder = Location::Sftp {
+        endpoint: endpoint.clone(),
+        path: "/remote".into(),
+    };
+    let (send, receive) = std::sync::mpsc::channel();
+    app.jobs.start_failed = true;
+    let request = folder.clone();
+    app.start_progress_job(&ctx, "policy", move |progress| {
+        let denied = progress
+            .authorize([crate::vfs::protection::Change::Delete(request)])
+            .is_err();
+        send.send(denied).unwrap();
+        Ok(String::new())
+    });
+    let change = |app: &mut PawCommander, value| {
+        app.action(
+            Action::SetSftpReadOnly(Account::from(&endpoint), value),
+            &ctx,
+        )
+    };
+    change(&mut app, true);
+    change(&mut app, false);
+    assert!(app.settings.sftp_access.blocks(&folder));
+    app.jobs.start_failed = false;
+    app.start_next_job(&ctx);
+    poll_queue_until(&mut app, &ctx, |app| !app.jobs.is_busy());
+    assert!(receive.try_recv().unwrap());
+    app.action(Action::SetSftpEnvironment((&endpoint).into(), None), &ctx);
+    let mut storage = MemoryStorage::default();
+    eframe::App::save(&mut app, &mut storage);
+    assert!(!storage.0["pawcommander.sftp_access.v1"].contains("SECRET_KEY"));
+    cc.storage = Some(&storage);
+    let mut reopened = PawCommander::new(&cc, Some(fixture.path().into()));
+    assert!(reopened.settings.sftp_access.blocks(&folder));
+    assert!(reopened.block_sftp_launch(&folder));
+    assert!(reopened.application_job.is_none());
+    assert!(reopened.notice.as_ref().is_some_and(|(_, error)| *error));
+    change(&mut reopened, false);
+    assert!(!reopened.settings.sftp_access.blocks(&folder));
 }

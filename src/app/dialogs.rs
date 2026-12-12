@@ -317,7 +317,13 @@ impl PawCommander {
 
     pub(super) fn sftp_dialog(&mut self, ctx: &egui::Context) {
         if let Some(job) = &mut self.connection {
-            job.show(ctx);
+            job.show(
+                ctx,
+                #[cfg(target_os = "macos")]
+                self.sftp_form
+                    .as_ref()
+                    .is_some_and(|form| self.settings.sftp_access.restricted(&form.endpoint())),
+            );
             return;
         }
         let colors = Palette::from_ctx(ctx);
@@ -435,6 +441,10 @@ impl PawCommander {
                 fields(ui);
                 form.show_config_result(ui);
                 if let Some(error) = &form.error { ui.colored_label(colors.error, error); }
+            }
+            #[cfg(target_os = "macos")]
+            if !loading_config && !form.host.trim().is_empty() && !form.user.trim().is_empty() {
+                ui.strong(super::sftp_access::status(self.settings.sftp_access.restricted(&form.endpoint())));
             }
             ui.horizontal(|ui| {
                 cancel = ui.add_enabled(!busy, egui::Button::new(crate::i18n::text!("Отмена"))).clicked();

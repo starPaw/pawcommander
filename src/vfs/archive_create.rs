@@ -35,6 +35,7 @@ pub(crate) fn create_archive(
     password: Option<&str>,
     progress: &mut Progress,
 ) -> Result<Location, TransferError> {
+    super::sftp::require_write(directory)?;
     let name = archive_file_name(name, format).map_err(ArchiveError::InvalidName)?;
     let target = directory.join(&name);
     progress.results.plan(

@@ -230,6 +230,7 @@ impl NewFile {
     }
 
     pub(crate) fn create(self, progress: &mut Progress) -> Result<CreatedFile, TransferError> {
+        super::sftp::require_write(&self.directory)?;
         validate_filename(&self.name)?;
         if self.directory.is_archive() {
             return Err(MutationError::ReadOnlyArchive(self.directory).into());

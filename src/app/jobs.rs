@@ -768,6 +768,8 @@ impl PawCommander {
             progress.set_transfer_limits(&self.settings.transfer_limits);
             #[cfg(target_os = "macos")]
             self.protection.install(&mut reporter, ctx);
+            #[cfg(target_os = "macos")]
+            let access = self.settings.sftp_access.clone();
             let started = Instant::now();
             let history = self.history.sender();
             let history_label = label.clone();
@@ -829,13 +831,20 @@ impl PawCommander {
                         return;
                     }
                 };
-                let outcome =
-                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        match pending.as_ref() {
-                            Some(pending) => pending.run(|| work.run(&mut reporter)),
-                            None => Ok(work.run(&mut reporter)),
-                        }
-                    }));
+                let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let execute = || match pending.as_ref() {
+                        Some(pending) => pending.run(|| work.run(&mut reporter)),
+                        None => Ok(work.run(&mut reporter)),
+                    };
+                    #[cfg(target_os = "macos")]
+                    {
+                        access.run(execute)
+                    }
+                    #[cfg(not(target_os = "macos"))]
+                    {
+                        execute()
+                    }
+                }));
                 let panicked = outcome.is_err();
                 let result = match outcome {
                     Ok(Ok(result)) => result,

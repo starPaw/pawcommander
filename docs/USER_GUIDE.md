@@ -241,6 +241,18 @@ Click **SFTP** beside the breadcrumbs of a remote folder. Choose **Production** 
 
 PawCommander remembers the label in the local profile for the server, port, account and any ProxyJump host, port and account. Changing the private key keeps the label. Labels are visual reminders only and leave permissions unchanged.
 
+### Read-only SFTP on macOS
+
+Click **SFTP** or the environment label in the address bar and choose **Enable read-only access**. The address bar shows **Read-only** (**RO** in narrow panes). The connection form shows the current access for the target account. You can still browse, search, preview, compare, download, resume a download and copy to another writable server without extra prompts.
+
+The rule stays in the local profile for the **username, host and port**. Changing the environment label, SSH key, remote folder or ProxyJump route leaves the rule in place. A different hostname or IP address for the same machine counts as another host. Portable settings and bookmarks do not carry the rule. Use the same profile and check the access label in each window.
+
+PawCommander checks jobs when they start. It blocks creation, uploads, changes to permissions, moves from or to the account, deletes, renames, undo, remote editor saves and any sync plan that writes to it. Copying out is allowed. A protected-folder confirmation cannot override this rule. An existing editor working copy stays on your Mac.
+
+Wait for the current operation to end before changing access. To enable writes, finish or remove queued jobs, then choose **Allow writing…** and **Allow writing for this account**. The server may still deny writes.
+
+This is a client setting. PawCommander blocks new editor and terminal launches for the restricted SFTP account. Already open SSH sessions, external tools, local shell commands and other applications keep their own access. Use server-side permissions to enforce read-only access across applications.
+
 ### Saved keys and privacy
 
 Account passwords are not saved. If you opt to save a key and passphrase after connecting, a copy is stored in the OS credential store: Keychain on macOS, Credential Manager on Windows, or Secret Service on Linux. Saving happens after server verification, authentication, and opening the starting folder succeed.

@@ -3,7 +3,7 @@
 //! are never automatic retry or inverse-rename candidates.
 use super::copy_metadata::{self, Attributes, Mode as MetadataMode};
 use super::mutations::remove_remote_entry;
-use super::sftp::remote;
+use super::sftp::write_channel;
 use super::transfer::{
     copy_item_cancellable, entry_metadata, rename_for_publication, source_children,
     with_preserved_staging, EntryMetadata, SourceReader, TransferItem, TransferSourceEntry,
@@ -90,7 +90,7 @@ fn remove_source_entry(source: &Location, directory: bool) -> Result<(), Transfe
         };
         return result.map_err(|error| MutationError::local(local, action, error).into());
     }
-    let sftp = remote(source).map_err(|reason| MutationError::OpenSftpRemoval {
+    let sftp = write_channel(source).map_err(|reason| MutationError::OpenSftpRemoval {
         location: source.clone(),
         reason,
     })?;

@@ -6,6 +6,7 @@ sshd_bin="${SSHD_BIN:-/usr/sbin/sshd}"
 test_root="$(mktemp -d /tmp/pawcommander-sftp.XXXXXX)"
 server_pid=""
 jump_pid=""
+readonly_pid=""
 agent_pid=""
 reconnect="${PAWCOMMANDER_TEST_SFTP_RECONNECT:-0}"
 proxyjump="${PAWCOMMANDER_TEST_SFTP_PROXYJUMP:-0}"
@@ -18,6 +19,10 @@ if [[ "$proxyjump" == "1" && ( "$(uname -s)" != Darwin || "$test_host" != 127.0.
   exit 2
 fi
 cleanup() {
+  if [[ -n "$readonly_pid" ]]; then
+    kill "$readonly_pid" 2>/dev/null || true
+    wait "$readonly_pid" 2>/dev/null || true
+  fi
   if [[ -n "$jump_pid" ]]; then
     kill "$jump_pid" 2>/dev/null || true
     wait "$jump_pid" 2>/dev/null || true
@@ -101,6 +106,44 @@ export PAWCOMMANDER_TEST_SFTP_ROOT="$test_root"
 export PAWCOMMANDER_TEST_SFTP_HOST="$test_host"
 export PAWCOMMANDER_TEST_SFTP_PORT="$test_port"
 export PAWCOMMANDER_TEST_SFTP_USER="$(id -un)"
+if [[ "${PAWCOMMANDER_TEST_SFTP_READ_ONLY:-0}" == "1" ]]; then
+  if [[ "$(uname -s)" != Darwin || "$test_host" != 127.0.0.1 || "$reconnect" != 0 || "$proxyjump" != 0 || "$terminal_test" != 0 || -n "$sftp_options" ]]; then
+    echo "Use the default macOS loopback SFTP options for read-only mode." >&2
+    exit 2
+  fi
+  # The source denies writes independently of the client. The normal server
+  # is a separate, writable destination, using the same disposable client key.
+  readonly_port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
+  cat > "$test_root/readonly_config" <<CONFIG
+ListenAddress 127.0.0.1
+Port $readonly_port
+HostKey $test_root/other
+PidFile $test_root/readonly.pid
+AuthorizedKeysFile $test_root/client.pub
+StrictModes no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+PermitRootLogin prohibit-password
+AllowUsers $(id -un)
+DisableForwarding yes
+PermitTTY no
+PermitUserRC no
+ForceCommand internal-sftp -R
+Subsystem sftp internal-sftp -R
+LogLevel ERROR
+CONFIG
+  "$sshd_bin" -D -e -f "$test_root/readonly_config" > "$test_root/readonly.log" 2>&1 &
+  readonly_pid=$!
+  for attempt in {1..50}; do
+    if ! kill -0 "$readonly_pid" 2>/dev/null; then cat "$test_root/readonly.log" >&2; exit 1; fi
+    if ssh-keyscan -T 1 -p "$readonly_port" 127.0.0.1 >> "$test_root/known_hosts" 2>/dev/null; then break; fi
+    sleep 0.1
+  done
+  export PAWCOMMANDER_TEST_SFTP_READ_ONLY_PORT="$readonly_port"
+  cargo test --locked openssh_read_only_copy_and_resume -- --ignored --nocapture
+  exit
+fi
 if [[ "$reconnect" == "1" ]]; then
   cargo test --locked sftp_reconnect_checks_lost_publication_replies -- --ignored --nocapture
 elif [[ "$terminal_test" == "1" ]]; then

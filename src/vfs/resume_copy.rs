@@ -1008,6 +1008,10 @@ pub(crate) fn resume(
     let mut committed = false;
     let mut removed = false;
     let result = (|| {
+        super::sftp::require_write(&paths.target)?;
+        if moving {
+            super::sftp::require_write(&paths.source)?;
+        }
         use super::protection::Change;
         let relocate = moving.then(|| Change::Move(paths.source.clone(), paths.target.clone()));
         let replace = ticket
@@ -1379,9 +1383,11 @@ fn remove_staged_entry(location: &Location, directory: bool) -> Result<(), Trans
         };
         result.map_err(|error| AccessError::new(location, action, error).into())
     } else {
-        let sftp = remote(location).map_err(|reason| MutationError::OpenSftpRemoval {
-            location: location.clone(),
-            reason,
+        let sftp = super::sftp::write_channel(location).map_err(|reason| {
+            MutationError::OpenSftpRemoval {
+                location: location.clone(),
+                reason,
+            }
         })?;
         remove_remote_entry(&sftp, location, directory)
     }

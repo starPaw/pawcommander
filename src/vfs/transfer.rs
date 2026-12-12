@@ -564,6 +564,12 @@ pub(super) fn transfer_run(
     if let Some(retry) = &progress.retry {
         retry.verify_request(sources, destination, kind)?;
     }
+    super::sftp::require_write(destination)?;
+    if kind == TransferKind::Move {
+        for source in sources {
+            super::sftp::require_write(source)?;
+        }
+    }
     let mut plan = transfer_plan(sources, destination, kind, progress)?;
     if let Some(retry) = &progress.retry {
         for item in &mut plan {
@@ -1534,7 +1540,7 @@ fn sftp_available_copy_space(
 ) -> Result<u128, TransferError> {
     // OpenSSH rejects fstatvfs on directory handles on some platforms.
     // Use an exclusive empty file on the destination filesystem.
-    let sftp = remote(staging)?;
+    let sftp = super::sftp::write_channel(staging)?;
     let probe = staging.join("space-probe");
     let failure = |causes| {
         SpaceError::SftpProbe(Box::new(SftpSpaceFailure {
@@ -1576,9 +1582,11 @@ pub(super) fn rename_for_publication(
     if let (Some(source), Some(target)) = (source.local(), target.local()) {
         return fs_ops::rename_with_context(source, target);
     }
+    super::sftp::require_write(source)?;
+    super::sftp::require_write(target)?;
     // The session must open before we can issue a mutation. A failure in the
     // rename call itself leaves the existing conservative SFTP outcome.
-    remote(source)
+    super::sftp::write_channel(source)
         .map_err(|reason| MutationError::OpenSftpRename {
             from: source.clone(),
             to: target.clone(),
@@ -2300,7 +2308,7 @@ fn staging_typed(
         return StagingCleanupError::combine(result, staging.close(cleanup), &location, target);
     }
 
-    let sftp = remote(target)?;
+    let sftp = super::sftp::write_channel(target)?;
     if let Some(cancel) = cancel {
         cancel.check()?;
     }
@@ -2869,7 +2877,7 @@ pub(super) fn copy_tree_entry(
                 )
             })?;
         } else {
-            remote(staged)?
+            super::sftp::write_channel(staged)?
                 .mkdir(staged.path(), 0o700)
                 .map_err(|source| MutationError::CreateSftp {
                     destination: target.clone(),
@@ -2960,7 +2968,7 @@ fn copy_file_entry(
             .map_err(|error| local_write_error(access_io(target, AccessAction::SyncFile, error)))?;
         written
     } else {
-        let mut output = remote(staged)
+        let mut output = super::sftp::write_channel(staged)
             .map_err(|error| AccessError::new(target, AccessAction::CreateFile, error))?
             .open_mode(
                 staged.path(),

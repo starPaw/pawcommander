@@ -40,6 +40,9 @@ pub(super) struct Settings {
     pub(super) sftp_profiles: Vec<Location>,
     #[cfg(target_os = "macos")]
     pub(super) sftp_environments: super::sftp_environments::Assignments,
+    #[cfg(target_os = "macos")]
+    #[serde(skip)]
+    pub(super) sftp_access: crate::vfs::sftp_access::Access,
     pub(super) shortcuts: Shortcuts,
 }
 
@@ -212,6 +215,8 @@ impl Default for Settings {
             sftp_profiles: vec![],
             #[cfg(target_os = "macos")]
             sftp_environments: Default::default(),
+            #[cfg(target_os = "macos")]
+            sftp_access: Default::default(),
             shortcuts: Shortcuts::default(),
         }
     }

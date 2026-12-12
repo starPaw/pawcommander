@@ -2018,3 +2018,32 @@ fn check_sftp_folders(root: &Path, remote_root: &Location, kind: TransferKind) {
         ));
     }
 }
+
+// Exercise the same receipt format and verified-prefix continuation as a
+// real interrupted download. The source server independently rejects writes.
+pub(in crate::vfs) fn interrupted_read_only_download(source: &Location, destination: &Location) {
+    let output = destination.path().to_owned();
+    fs::create_dir(&output).unwrap();
+    let recovery = output.with_file_name("read-only-recovery");
+    let bytes = fs::read(source.path()).unwrap();
+    let target = output.join(source.path().file_name().unwrap());
+    let watch = output.clone();
+    let interrupted = std::panic::catch_unwind(|| {
+        let _ = first_copy(source, destination, &recovery, move || {
+            if staged_payload(&watch)
+                .and_then(|path| path.metadata().ok())
+                .is_some_and(|metadata| metadata.len() >= 128 * 1024)
+            {
+                std::panic::panic_any("interrupted test download");
+            }
+            false
+        });
+    });
+    let payload = interrupted.expect_err("the test must interrupt a partially written download");
+    assert_eq!(
+        payload.downcast_ref::<&str>(),
+        Some(&"interrupted test download")
+    );
+    let partial = staged_payload(&output).unwrap();
+    continued(&recovery, &partial, source.path(), &target, &bytes);
+}

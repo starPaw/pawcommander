@@ -2982,6 +2982,8 @@ fn mutation_error(error: &MutationError, unconfirmed: bool) -> String {
             text!("В SMB можно скопировать обычные файлы со свободными именами.")
         ),
         ReadOnlyArchive(_) => super::archive_read_only().into(),
+        #[cfg(target_os = "macos")]
+        ReadOnlySftp(path) => format!("{} · {}", crate::i18n::text!("Запись SFTP запрещена в PawCommander. Измените доступ в меню подключения."), path.display()),
         RenameLocal { from, to, source } => {
             #[cfg(unix)]
             let cross_volume = source.raw_os_error() == Some(libc::EXDEV);

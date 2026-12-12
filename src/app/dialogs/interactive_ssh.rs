@@ -67,7 +67,11 @@ impl ConnectionJob {
         })
     }
 
-    pub(super) fn show(&mut self, ctx: &egui::Context) {
+    pub(super) fn show(
+        &mut self,
+        ctx: &egui::Context,
+        #[cfg(target_os = "macos")] read_only: bool,
+    ) {
         while let Ok(request) = self.requests.try_recv() {
             if !self.control.can_cancel() {
                 continue;
@@ -129,6 +133,10 @@ impl ConnectionJob {
                     _ => &self.target,
                 };
                 ui.label(server);
+            }
+            #[cfg(target_os = "macos")]
+            if read_only {
+                ui.strong(crate::app::sftp_access::status(true));
             }
             if let Some(PendingPrompt::Authentication(form)) = &mut self.prompt {
                 egui::ScrollArea::vertical()
@@ -271,7 +279,13 @@ mod tests {
                     events,
                     ..Default::default()
                 },
-                |ui| job.show(ui.ctx()),
+                |ui| {
+                    job.show(
+                        ui.ctx(),
+                        #[cfg(target_os = "macos")]
+                        true,
+                    )
+                },
             )
             .shapes
             .into_iter()
@@ -315,6 +329,10 @@ mod tests {
             }
         };
         let trust = wait(&mut job, "Trust and connect");
+        #[cfg(target_os = "macos")]
+        assert!(trust
+            .iter()
+            .any(|(label, _)| label == crate::app::sftp_access::status(true)));
         assert!(trust.iter().any(|(label, _)| label == fingerprint));
         assert!(trust
             .iter()
@@ -341,6 +359,10 @@ mod tests {
                 .1,
         );
         let first = wait(&mut job, "One-time code");
+        #[cfg(target_os = "macos")]
+        assert!(first
+            .iter()
+            .any(|(label, _)| label == crate::app::sftp_access::status(true)));
         assert!(first
             .iter()
             .any(|(label, _)| label.contains("First line\nSecond line")));

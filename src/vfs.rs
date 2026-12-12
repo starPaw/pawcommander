@@ -41,6 +41,8 @@ mod retry;
 pub(crate) mod search;
 mod sftp;
 #[cfg(target_os = "macos")]
+pub(crate) mod sftp_access;
+#[cfg(target_os = "macos")]
 mod sftp_properties;
 #[cfg(target_os = "macos")]
 mod smb_output;

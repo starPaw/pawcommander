@@ -292,6 +292,21 @@ impl Progress {
         &self,
         changes: impl IntoIterator<Item = Change>,
     ) -> Result<(), TransferError> {
+        if super::sftp_access::checking_writes() {
+            let mut reviewed = Vec::new();
+            for change in changes {
+                for path in change.paths() {
+                    super::sftp_access::require_write(path)?;
+                }
+                if self.protection.is_some() {
+                    reviewed.push(change);
+                }
+            }
+            return match &self.protection {
+                Some(gate) => gate.confirm(reviewed, &self.cancellation()),
+                None => Ok(()),
+            };
+        }
         match &self.protection {
             Some(gate) => gate.confirm(changes, &self.cancellation()),
             None => Ok(()),

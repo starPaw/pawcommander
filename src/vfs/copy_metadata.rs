@@ -1,6 +1,6 @@
 //! Preserve ordinary attributes on transfer payloads and mounted SMB files.
 use super::{
-    sftp::remote,
+    sftp::write_channel,
     transfer::{
         entry_metadata, EntryMetadata, LocalEntryMetadata, SourceReader, TransferSourceEntry,
         TransferSourceManifest,
@@ -260,6 +260,7 @@ impl RemoteObject<'_> {
         target: &Location,
         causes: &mut Vec<AccessCause>,
     ) -> Result<(), TransferError> {
+        super::sftp::require_write(target)?;
         let result = match self {
             Self::Path(channel, path) => channel.setstat(path, stat),
             Self::Handle(handle) => handle.setstat(stat),
@@ -415,7 +416,10 @@ pub(super) fn stage(
     mode: Mode,
     progress: &mut Progress,
 ) -> Result<(), TransferError> {
-    let channel = payload.remote().then(|| remote(payload)).transpose()?;
+    let channel = payload
+        .remote()
+        .then(|| write_channel(payload))
+        .transpose()?;
     for (original, entry) in manifest.entries.iter().rev() {
         progress.checkpoint()?;
         let copy = mapped(source, payload, original);
@@ -449,7 +453,10 @@ pub(super) fn stage_resumed_entry(
 ) -> Result<(), TransferError> {
     let mut attributes = Attributes::from_entry(metadata);
     attributes.accessed = accessed;
-    let channel = payload.remote().then(|| remote(payload)).transpose()?;
+    let channel = payload
+        .remote()
+        .then(|| write_channel(payload))
+        .transpose()?;
     let result = apply_path(payload, target, &attributes, channel.as_ref(), mode, None);
     record_staged_metadata(source, progress, result)
 }
@@ -497,7 +504,7 @@ pub(super) fn finish_directory(
     wanted: &Attributes,
     existing: &TransferSourceEntry,
 ) -> Result<Option<MetadataWarning>, TransferError> {
-    let channel = target.remote().then(|| remote(target)).transpose()?;
+    let channel = target.remote().then(|| write_channel(target)).transpose()?;
     apply_path(
         target,
         target,
@@ -515,7 +522,10 @@ pub(super) fn reopen_for_cleanup(
     payload: &Location,
     manifest: &TransferSourceManifest,
 ) -> Result<(), TransferError> {
-    let channel = payload.remote().then(|| remote(payload)).transpose()?;
+    let channel = payload
+        .remote()
+        .then(|| write_channel(payload))
+        .transpose()?;
     for (original, entry) in &manifest.entries {
         if entry.children.is_none() {
             continue;

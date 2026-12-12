@@ -40,6 +40,7 @@ pub(crate) fn create_checksum_manifest(
     sources: &[Location],
     progress: &mut Progress,
 ) -> Result<Location, TransferError> {
+    super::sftp::require_write(directory)?;
     let name = checksum_manifest_name(name)?;
     let target = directory.join(name);
     progress.results.plan_selected_items([target.clone()]);

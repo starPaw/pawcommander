@@ -166,6 +166,8 @@ pub(super) enum Action {
     OpenTerminal(Location),
     OpenEmbeddedTerminal(Location),
     #[cfg(target_os = "macos")]
+    SetSftpReadOnly(crate::vfs::sftp_access::Account, bool),
+    #[cfg(target_os = "macos")]
     SetSftpEnvironment(
         super::sftp_environments::Route,
         Option<super::sftp_environments::Environment>,
@@ -338,6 +340,10 @@ impl PawCommander {
 
     pub(super) fn open_in_zed(&mut self, path: Location, text_only: bool, ctx: &egui::Context) {
         use crate::{i18n, zed};
+        #[cfg(target_os = "macos")]
+        if self.block_sftp_launch(&path) {
+            return;
+        }
 
         if self.application_job.is_some() {
             return;
@@ -716,6 +722,10 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             Action::CustomActions => self.open_custom_action_preview(ctx),
             #[cfg(target_os = "macos")]
+            Action::SetSftpReadOnly(account, read_only) => {
+                self.change_sftp_access(account, read_only, ctx);
+            }
+            #[cfg(target_os = "macos")]
             Action::SetSftpEnvironment(route, environment) => {
                 self.settings.sftp_environments.set(route, environment);
                 ctx.request_repaint();
@@ -1022,6 +1032,9 @@ impl PawCommander {
 
     #[cfg(target_os = "macos")]
     fn open_terminal(&mut self, folder: Location, ctx: &egui::Context) {
+        if self.block_sftp_launch(&folder) {
+            return;
+        }
         use crate::terminal::{open, OpenError};
 
         if self.application_job.is_some() {
@@ -1073,6 +1086,9 @@ impl PawCommander {
 
     #[cfg(target_os = "macos")]
     fn open_embedded_terminal(&mut self, folder: Location, ctx: &egui::Context) {
+        if self.block_sftp_launch(&folder) {
+            return;
+        }
         if let Some(terminal) = self
             .embedded_terminal
             .as_mut()

@@ -16,6 +16,7 @@ pub(super) fn address_bar(
     actions: &mut Vec<Action>,
     targets: &mut DropTargets,
     #[cfg(target_os = "macos")] environment: Option<super::sftp_environments::Environment>,
+    #[cfg(target_os = "macos")] access: &crate::vfs::sftp_access::Access,
 ) {
     let colors = Palette::from_ctx(ui.ctx());
     let editing = tab.edit_address;
@@ -69,10 +70,14 @@ pub(super) fn address_bar(
                     spacing.interact_size.y = icons::COMPACT_SIZE;
                     let trailing = icons::COMPACT_SIZE + spacing.item_spacing.x;
                     if editing {
+                        #[cfg(target_os = "macos")]
+                        if access.blocks(&tab.path) {
+                            super::sftp_access::badge(ui, true);
+                        }
                         edit_address(ui, tab, index, trailing, actions);
                     } else {
                         #[cfg(target_os = "macos")]
-                        super::sftp_environments::menu(ui, tab.id, &tab.path, environment, actions);
+                        super::sftp_environments::menu(ui, tab.id, &tab.path, environment, access, actions);
                         let width = ui.available_width() - trailing;
                         #[cfg(target_os = "macos")]
                         let branch = tab.git_snapshot().map(|git| git.branch_label());

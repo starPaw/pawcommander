@@ -155,6 +155,9 @@ impl PawCommander {
     }
 
     pub(super) fn open_external_editor(&mut self, path: Location, ctx: &egui::Context) {
+        if self.block_sftp_launch(&path) {
+            return;
+        }
         if let Some(file) = path.local() {
             self.launch_editor(
                 self.settings.external_editors.local.clone(),
@@ -235,7 +238,9 @@ impl PawCommander {
         };
         self.remote_editor.download = None;
         if let Ok(Downloaded(edit, command)) = result {
-            self.launch_editor(command, edit.target(), edit.copy(), ctx);
+            if !self.block_sftp_launch(edit.target()) {
+                self.launch_editor(command, edit.target(), edit.copy(), ctx);
+            }
             self.remote_editor.edit = Some(edit);
             self.remote_editor.feedback = None;
             self.remote_editor.open = true;
@@ -255,6 +260,7 @@ impl PawCommander {
             return;
         };
         let mut save = false;
+        let read_only = self.settings.sftp_access.blocks(edit.target());
         let mut reopen = false;
         let mut reveal = false;
         let mut finish = false;
@@ -268,9 +274,16 @@ impl PawCommander {
                         .wrap()
                         .selectable(true),
                 );
-                ui.small(text!(
-                    "Сохраните файл в редакторе, затем отправьте правку на сервер.",
-                ));
+                if read_only {
+                    ui.strong(super::sftp_access::status(true));
+                    ui.small(text!(
+                        "Рабочая копия остаётся на Mac. Отправка на сервер заблокирована."
+                    ));
+                } else {
+                    ui.small(text!(
+                        "Сохраните файл в редакторе, затем отправьте правку на сервер.",
+                    ));
+                }
                 if let Some(feedback) = &session.feedback {
                     let notice = save_notice(edit.target(), edit.copy(), &feedback.result);
                     let message = match notice {
@@ -290,7 +303,10 @@ impl PawCommander {
                 ui.horizontal_wrapped(|ui| {
                     let available = !session.saving;
                     save = ui
-                        .add_enabled(available, egui::Button::new(text!("Сохранить на сервере")))
+                        .add_enabled(
+                            available && !read_only,
+                            egui::Button::new(text!("Сохранить на сервере")),
+                        )
                         .clicked();
                     reopen = ui.button(text!("Открыть рабочую копию")).clicked();
                     reveal = ui.button(text!("Показать в Finder")).clicked();

@@ -2362,3 +2362,162 @@ fn openssh_round_trip_and_host_verification() {
     }
     sessions().lock().unwrap().remove(&endpoint);
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "requires two disposable loopback OpenSSH servers, including internal-sftp -R"]
+fn openssh_read_only_copy_and_resume() {
+    use crate::{
+        file_error::{Failure, MutationError},
+        vfs::{
+            self,
+            sftp_access::{Access, Account},
+            Exclusions, ModeRule, PermissionsPreview, RemoteEdit, SyncPlan,
+        },
+    };
+    use std::os::unix::fs::PermissionsExt;
+    let root = PathBuf::from(std::env::var_os("PAWCOMMANDER_TEST_SFTP_ROOT").unwrap())
+        .canonicalize()
+        .unwrap();
+    let endpoint = |port: &str| Endpoint {
+        host: "127.0.0.1".into(),
+        port: std::env::var(port).unwrap().parse().unwrap(),
+        user: std::env::var("PAWCOMMANDER_TEST_SFTP_USER").unwrap(),
+        key: Some(root.join("client")),
+        jump: None,
+    };
+    let reader = endpoint("PAWCOMMANDER_TEST_SFTP_READ_ONLY_PORT");
+    let writer = endpoint("PAWCOMMANDER_TEST_SFTP_PORT");
+    assert_ne!(reader.port, writer.port);
+    for server in [&reader, &writer] {
+        let session = connect(server, "", "test-passphrase", &root.join("known_hosts")).unwrap();
+        sessions()
+            .lock()
+            .unwrap()
+            .insert(server.clone(), session.into());
+    }
+    let input = Location::Sftp {
+        endpoint: reader.clone(),
+        path: root.join("source"),
+    };
+    let output = Location::Sftp {
+        endpoint: writer.clone(),
+        path: root.join("destination"),
+    };
+    let local = Location::Local(root.join("local"));
+    for directory in [&input, &output, &local] {
+        fs::create_dir(directory.path()).unwrap();
+    }
+    let original = input.join("original.bin");
+    let bytes: Vec<_> = (0..1024 * 1024).map(|i| (i % 251) as u8).collect();
+    fs::write(original.path(), &bytes).unwrap();
+    // A real server denial is distinct from the PawCommander policy error.
+    let probe = input.join("forbidden");
+    let rejection = remote(&input)
+        .unwrap()
+        .mkdir(probe.path(), 0o700)
+        .unwrap_err();
+    assert_eq!(
+        rejection.code(),
+        ssh2::ErrorCode::SFTP(libssh2_sys::LIBSSH2_FX_PERMISSION_DENIED)
+    );
+    let mut access = Access::default();
+    access.set(Account::from(&reader), true);
+    access.run(|| {
+        assert_eq!(read_directory(&input, &|| false).unwrap().len(), 1);
+        assert_eq!(
+            transfer(std::slice::from_ref(&original), &local, TransferKind::Copy).unwrap(),
+            1
+        );
+        assert_eq!(fs::read(local.join("original.bin").path()).unwrap(), bytes);
+        vfs::resume_copy::tests::interrupted_read_only_download(&original, &local.join("resumed"));
+        assert_eq!(
+            transfer(std::slice::from_ref(&original), &output, TransferKind::Copy).unwrap(),
+            1
+        );
+        assert_eq!(fs::read(output.join("original.bin").path()).unwrap(), bytes);
+        assert!(transfer(std::slice::from_ref(&original), &output, TransferKind::Move).is_err());
+    });
+
+    // The second server is fully writable. Block an already open editor, a
+    // pending undo and a previewed permissions change when the user locks it.
+    let source = output.join("original.bin");
+    let mut rename = Progress::default();
+    let file = vfs::rename_with_undo(&source, "edited.bin", &mut rename).unwrap();
+    let before = fs::metadata(file.path()).unwrap().permissions().mode();
+    let rule = ModeRule::parse(if before & 0o777 == 0o600 {
+        "0644"
+    } else {
+        "0600"
+    })
+    .unwrap();
+    let plan =
+        PermissionsPreview::load(std::slice::from_ref(&file), &rule, &Cancellation::default())
+            .unwrap();
+    let mut edit = RemoteEdit::download(
+        file.clone(),
+        &root.join("editing"),
+        &mut Progress::default(),
+    )
+    .unwrap();
+    fs::write(edit.copy(), b"keep local edits").unwrap();
+    let sync_source = local.join("sync");
+    fs::create_dir(sync_source.path()).unwrap();
+    fs::write(sync_source.join("new.txt").path(), b"new").unwrap();
+    let sync = SyncPlan::build(
+        [sync_source, output.clone()],
+        true,
+        Exclusions::default(),
+        &mut Progress::default(),
+    )
+    .unwrap();
+    assert!(sync.copies > 0);
+    let denied = |error: TransferError| {
+        assert!(
+            matches!(&error, TransferError::Failed(Failure::Mutation(reason)) if matches!(reason.as_ref(), MutationError::ReadOnlySftp(_))),
+            "{error:?}"
+        );
+    };
+    access.set(Account::from(&writer), true);
+    access.run(|| {
+        denied(create_directory(&output, "blocked").unwrap_err());
+        denied(rename_entry(&file, "different").unwrap_err());
+        denied(
+            trash_entries(std::slice::from_ref(&file))
+                .unwrap_err()
+                .error,
+        );
+        denied(edit.save(&mut Progress::default()).unwrap_err());
+        denied(plan.apply(&mut Progress::default()).unwrap_err());
+        denied(rename.undo.restore(&mut Progress::default()).unwrap_err());
+        assert_eq!(rename.undo.len(), 1);
+        let report = sync.apply(&mut Progress::default());
+        assert_eq!(report.completed, 0);
+        denied(report.result.unwrap_err());
+        let target = local.join("edited.bin");
+        fs::write(target.path(), b"keep local file").unwrap();
+        let failure = transfer_with_conflicts(
+            &[target],
+            &output,
+            TransferKind::Copy,
+            &mut Progress::default(),
+            |_| panic!("unexpected conflict"),
+            |_, _| panic!("unexpected removal"),
+        )
+        .unwrap_err();
+        denied(failure.error);
+    });
+    assert_eq!(fs::read(original.path()).unwrap(), bytes);
+    assert_eq!(fs::read(file.path()).unwrap(), bytes);
+    assert_eq!(fs::read(edit.copy()).unwrap(), b"keep local edits");
+    assert_eq!(
+        fs::metadata(file.path()).unwrap().permissions().mode(),
+        before
+    );
+    for directory in [&input, &output] {
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
+    for server in [&reader, &writer] {
+        sessions().lock().unwrap().remove(server);
+    }
+}

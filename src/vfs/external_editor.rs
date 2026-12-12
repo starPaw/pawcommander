@@ -1,7 +1,7 @@
 //! A durable working copy with checked publication back to the opened SFTP path.
 use super::{
     read_scope::ReadScope,
-    sftp::remote,
+    sftp::write_channel,
     staged_file::StagedFile,
     transfer::{
         entry_metadata, publish_checked_replacement, rename_for_publication, sftp_transfer_name,
@@ -141,6 +141,7 @@ impl RemoteEdit {
         source: &Location,
         progress: &mut Progress,
     ) -> Result<SaveOutcome, TransferError> {
+        super::sftp::require_write(&self.target)?;
         progress.check_cancelled()?;
         let cancel = progress.cancellation();
         let parent = source
@@ -275,7 +276,7 @@ fn preserve_access(
     }
     changes.perm = Some(mode & 0o777);
     let action = AccessAction::WriteMetadata;
-    remote(payload)
+    write_channel(payload)
         .map_err(|error| AccessError::new(payload, action, error))?
         .setstat(payload.path(), changes)
         .map_err(|error| AccessError::new(payload, action, error))?;

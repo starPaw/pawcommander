@@ -1,5 +1,5 @@
 use super::location::{normalize_remote, validate_name, Location};
-use super::sftp::remote;
+use super::sftp::write_channel;
 use super::transfer::rename_for_publication;
 use super::MAX_TREE_DEPTH;
 use crate::file_error::{ListingError, ListingErrorKind, MutationError, SftpRemovalAction};
@@ -16,7 +16,7 @@ pub fn create_directory(parent: &Location, name: &str) -> Result<Location, Trans
         return Err(MutationError::ReadOnlyArchive(parent.clone()).into());
     }
     let target = parent.join(name);
-    remote(parent)?
+    write_channel(parent)?
         .mkdir(target.path(), 0o755)
         .map_err(|source| MutationError::CreateSftp {
             destination: target.clone(),
@@ -122,6 +122,7 @@ pub(super) fn remove_remote_entry(
     location: &Location,
     directory: bool,
 ) -> Result<(), TransferError> {
+    super::sftp::require_write(location)?;
     let (result, action) = if directory {
         (
             sftp.rmdir(location.path()),
@@ -201,7 +202,7 @@ pub fn trash_entries_with_progress(
             })?;
             progress.results.begin(path);
             progress.item(path.path());
-            let sftp = remote(path).map_err(|reason| DeletionFailure {
+            let sftp = write_channel(path).map_err(|reason| DeletionFailure {
                 error: MutationError::OpenSftpRemoval {
                     location: path.clone(),
                     reason,
