@@ -69,6 +69,12 @@ pub(crate) fn create_archive(
     if matches!(result, Err(TransferError::Cancelled)) {
         progress.results.cancelled = true;
     }
+    #[cfg(target_os = "macos")]
+    if matches!(outcome, Outcome::Completed | Outcome::CompletedWithWarning) {
+        progress
+            .activity
+            .record(crate::app::activity::Kind::Created, &target);
+    }
     result.map(|()| target)
 }
 

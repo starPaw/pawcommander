@@ -1066,6 +1066,8 @@ impl PawCommander {
                     progress.results.begin(&parent);
                     progress.item(&parent.path().join(&name));
                     let result = fs_ops::create_directory(&parent, &name).map(|p| {
+                        #[cfg(target_os = "macos")]
+                        progress.activity.record(super::activity::Kind::Created, &p);
                         progress.results.target(&parent, p.display());
                         crate::tr_format!("Folder created: {}", p.display())
                     });

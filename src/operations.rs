@@ -610,6 +610,8 @@ impl ProgressView {
 #[derive(Default)]
 pub(crate) struct Progress {
     #[cfg(target_os = "macos")]
+    pub activity: crate::app::activity::Writer,
+    #[cfg(target_os = "macos")]
     pub(crate) protection: Option<crate::vfs::protection::Gate>,
     #[cfg(target_os = "macos")]
     pub resume_directory: Option<PathBuf>,

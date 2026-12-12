@@ -1,0 +1,293 @@
+use super::*;
+use crate::{
+    app::PawCommander,
+    archive::Format,
+    conflict::{Answer, Decision},
+    fs_ops::TransferKind,
+    operations::Progress,
+    shortcuts::Command,
+    test_ui::ContextExt as _,
+    vfs::{
+        self,
+        file_templates::{NewFile, Source},
+        ArchiveEdit, Endpoint,
+    },
+};
+use eframe::{egui, Storage};
+use std::fs;
+
+#[derive(Default)]
+struct Store(std::collections::HashMap<String, String>);
+
+impl Storage for Store {
+    fn get_string(&self, key: &str) -> Option<String> {
+        self.0.get(key).cloned()
+    }
+    fn set_string(&mut self, key: &str, value: String) {
+        self.0.insert(key.into(), value);
+    }
+    fn remove_string(&mut self, key: &str) {
+        self.0.remove(key);
+    }
+    fn flush(&mut self) {}
+}
+
+#[test]
+fn explicit_opt_in_separates_old_workers_and_clear_removes_saved_paths() {
+    let mut store = Store::default();
+    let mut feed = Feed::load(Some(&store));
+    let before = feed.writer();
+    let local = Location::Local("/project/file".into());
+    before.record(Kind::Opened, &local);
+    feed.save(&mut store);
+    assert!(!store.0.contains_key(KEY));
+    feed.toggle();
+    before.record(Kind::Opened, &local);
+    let worker = feed.writer();
+    worker.record(Kind::Created, &local);
+    feed.projects.push("/project".into());
+    feed.toggle();
+    worker.record(Kind::Renamed, &local);
+    feed.save(&mut store);
+    let restored = Feed::load(Some(&store));
+    assert!(!restored.enabled);
+    assert_eq!(restored.projects, [PathBuf::from("/project")]);
+    assert_eq!(restored.snapshot().len(), 1);
+    assert_eq!(restored.snapshot()[0].kind, Kind::Created);
+    feed.toggle();
+    worker.record(Kind::Opened, &local);
+    assert_eq!(feed.snapshot().len(), 1);
+    let stale = feed.writer();
+    feed.clear();
+    stale.record(Kind::Opened, &local);
+    assert!(feed.enabled && feed.snapshot().is_empty() && feed.projects.is_empty());
+    feed.save(&mut store);
+    assert!(!store.0[KEY].contains("project/"));
+    feed.toggle();
+    feed.save(&mut store);
+    assert!(!store.0.contains_key(KEY));
+}
+
+#[test]
+fn bounded_native_paths_skip_remote_addresses_and_invalid_profiles() {
+    use std::os::unix::ffi::OsStringExt as _;
+    let mut feed = Feed::default();
+    feed.toggle();
+    let worker = feed.writer();
+    let remote = Location::Sftp {
+        endpoint: Endpoint {
+            host: "SECRET_HOST".into(),
+            user: "SECRET_LOGIN".into(),
+            port: 2222,
+            key: Some("/SECRET_KEY".into()),
+            jump: None,
+        },
+        path: "/SECRET_PATH".into(),
+    };
+    worker.record(Kind::Opened, &remote);
+    worker.change(
+        Kind::Copied,
+        &remote,
+        &Location::Local("/tmp/SECRET_DOWNLOAD".into()),
+    );
+    worker.record(
+        Kind::Opened,
+        &Location::Archive {
+            archive: PathBuf::from("/SECRET_ARCHIVE").into(),
+            path: "entry".into(),
+        },
+    );
+    for invalid in [
+        "relative",
+        "/a/../b",
+        "/a\0b",
+        &format!("/{}", "x".repeat(MAX_PATH)),
+    ] {
+        worker.opened(Path::new(invalid));
+    }
+    assert!(feed.snapshot().is_empty());
+    for i in 0..(LIMIT + 2) {
+        worker.opened(&PathBuf::from(format!("/project/{i}")));
+    }
+    let raw = PathBuf::from(std::ffi::OsString::from_vec(b"/project/\xff".to_vec()));
+    worker.opened(&raw);
+    let mut store = Store::default();
+    feed.save(&mut store);
+    assert!(!store.0[KEY].contains("SECRET"));
+    let loaded = Feed::load(Some(&store));
+    let entries = loaded.snapshot();
+    assert!(loaded.enabled);
+    assert_eq!(entries.len(), LIMIT);
+    assert_eq!(entries[0].path, raw);
+    assert_eq!(entries.back().unwrap().path, Path::new("/project/3"));
+    let mut profile = eframe::get_value::<Profile>(&store, KEY).unwrap();
+    profile.entries[0].path = SavedPath::Utf8("/../x".into());
+    profile.entries[1].time = i64::MAX;
+    profile.projects = vec![SavedPath::Utf8("relative".into())];
+    eframe::set_value(&mut store, KEY, &profile);
+    let loaded = Feed::load(Some(&store));
+    assert!(loaded.projects.is_empty());
+    assert_eq!(loaded.snapshot().len(), LIMIT - 2);
+    store.set_string(KEY, "broken".into());
+    assert!(!Feed::load(Some(&store)).enabled);
+}
+
+#[test]
+fn project_grouping_uses_component_boundaries_and_newest_destination() {
+    let mut feed = Feed {
+        projects: vec!["/src".into(), "/src/one".into()],
+        grouped: true,
+        ..Default::default()
+    };
+    feed.toggle();
+    feed.writer().opened(Path::new("/src/one/file"));
+    feed.writer().opened(Path::new("/src/one-more/file"));
+    feed.writer().opened(Path::new("/other/place/test"));
+    feed.writer().change(
+        Kind::Moved,
+        &Location::Local("/old/Before".into()),
+        &Location::Local("/src/one/nested/after".into()),
+    );
+    let entries = feed.snapshot();
+    let groups = feed.groups(&entries);
+    assert_eq!(groups.len(), 3);
+    assert_eq!(groups[0].0, Path::new("/src/one"));
+    assert_eq!(groups[0].1.len(), 2);
+    assert_eq!(groups[0].1[0].kind, Kind::Moved);
+    assert_eq!(groups[1].0, Path::new("/other/place"));
+    assert_eq!(groups[2].0, Path::new("/src"));
+    feed.grouped = false;
+    feed.query = "before".into();
+    assert_eq!(feed.groups(&entries)[0].1.len(), 1);
+}
+
+#[test]
+fn real_transfer_receipts_use_the_confirmed_target_and_omit_skips_and_failures() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Location::Local(temp.path().canonicalize().unwrap());
+    let source = root.join("one.txt");
+    let dest = root.join("project");
+    fs::create_dir(dest.path()).unwrap();
+    fs::write(source.path(), "original").unwrap();
+    fs::write(dest.join("one.txt").path(), "existing").unwrap();
+    let mut feed = Feed::default();
+    feed.toggle();
+    let mut progress = Progress::default();
+    progress.activity = feed.writer();
+    let transfer = |progress: &mut Progress, kind, decision| {
+        vfs::transfer_with_conflicts(
+            std::slice::from_ref(&source),
+            &dest,
+            kind,
+            progress,
+            |_| {
+                Ok(Answer {
+                    decision,
+                    apply_to_group: false,
+                })
+            },
+            |_, _| {},
+        )
+    };
+    transfer(&mut progress, TransferKind::Copy, Decision::Skip).unwrap();
+    assert!(feed.snapshot().is_empty());
+    transfer(&mut progress, TransferKind::Copy, Decision::Replace).unwrap();
+    assert_eq!(feed.snapshot()[0].kind, Kind::Replaced);
+    transfer(&mut progress, TransferKind::Move, Decision::KeepBoth).unwrap();
+    let moved = feed.snapshot()[0].clone();
+    assert_eq!(moved.kind, Kind::Moved);
+    assert_eq!(moved.from.as_deref(), Some(source.path()));
+    assert_ne!(moved.path, dest.join("one.txt").path());
+    assert_eq!(fs::read_to_string(&moved.path).unwrap(), "original");
+    assert!(!source.path().exists());
+    assert!(transfer(&mut progress, TransferKind::Copy, Decision::Skip).is_err());
+    assert_eq!(feed.snapshot().len(), 2);
+    let mut undo = std::mem::take(&mut progress.undo);
+    undo.restore(&mut progress).unwrap();
+    assert_eq!(feed.snapshot()[0].kind, Kind::Restored);
+    assert_eq!(feed.snapshot()[0].path, source.path());
+    vfs::rename_with_undo(&source, "two.txt", &mut progress).unwrap();
+    assert_eq!(feed.snapshot()[0].kind, Kind::Renamed);
+    assert_eq!(feed.snapshot()[0].path, root.join("two.txt").path());
+}
+
+#[test]
+fn local_creation_and_archive_updates_never_store_payloads_or_passwords() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Location::Local(temp.path().canonicalize().unwrap());
+    let mut feed = Feed::default();
+    feed.toggle();
+    let mut progress = Progress::default();
+    progress.activity = feed.writer();
+    let file = || NewFile {
+        directory: root.clone(),
+        name: "example.txt".into(),
+        source: Source::Text {
+            value: "SECRET_PAYLOAD".into(),
+            encoding: Default::default(),
+        },
+    };
+    let created = file().create(&mut progress).unwrap().target;
+    assert!(file().create(&mut progress).is_err());
+    assert_eq!(feed.snapshot().len(), 1);
+    let archive = vfs::create_archive(
+        &[created],
+        &root,
+        "sample.zip",
+        Format::Zip,
+        Some("SECRET_PASSWORD"),
+        &mut progress,
+    )
+    .unwrap();
+    vfs::edit_archive(
+        archive.path(),
+        ArchiveEdit::Rename {
+            entry: "example.txt".into(),
+            name: "updated.txt".into(),
+        },
+        Some("SECRET_PASSWORD"),
+        &mut progress,
+    )
+    .unwrap();
+    let mut store = Store::default();
+    feed.save(&mut store);
+    assert!(!store.0[KEY].contains("SECRET"));
+    let entries = feed.snapshot();
+    assert_eq!(entries.len(), 3);
+    assert_eq!(entries[0].kind, Kind::ArchiveUpdated);
+    assert_eq!(entries[1].kind, Kind::Created);
+    assert_eq!(entries[2].kind, Kind::Created);
+}
+
+#[test]
+fn explicit_browsing_is_recorded_once_and_refresh_or_failed_read_is_not() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let child = root.join("child");
+    fs::create_dir(&child).unwrap();
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let mut app = PawCommander::new(&cc, Some(root));
+    app.activity.toggle();
+    let poll = |app: &mut PawCommander| {
+        crate::app::tests::wait_for_directory(app.tab_mut());
+        app.poll(&ctx);
+    };
+    poll(&mut app);
+    assert!(app.activity.snapshot().is_empty());
+    app.tab_mut().navigate(child.clone().into(), &ctx);
+    poll(&mut app);
+    app.refresh(&ctx);
+    poll(&mut app);
+    app.tab_mut().navigate(child.join("absent").into(), &ctx);
+    poll(&mut app);
+    let entries = app.activity.snapshot();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].path, child);
+    app.run_shortcut(Command::Activity, &ctx);
+    assert!(app.activity_open() && app.keyboard_blocked(&ctx));
+    let _ = ctx.run_test_ui(egui::RawInput::default(), |ui| app.show_activity(ui.ctx()));
+    let mut store = Store::default();
+    eframe::App::save(&mut app, &mut store);
+    assert_eq!(Feed::load(Some(&store)).snapshot().len(), 1);
+}

@@ -439,6 +439,14 @@ impl UndoBatch {
                 outcome,
                 result.as_ref().err(),
             );
+            #[cfg(target_os = "macos")]
+            if outcome == Outcome::Completed {
+                progress.activity.change(
+                    crate::app::activity::Kind::Restored,
+                    &entry.capture.current,
+                    &entry.capture.original,
+                );
+            }
             // A root may already have moved after an unconfirmed result.
             if matches!(
                 outcome,
@@ -545,6 +553,10 @@ pub(crate) fn rename_with_undo(
         result?
     };
     progress.results.target(source, renamed.display());
+    #[cfg(target_os = "macos")]
+    progress
+        .activity
+        .change(crate::app::activity::Kind::Renamed, source, &renamed);
     if let Some((capture, manifest)) = evidence
         && let Ok(entry) = capture.finish(source, &manifest)
     {

@@ -258,6 +258,9 @@ impl NewFile {
             Err(error) if published => Some(error),
             Err(error) => return Err(error),
         };
+        progress
+            .activity
+            .record(crate::app::activity::Kind::Created, &target);
         Ok(CreatedFile {
             target,
             cleanup_warning,

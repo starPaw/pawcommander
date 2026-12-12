@@ -33,6 +33,8 @@ pub enum Command {
     #[cfg(target_os = "macos")]
     FileShelf,
     #[cfg(target_os = "macos")]
+    Activity,
+    #[cfg(target_os = "macos")]
     AddToShelf,
     #[cfg(target_os = "macos")]
     PasteAsFile,
@@ -92,7 +94,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 20 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 43 + 21 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
@@ -118,6 +120,8 @@ impl Command {
         Self::LinkNavigation,
         #[cfg(target_os = "macos")]
         Self::FileShelf,
+        #[cfg(target_os = "macos")]
+        Self::Activity,
         #[cfg(target_os = "macos")]
         Self::AddToShelf,
         #[cfg(target_os = "macos")]
@@ -205,6 +209,8 @@ impl Command {
             Self::LinkNavigation => text!("Связать навигацию панелей"),
             #[cfg(target_os = "macos")]
             Self::FileShelf => text!("Полка файлов"),
+            #[cfg(target_os = "macos")]
+            Self::Activity => text!("Лента активности"),
             #[cfg(target_os = "macos")]
             Self::AddToShelf => text!("Добавить на полку"),
             #[cfg(target_os = "macos")]
@@ -344,8 +350,8 @@ impl Profile {
             #[cfg(target_os = "macos")]
             OpenLinkedZsh | CustomActions | SyncFolders | CreateLink | FindDuplicates
             | DiskUsage | ProjectCleanup | Collections | NewFile | PasteAsFile
-            | CompatibleNames | MountedVolumes | Help | LinkNavigation | FileShelf | AddToShelf
-            | TabGroups => return None,
+            | CompatibleNames | MountedVolumes | Help | LinkNavigation | FileShelf | Activity
+            | AddToShelf | TabGroups => return None,
             Preview
             | EditInZed
             | OpenTerminal

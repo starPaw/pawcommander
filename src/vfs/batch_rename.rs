@@ -360,6 +360,12 @@ impl BatchRenamePreview {
             if let Err(error) = apply_row() {
                 return finish_failure(progress, row, error, completed, changes.len());
             }
+            #[cfg(target_os = "macos")]
+            progress.activity.change(
+                crate::app::activity::Kind::Renamed,
+                &row.source,
+                &row.target(),
+            );
             progress
                 .results
                 .record(&row.source, None, Outcome::Completed, None);

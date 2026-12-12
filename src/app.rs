@@ -1,6 +1,8 @@
 //! Application state and frame lifecycle. Feature handlers and widgets live in submodules.
 
 mod actions;
+#[cfg(target_os = "macos")]
+pub(crate) mod activity;
 mod address_bar;
 mod batch_rename;
 mod bookmarks;
@@ -165,6 +167,8 @@ pub struct PawCommander {
     comparison: Option<ComparisonDialog>,
     #[cfg(target_os = "macos")]
     file_shelf: file_shelf::FileShelf,
+    #[cfg(target_os = "macos")]
+    activity: activity::Feed,
     clipboard: Option<Clipboard>,
     system_clipboard: SystemClipboard,
     dialog: Option<Dialog>,
@@ -220,6 +224,17 @@ pub struct PawCommander {
 }
 
 impl PawCommander {
+    fn activity_open(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            self.activity.open
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            false
+        }
+    }
+
     fn webdav_open(&self) -> bool {
         #[cfg(target_os = "macos")]
         {
@@ -553,6 +568,8 @@ impl eframe::App for PawCommander {
             }
         }
         self.history.show(ctx, &mut self.show_history);
+        #[cfg(target_os = "macos")]
+        self.show_activity(ctx);
         if let Some(id) = self.history.retry_requested.take() {
             self.retry_transfer(ctx, &id);
         }
@@ -648,6 +665,7 @@ impl eframe::App for PawCommander {
             && !self.webdav_open()
             && !self.show_help
             && !self.show_history
+            && !self.activity_open()
             && !self.recovery.is_open()
             && self.shortcut_editor.is_none()
             && self.command_palette.is_none()
@@ -883,6 +901,8 @@ impl eframe::App for PawCommander {
         }
         eframe::set_value(storage, Self::FOLDER_VIEWS_KEY, &saved_views);
         self.search.save(storage);
+        #[cfg(target_os = "macos")]
+        self.activity.save(storage);
     }
 }
 

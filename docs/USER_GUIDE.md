@@ -119,6 +119,16 @@ Choose **Paste as file** from the command palette or Settings to capture one cli
 
 Check the destination and file name, then select **Create**. An occupied name keeps the draft for another attempt. The dialog keeps its original snapshot if the clipboard changes later. Use regular Paste for files copied in Finder.
 
+## Activity feed on macOS
+
+Open **Activity feed** in the command palette with ⌘⇧P. Recording is off by default. Choose **Start recording** to keep a local timeline. Type part of a path or action to filter the list. **Show in pane** opens the containing folder and selects the recorded path. It never launches a file or repeats an operation. A path may have changed since it was recorded.
+
+To collect work across subfolders, open the project folder in the active pane. Choose **Activity feed → By project → Use current folder as project**. You can mark up to 16 folders. A path belongs to its closest marked ancestor. Other paths are grouped by containing folder. Removing a project changes the grouping and keeps the events.
+
+The feed shows folder visits after reading the folder, successful file handoffs to macOS or Zed, file and folder creation, archive creation and edits, renames, copies, replacements, moves, restored local versions, new copies from Time Machine and confirmed undo operations. Transfers use the actual destination after conflict resolution. Successful items in a partly completed operation remain visible. Background refreshes, system-wide activity, shell commands, changes made in other applications and SFTP paths are excluded.
+
+The local app profile holds up to 200 events with timestamps, action types and file paths, including original paths for moves and renames. Names and folder paths may be sensitive. **Stop recording** keeps the existing events. **Clear activity** asks for confirmation, then removes all events and project labels. It preserves the recording setting. These controls affect only the feed. Operation results, recovery records and folder history are separate.
+
 ## File shelf on macOS
 
 Select local or SFTP files and folders and choose **Add to shelf** from the context menu or command palette. Repeat in other folders. **Settings → File shelf** hides or shows the list for this session. Removing a reference or clearing the shelf leaves the originals in place. If names overlap or the list contains a folder and its descendants, remove conflicting entries first.

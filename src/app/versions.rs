@@ -342,6 +342,12 @@ impl PawCommander {
                 progress.results.begin(&target);
                 let result = versions::restore(&root, &row, &target, progress)
                     .map(|()| format!("{} · {}", text!("Версия восстановлена"), display(&target)));
+
+                if result.is_ok() {
+                    progress
+                        .activity
+                        .record(super::activity::Kind::VersionRestored, &target);
+                }
                 FileResult::Action {
                     result,
                     target: Some(target),

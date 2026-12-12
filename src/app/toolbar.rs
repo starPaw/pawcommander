@@ -185,6 +185,8 @@ impl PawCommander {
                                 #[cfg(target_os = "macos")]
                                 (Command::FileShelf, Action::Shortcut(Command::FileShelf), !self.conflict_open()),
                                 #[cfg(target_os = "macos")]
+                                (Command::Activity, Action::Shortcut(Command::Activity), !self.conflict_open()),
+                                #[cfg(target_os = "macos")]
                                 (Command::PasteAsFile, Action::PasteAsFile(Some(button.id)), self.can_create_file()),
                             ] {
                                 #[cfg(target_os = "macos")]

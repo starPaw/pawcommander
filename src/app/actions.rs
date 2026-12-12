@@ -18,6 +18,7 @@ type ApplicationReporter<T> = Box<dyn FnOnce(T) + Send>;
 
 #[cfg(target_os = "macos")]
 pub(super) struct SystemOpenJob {
+    activity: super::activity::Writer,
     mode: system_open::Mode,
     path: PathBuf,
     source: Option<Location>,
@@ -45,6 +46,7 @@ pub(super) enum ApplicationJob {
     #[cfg(target_os = "macos")]
     Zed {
         path: Location,
+        activity: super::activity::Writer,
         result: mpsc::Receiver<Result<crate::zed::OpenRequest, crate::zed::OpenError>>,
     },
     #[cfg(target_os = "macos")]
@@ -80,7 +82,7 @@ impl ApplicationJob {
                     .map_err(|error| terminal::open_error(folder, &error))
             }
             #[cfg(target_os = "macos")]
-            Self::Zed { path, result } => {
+            Self::Zed { path, result, .. } => {
                 use crate::i18n::zed;
                 application_result(result, || crate::zed::OpenError::WorkerStopped)?
                     .map(|request| zed::open_request(request).into())
@@ -360,7 +362,11 @@ impl PawCommander {
             let target = path.clone();
             match spawn_application(ctx, move |report| report(zed::open(&target, text_only))) {
                 Ok(result) => {
-                    self.application_job = Some(ApplicationJob::Zed { path, result });
+                    self.application_job = Some(ApplicationJob::Zed {
+                        path,
+                        result,
+                        activity: self.activity.writer(),
+                    });
                     self.notice = Some((status.into(), false));
                 }
                 Err(error) => {
@@ -446,6 +452,7 @@ impl PawCommander {
         let target = path.clone();
         match spawn_application(ctx, move |report| report(mode.handoff(&target))) {
             Ok(result) => self.system_open_jobs.push(SystemOpenJob {
+                activity: self.activity.writer(),
                 mode,
                 path,
                 source,
@@ -477,6 +484,8 @@ impl PawCommander {
                     &error,
                 );
                 append_system_open_error(notice, message);
+            } else if matches!(job.mode, system_open::Mode::Open) && job.source.is_none() {
+                job.activity.opened(&job.path);
             }
             false
         });

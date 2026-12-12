@@ -818,6 +818,20 @@ pub(super) fn transfer_run(
         {
             progress.undo.push(entry);
         }
+        #[cfg(target_os = "macos")]
+        if committed {
+            use crate::app::activity::Kind;
+            let action = if kind == TransferKind::Move && (!copy_move || source_removed) {
+                Kind::Moved
+            } else if item.replacement.is_some() {
+                Kind::Replaced
+            } else {
+                Kind::Copied
+            };
+            progress
+                .activity
+                .change(action, &item.original, &item.target);
+        }
         progress.results.record_transfer_item(
             &item.original,
             outcome,

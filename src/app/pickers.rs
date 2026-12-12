@@ -99,6 +99,8 @@ impl PawCommander {
                 #[cfg(target_os = "macos")]
                 Command::FileShelf => idle,
                 #[cfg(target_os = "macos")]
+                Command::Activity => true,
+                #[cfg(target_os = "macos")]
                 Command::AddToShelf => idle && writable && has_selection,
                 Command::QuickLook => can_quick_look,
                 Command::RestoreSelection => tab.previous_selection.is_some(),

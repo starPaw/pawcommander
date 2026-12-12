@@ -767,6 +767,10 @@ impl PawCommander {
             };
             progress.set_transfer_limits(&self.settings.transfer_limits);
             #[cfg(target_os = "macos")]
+            {
+                reporter.activity = self.activity.writer();
+            }
+            #[cfg(target_os = "macos")]
             self.protection.install(&mut reporter, ctx);
             #[cfg(target_os = "macos")]
             let access = self.settings.sftp_access.clone();
@@ -1005,6 +1009,7 @@ impl PawCommander {
             && !self.webdav_open()
             && !self.show_help
             && !self.show_history
+            && !self.activity_open()
             && !self.recovery.is_open()
             && self.shortcut_editor.is_none()
             && self.command_palette.is_none()
@@ -1500,6 +1505,13 @@ impl PawCommander {
             .as_ref()
             .and_then(|(message, failed)| failed.then(|| message.clone()));
         if let Some(notice) = application_notice {
+            #[cfg(target_os = "macos")]
+            if !notice.1
+                && let Some(super::actions::ApplicationJob::Zed { path, activity, .. }) =
+                    &self.application_job
+            {
+                activity.record(super::activity::Kind::Opened, path);
+            }
             self.notice = Some(notice);
             self.application_job = None;
         }
@@ -1582,6 +1594,10 @@ impl PawCommander {
                 if tab.has_complete_listing {
                     match &tab.folder_visit {
                         FolderVisit::CountOnOpen => {
+                            #[cfg(target_os = "macos")]
+                            self.activity
+                                .writer()
+                                .record(super::activity::Kind::Opened, &tab.path);
                             self.settings.folder_history.record(&tab.path);
                             tab.folder_visit = FolderVisit::Recorded;
                         }

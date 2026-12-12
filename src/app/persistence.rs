@@ -254,6 +254,8 @@ impl PawCommander {
             properties: None,
             #[cfg(target_os = "macos")]
             file_shelf: Default::default(),
+            #[cfg(target_os = "macos")]
+            activity: super::activity::Feed::load(cc.storage),
             clipboard: None,
             system_clipboard: SystemClipboard::new(cc),
             dialog: None,

@@ -128,6 +128,11 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             Command::FileShelf => return self.toggle_file_shelf(),
             #[cfg(target_os = "macos")]
+            Command::Activity => {
+                self.activity.open = true;
+                return;
+            }
+            #[cfg(target_os = "macos")]
             Command::AddToShelf => return self.add_to_shelf(),
             Command::OtherPane => {
                 if self.settings.split {
@@ -249,6 +254,7 @@ impl PawCommander {
             || self.webdav_open()
             || self.show_help
             || self.show_history
+            || self.activity_open()
             || self.recovery.is_open()
             || self.shortcut_editor.is_some()
             || self.bookmark_editor.is_some()

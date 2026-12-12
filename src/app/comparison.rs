@@ -234,6 +234,10 @@ impl PawCommander {
         }
         #[cfg(target_os = "macos")]
         if let ComparisonResponse::RecoveredFile(path) = response {
+            self.activity.writer().record(
+                super::activity::Kind::VersionRestored,
+                &Location::Local(path.clone()),
+            );
             self.refreshed_restore(&path, ctx);
             return;
         }

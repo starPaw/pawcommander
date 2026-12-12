@@ -61,6 +61,12 @@ pub(crate) fn edit_archive(
     if outcome == Outcome::Cancelled {
         progress.results.cancelled = true;
     }
+    #[cfg(target_os = "macos")]
+    if matches!(outcome, Outcome::Completed | Outcome::CompletedWithWarning) {
+        progress
+            .activity
+            .record(crate::app::activity::Kind::ArchiveUpdated, &source);
+    }
     result.map(|()| source)
 }
 
