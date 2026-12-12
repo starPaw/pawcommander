@@ -43,6 +43,8 @@ pub enum Command {
     OpenTerminal,
     OpenEmbeddedTerminal,
     #[cfg(target_os = "macos")]
+    OpenLinkedZsh,
+    #[cfg(target_os = "macos")]
     CustomActions,
     Refresh,
     Properties,
@@ -88,7 +90,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 18 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 43 + 19 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
@@ -126,6 +128,8 @@ impl Command {
         Self::OpenTerminal,
         #[cfg(target_os = "macos")]
         Self::OpenEmbeddedTerminal,
+        #[cfg(target_os = "macos")]
+        Self::OpenLinkedZsh,
         #[cfg(target_os = "macos")]
         Self::CustomActions,
         Self::Refresh,
@@ -207,6 +211,8 @@ impl Command {
             Self::EditInZed => text!("Открыть в Zed"),
             Self::OpenTerminal => text!("Открыть терминал здесь"),
             Self::OpenEmbeddedTerminal => text!("Открыть встроенный терминал"),
+            #[cfg(target_os = "macos")]
+            Self::OpenLinkedZsh => text!("Открыть локальную zsh со связью с панелью"),
             #[cfg(target_os = "macos")]
             Self::CustomActions => text!("Пользовательские действия"),
             Self::Refresh => text!("Обновить"),
@@ -330,9 +336,11 @@ impl Profile {
             FlatFiles => return None,
             FolderJump => (CMD_SHIFT, Key::J),
             #[cfg(target_os = "macos")]
-            CustomActions | SyncFolders | CreateLink | FindDuplicates | DiskUsage | Collections
-            | NewFile | PasteAsFile | CompatibleNames | MountedVolumes | Help | LinkNavigation
-            | FileShelf | AddToShelf | TabGroups => return None,
+            OpenLinkedZsh | CustomActions | SyncFolders | CreateLink | FindDuplicates
+            | DiskUsage | Collections | NewFile | PasteAsFile | CompatibleNames
+            | MountedVolumes | Help | LinkNavigation | FileShelf | AddToShelf | TabGroups => {
+                return None
+            }
             Preview
             | EditInZed
             | OpenTerminal

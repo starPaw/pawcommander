@@ -7,6 +7,7 @@ use eframe::egui;
 use session::{Session, State};
 
 mod input;
+mod link;
 mod palette;
 mod screen;
 pub(super) mod session;
@@ -25,16 +26,71 @@ pub(crate) struct Panel {
 impl Panel {
     pub(crate) fn open(folder: &Location, ctx: &egui::Context) -> Result<Self, SessionError> {
         let session = Session::start(folder.clone(), ctx)?;
+        Ok(Self::from_session(folder.clone(), session, ctx))
+    }
+
+    pub(crate) fn linked(
+        folder: &std::path::Path,
+        ctx: &egui::Context,
+    ) -> Result<Self, SessionError> {
+        let session = Session::linked(folder.to_owned(), ctx)?;
+        Ok(Self::from_session(
+            Location::Local(folder.to_owned()),
+            session,
+            ctx,
+        ))
+    }
+
+    fn from_session(folder: Location, session: Session, ctx: &egui::Context) -> Self {
         ctx.request_repaint();
-        Ok(Self {
-            folder: folder.clone(),
+        Self {
+            folder,
             session,
             close_requested: false,
             focus_requested: true,
             copy: None,
             input_full: false,
             scroll: 0.0,
-        })
+        }
+    }
+
+    pub(crate) fn relink(&mut self, ctx: &egui::Context) -> bool {
+        if self.close_requested {
+            return false;
+        }
+        let Some(link) = self.session.link.as_mut() else {
+            return false;
+        };
+        link.enabled = true;
+        self.focus(ctx);
+        true
+    }
+
+    pub(crate) fn sync_folder(
+        &mut self,
+        ctx: &egui::Context,
+        tab: u64,
+        folder: Option<&std::path::Path>,
+        interactive: bool,
+    ) -> Option<std::path::PathBuf> {
+        if self.close_requested || self.finished() {
+            return None;
+        }
+        let link = self.session.link.as_mut()?;
+        let can_follow = interactive
+            && (!ctx.egui_wants_keyboard_input()
+                || ctx.memory(|memory| memory.has_focus(input_id())));
+        let before = link.generation();
+        let change = link.update(tab, folder, can_follow);
+        if link.generation() != before {
+            self.session.wake();
+            ctx.request_repaint();
+        }
+        change
+    }
+
+    pub(crate) fn current_folder(&self) -> Option<&std::path::Path> {
+        self.session.link.as_ref()?.current.as_deref()
     }
 
     pub(crate) fn finished(&self) -> bool {
@@ -141,6 +197,15 @@ impl Panel {
                                 egui::Button::new(text!("Закрыть терминал")),
                             )
                             .clicked();
+                        if let Some(link) = &mut self.session.link {
+                            link.header(
+                                ui,
+                                interactive
+                                    && !self.close_requested
+                                    && !self.session.state.finished(),
+                            );
+                            return;
+                        }
                         let folder = crate::i18n::display::launch_location(&self.folder);
                         let origin = crate::tr_format!("Launch folder · {folder}", folder = folder);
                         ui.add(egui::Label::new(&origin).truncate())

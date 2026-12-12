@@ -194,6 +194,8 @@ pub struct PawCommander {
     #[cfg(target_os = "macos")]
     embedded_terminal: Option<crate::terminal::embedded::Panel>,
     #[cfg(target_os = "macos")]
+    last_linked_folder: Option<std::path::PathBuf>,
+    #[cfg(target_os = "macos")]
     remote_editor: external_editors::Session,
     tools: crate::tools::Tools,
     #[cfg(target_os = "macos")]
@@ -494,8 +496,24 @@ impl eframe::App for PawCommander {
         #[cfg(target_os = "macos")]
         {
             let interactive = !self.keyboard_blocked(ctx);
+            let panel_shows_folder = !self.flat_active();
             if let Some(terminal) = &mut self.embedded_terminal {
                 terminal.show(ui, interactive);
+                let tab = self.panes[self.active].tab();
+                let change = terminal.sync_folder(
+                    ctx,
+                    tab.id,
+                    tab.path.local().filter(|_| panel_shows_folder),
+                    interactive && !tab.edit_address,
+                );
+                if let Some(folder) = terminal.current_folder()
+                    && self.last_linked_folder.as_deref() != Some(folder)
+                {
+                    self.last_linked_folder = Some(folder.to_owned());
+                }
+                if let Some(path) = change {
+                    self.tab_mut().navigate(Location::Local(path), ctx);
+                }
             }
         }
         self.history.show(ctx, &mut self.show_history);
@@ -796,6 +814,13 @@ impl eframe::App for PawCommander {
             eframe::set_value(storage, Self::SYNC_PROFILES_KEY, &self.sync_profiles);
             eframe::set_value(storage, Self::COLLECTIONS_KEY, &self.collections);
             eframe::set_value(storage, Self::FILE_TEMPLATES_KEY, &self.file_templates);
+            if let Some(path) = self.last_linked_folder.as_deref() {
+                eframe::set_value(
+                    storage,
+                    Self::LINKED_FOLDER_KEY,
+                    &state::SavedPath::from(path),
+                );
+            }
             eframe::set_value(
                 storage,
                 Self::EXTENSIONS_KEY,

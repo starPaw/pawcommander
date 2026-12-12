@@ -67,6 +67,9 @@ impl PawCommander {
     pub(super) const WORKSPACES_KEY: &str = "pawcommander.workspaces";
 
     #[cfg(target_os = "macos")]
+    pub(super) const LINKED_FOLDER_KEY: &str = "pawcommander.last_linked_folder";
+
+    #[cfg(target_os = "macos")]
     pub(super) const SYNC_PROFILES_KEY: &str = "pawcommander.sync_profiles";
 
     #[cfg(target_os = "macos")]
@@ -275,6 +278,14 @@ impl PawCommander {
             volumes: Default::default(),
             #[cfg(target_os = "macos")]
             embedded_terminal: None,
+            #[cfg(target_os = "macos")]
+            last_linked_folder: cc
+                .storage
+                .and_then(|storage| {
+                    eframe::get_value::<super::state::SavedPath>(storage, Self::LINKED_FOLDER_KEY)
+                })
+                .and_then(super::state::SavedPath::into_path)
+                .filter(|path| path.is_absolute()),
             #[cfg(target_os = "macos")]
             remote_editor: Default::default(),
             tools: crate::tools::Tools::detect(),

@@ -185,6 +185,8 @@ impl PawCommander {
             Command::OpenTerminal => Action::OpenTerminal(self.tab().path.clone()),
             Command::OpenEmbeddedTerminal => Action::OpenEmbeddedTerminal(self.tab().path.clone()),
             #[cfg(target_os = "macos")]
+            Command::OpenLinkedZsh => Action::OpenLinkedZsh(self.active),
+            #[cfg(target_os = "macos")]
             Command::CustomActions => Action::CustomActions,
             Command::Properties => Action::Properties,
             Command::ChangePermissions => Action::ChangePermissions,
