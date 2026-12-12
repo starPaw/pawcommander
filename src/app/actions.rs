@@ -870,6 +870,8 @@ impl PawCommander {
             }
             _ => {}
         }
+        #[cfg(target_os = "macos")]
+        self.follow_navigation(ctx, None);
     }
 
     #[cfg(target_os = "macos")]
@@ -1159,11 +1161,17 @@ impl PawCommander {
         {
             tab.browse_columns = true;
         }
+        #[cfg(target_os = "macos")]
+        self.follow_navigation(ctx, Some(delta));
     }
 
     pub(super) fn toggle_split(&mut self) {
         self.settings.split = !self.settings.split;
         if !self.settings.split {
+            #[cfg(target_os = "macos")]
+            {
+                self.linked_navigation = None;
+            }
             self.panes[1].tab_mut().address_completion.suspend();
             self.active = 0;
         }

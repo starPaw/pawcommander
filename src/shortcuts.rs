@@ -26,6 +26,8 @@ pub enum Command {
     RestoreSelection,
     Hidden,
     Split,
+    #[cfg(target_os = "macos")]
+    LinkNavigation,
     OtherPane,
     Preview,
     QuickLook,
@@ -76,7 +78,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 12 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 43 + 13 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
@@ -96,6 +98,8 @@ impl Command {
         Self::RestoreSelection,
         Self::Hidden,
         Self::Split,
+        #[cfg(target_os = "macos")]
+        Self::LinkNavigation,
         Self::OtherPane,
         Self::Preview,
         Self::QuickLook,
@@ -167,6 +171,8 @@ impl Command {
             Self::RestoreSelection => text!("Восстановить выделение"),
             Self::Hidden => text!("Скрытые файлы"),
             Self::Split => text!("Две панели"),
+            #[cfg(target_os = "macos")]
+            Self::LinkNavigation => text!("Связать навигацию панелей"),
             Self::OtherPane => text!("Переключить панель"),
             Self::Preview => text!("Панель сведений"),
             Self::QuickLook => text!("Быстрый просмотр"),
@@ -293,7 +299,7 @@ impl Profile {
             FolderJump => (CMD_SHIFT, Key::J),
             #[cfg(target_os = "macos")]
             CustomActions | SyncFolders | CreateLink | FindDuplicates | DiskUsage | Collections
-            | NewFile | CompatibleNames | MountedVolumes | Help => return None,
+            | NewFile | CompatibleNames | MountedVolumes | Help | LinkNavigation => return None,
             Preview
             | EditInZed
             | OpenTerminal

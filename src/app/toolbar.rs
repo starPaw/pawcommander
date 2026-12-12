@@ -36,7 +36,8 @@ impl PawCommander {
                         }
                     }
                     ui.separator();
-                    let search_width = (ui.available_width() - 432.0).clamp(icons::TOOLBAR_BUTTON_SIZE, 420.0);
+                    let reserved = if cfg!(target_os = "macos") && self.settings.split { 469.0 } else { 432.0 };
+                    let search_width = (ui.available_width() - reserved).clamp(icons::TOOLBAR_BUTTON_SIZE, 420.0);
                     let search_label = if search_width >= 150.0 {
                         crate::i18n::text!("Поиск файлов…")
                     } else if search_width >= 95.0 {
@@ -345,6 +346,19 @@ impl PawCommander {
                         };
                         if icons::button(ui, split_icon, "", self.settings.split).on_hover_text(self.settings.shortcuts.hint(ctx, Command::Split, Command::Split.label())).clicked() {
                             self.toggle_split();
+                        }
+                        #[cfg(target_os = "macos")]
+                        if self.settings.split {
+                            let linked = self.linked_navigation.is_some();
+                            let label = if linked {
+                                crate::i18n::text!("Разъединить навигацию панелей")
+                            } else {
+                                Command::LinkNavigation.label()
+                            };
+                            let hint = self.settings.shortcuts.hint(ctx, Command::LinkNavigation, label);
+                            if ui.add_enabled_ui(self.can_link_navigation(), |ui| icons::button(ui, Icon::LinkNavigation, "", linked)).inner.on_hover_text(hint).clicked() {
+                                self.toggle_link_navigation();
+                            }
                         }
                         let sidebar = self.settings.pane_layout.sidebar_visible;
                         let hint = if sidebar {
