@@ -211,6 +211,18 @@ pub(super) fn render_pane(
         } else {
             border
         };
+        let outline = Stroke::new(1.0, outline);
+        #[cfg(target_os = "macos")]
+        let environment = settings.sftp_environments.get(&pane.tab().path);
+        #[cfg(target_os = "macos")]
+        let outline = environment.map_or(outline, |env| {
+            let accent = env.color(colors);
+            if active {
+                Stroke::new(2.0, accent)
+            } else {
+                Stroke::new(1.5, border.lerp_to_gamma(accent, 0.8))
+            }
+        });
         let background = ui.painter().add(egui::Shape::Noop);
         let frame = egui::Frame::new().inner_margin(egui::Margin {
             left: 1,
@@ -245,7 +257,15 @@ pub(super) fn render_pane(
             let columns_mode = mode == FolderMode::Columns;
             let compact_rows = compact || density == Density::Compact;
             tab.rendered_rows.clear();
-            address_bar(ui, tab, pane_index, actions, drop_targets);
+            address_bar(
+                ui,
+                tab,
+                pane_index,
+                actions,
+                drop_targets,
+                #[cfg(target_os = "macos")]
+                environment,
+            );
             let response = ui
                 .horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
@@ -594,7 +614,7 @@ pub(super) fn render_pane(
             body,
             active_tab,
             colors.bg,
-            Stroke::new(1.0, outline),
+            outline,
         );
         tab_targets.set_pane_rect(ui, pane_index, frame.response.rect);
     });

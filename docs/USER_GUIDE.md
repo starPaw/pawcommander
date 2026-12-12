@@ -217,6 +217,12 @@ When a verified SFTP server requests keyboard-interactive authentication, the co
 
 The address bar also accepts `sftp://user@example.com:22/path` with agent authentication or an existing connection. Use the SFTP form to approve a first-use key. Passwords in URLs are rejected. Remote absolute and relative paths belong to the server; use a local sidebar location to return to local files.
 
+### SFTP environment labels on macOS
+
+Click **SFTP** beside the breadcrumbs of a remote folder. Choose **Production** (red), **Staging** (yellow) or **Development** (green). The label and outline follow that connection across folders, tabs and both panes. Narrow panes show **PROD**, **STG** or **DEV**. Click the label to change it or choose **Remove label**.
+
+PawCommander remembers the label in the local profile for the server, port, account and any ProxyJump host, port and account. Changing the private key keeps the label. Labels are visual reminders only and leave permissions unchanged.
+
 ### Saved keys and privacy
 
 Account passwords are not saved. If you opt to save a key and passphrase after connecting, a copy is stored in the OS credential store: Keychain on macOS, Credential Manager on Windows, or Secret Service on Linux. Saving happens after server verification, authentication, and opening the starting folder succeed.

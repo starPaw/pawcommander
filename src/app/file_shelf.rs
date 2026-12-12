@@ -157,7 +157,7 @@ impl FileShelf {
             } else {
                 text!("Папка назначения")
             };
-            ui.add(egui::Label::new(format!("{label}  →  {path}")).truncate())
+            ui.add(egui::Label::new(format!("{label}  ·  {path}")).truncate())
                 .on_hover_text(path);
         }
         let height = ui.spacing().interact_size.y;

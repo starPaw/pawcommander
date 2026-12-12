@@ -162,6 +162,11 @@ pub(super) enum Action {
     OpenTerminal(Location),
     OpenEmbeddedTerminal(Location),
     #[cfg(target_os = "macos")]
+    SetSftpEnvironment(
+        super::sftp_environments::Route,
+        Option<super::sftp_environments::Environment>,
+    ),
+    #[cfg(target_os = "macos")]
     ManageCustomActions,
     #[cfg(target_os = "macos")]
     CustomActions,
@@ -627,6 +632,11 @@ impl PawCommander {
             }
             #[cfg(target_os = "macos")]
             Action::CustomActions => self.open_custom_action_preview(ctx),
+            #[cfg(target_os = "macos")]
+            Action::SetSftpEnvironment(route, environment) => {
+                self.settings.sftp_environments.set(route, environment);
+                ctx.request_repaint();
+            }
             Action::OpenEmbeddedTerminal(folder) => {
                 if !crate::terminal::available(&folder) {
                     return;

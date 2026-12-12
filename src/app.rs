@@ -65,6 +65,8 @@ mod search;
 mod selection;
 #[cfg(target_os = "macos")]
 mod settings_transfer;
+#[cfg(target_os = "macos")]
+mod sftp_environments;
 mod sidebar;
 #[cfg(target_os = "macos")]
 mod smb_connections;

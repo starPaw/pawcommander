@@ -15,6 +15,7 @@ pub(super) fn address_bar(
     index: usize,
     actions: &mut Vec<Action>,
     targets: &mut DropTargets,
+    #[cfg(target_os = "macos")] environment: Option<super::sftp_environments::Environment>,
 ) {
     let colors = Palette::from_ctx(ui.ctx());
     let editing = tab.edit_address;
@@ -70,6 +71,8 @@ pub(super) fn address_bar(
                     if editing {
                         edit_address(ui, tab, index, trailing, actions);
                     } else {
+                        #[cfg(target_os = "macos")]
+                        super::sftp_environments::menu(ui, tab.id, &tab.path, environment, actions);
                         let width = ui.available_width() - trailing;
                         #[cfg(target_os = "macos")]
                         let branch = tab.git_snapshot().map(|git| git.branch_label());
@@ -86,7 +89,11 @@ pub(super) fn address_bar(
                         let width = width - branch_width;
                         let scroll = egui::ScrollArea::horizontal()
                             .id_salt("breadcrumbs")
-                            .max_width(width.max(40.0))
+                            .max_width(width.max(if cfg!(target_os = "macos") && tab.path.remote() {
+                                12.0
+                            } else {
+                                40.0
+                            }))
                             .auto_shrink([false, true])
                             .scroll_bar_visibility(
                                 egui::scroll_area::ScrollBarVisibility::AlwaysHidden,
