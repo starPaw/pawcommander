@@ -1633,6 +1633,15 @@ fn openssh_round_trip_and_host_verification() {
     fs::create_dir(remote_root.path()).unwrap();
     #[cfg(target_os = "macos")]
     check_sftp_initial_folder(&endpoint, &root);
+    #[cfg(target_os = "macos")]
+    {
+        let local = tempfile::tempdir_in(local_root.path()).unwrap();
+        let remote = tempfile::tempdir_in(remote_root.path()).unwrap();
+        crate::app::exercise_navigation([
+            local.path().to_owned().into(),
+            remote_root.with_path(remote.path().to_owned()),
+        ]);
+    }
     let duplicate = create_directory(&remote_root.parent().unwrap(), "remote").unwrap_err();
     let TransferError::Failed(crate::file_error::Failure::Mutation(duplicate)) = duplicate else {
         panic!("expected a typed SFTP directory conflict: {duplicate:?}");

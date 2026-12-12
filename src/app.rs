@@ -48,6 +48,10 @@ mod jobs;
 mod keyboard;
 #[cfg(target_os = "macos")]
 mod link_dialog;
+#[cfg(target_os = "macos")]
+mod linked_navigation;
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) use linked_navigation::tests::exercise_navigation;
 mod pane_view;
 mod permissions;
 mod persistence;
@@ -110,6 +114,8 @@ use tabs::{move_tab, Pane, Tab};
 
 pub struct PawCommander {
     panes: Vec<Pane>,
+    #[cfg(target_os = "macos")]
+    linked_navigation: Option<linked_navigation::LinkedNavigation>,
     active: usize,
     settings: Settings,
     folder_views: FolderViews,
@@ -423,6 +429,8 @@ impl eframe::App for PawCommander {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = &ui.ctx().clone();
         let colors = Palette::from_ctx(ctx);
+        #[cfg(target_os = "macos")]
+        self.follow_navigation(ctx, None);
         self.transfer_stop_shortcut(ctx);
         // Startup findings may arrive while another dialog or picker is open.
         // Suspend those handlers so Enter cannot submit an unrelated operation.

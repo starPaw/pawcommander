@@ -17,6 +17,10 @@ macro_rules! catalog {
 }
 
 catalog! {
+    "Связать навигацию панелей" => ("Link pane navigation", "Propojit navigaci panelů"),
+    "Разъединить навигацию панелей" => ("Unlink pane navigation", "Odpojit navigaci panelů"),
+    "Связанная навигация включена" => ("Pane navigation linked", "Navigace panelů propojena"),
+    "Связанная навигация отключена" => ("Pane navigation unlinked", "Navigace panelů odpojena"),
     "Не удалось подтвердить сертификат HTTPS сервера WebDAV. Используйте адрес с доверенным сертификатом." => ("Could not verify the WebDAV HTTPS certificate. Use an address with a trusted certificate.", "Certifikát HTTPS serveru WebDAV se nepodařilo ověřit. Použijte adresu s důvěryhodným certifikátem."),
     "Сервер WebDAV не ответил вовремя. Проверьте сеть и повторите запрос." => ("The WebDAV server timed out. Check the network and try again.", "Server WebDAV neodpověděl včas. Zkontrolujte síť a zkuste to znovu."),
     "WebDAV · Просмотр" => ("WebDAV · Browse", "WebDAV · Procházet"),

@@ -87,6 +87,8 @@ impl PawCommander {
                             && self.application_job.is_none())
                 }),
                 Command::OtherPane => self.settings.split,
+                #[cfg(target_os = "macos")]
+                Command::LinkNavigation => self.can_link_navigation(),
                 Command::QuickLook => can_quick_look,
                 Command::RestoreSelection => tab.previous_selection.is_some(),
                 Command::NewFolder => idle && writable,

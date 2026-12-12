@@ -199,6 +199,8 @@ impl PawCommander {
         };
         Self {
             panes,
+            #[cfg(target_os = "macos")]
+            linked_navigation: None,
             active,
             settings,
             folder_views,
@@ -291,6 +293,10 @@ impl PawCommander {
             return;
         };
         self.settings.split = true;
+        #[cfg(target_os = "macos")]
+        {
+            self.linked_navigation = None;
+        }
         for (pane, path) in self.panes.iter_mut().zip(folders) {
             pane.tab_mut().navigate(path, ctx);
         }

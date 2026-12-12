@@ -30,6 +30,8 @@ pub enum Icon {
     FolderColumns,
     Split,
     SplitStacked,
+    #[cfg(target_os = "macos")]
+    LinkNavigation,
     Sidebar,
     Info,
     Settings,
@@ -119,6 +121,8 @@ pub fn button_width(
             Icon::Grid => crate::i18n::text!("Сетка"),
             Icon::List => crate::i18n::text!("Список"),
             Icon::Split | Icon::SplitStacked => crate::i18n::text!("Две панели"),
+            #[cfg(target_os = "macos")]
+            Icon::LinkNavigation => crate::i18n::text!("Связать навигацию панелей"),
             Icon::Sidebar => crate::i18n::text!("Боковая панель"),
             Icon::Info => crate::i18n::text!("Сведения"),
             _ => crate::i18n::text!("Действие"),
@@ -415,6 +419,12 @@ pub fn paint_on(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32,
             outline(rr(2.0, 3.0, 20.0, 18.0), 2);
             line(&[(12.0, 3.0), (12.0, 21.0)]);
         }
+        #[cfg(target_os = "macos")]
+        Icon::LinkNavigation => {
+            outline(rr(1.0, 7.0, 10.0, 10.0), 5);
+            outline(rr(13.0, 7.0, 10.0, 10.0), 5);
+            line(&[(7.0, 12.0), (17.0, 12.0)]);
+        }
         Icon::SplitStacked => {
             outline(rr(2.0, 3.0, 20.0, 18.0), 2);
             line(&[(2.0, 12.0), (22.0, 12.0)]);
@@ -542,7 +552,7 @@ pub fn compact_button(ui: &mut egui::Ui, icon: Icon, label: &str, selected: bool
 
 fn button_info(ui: &egui::Ui, response: &Response, icon: Icon, label: &str, selected: bool) {
     response.widget_info(|| {
-        if matches!(
+        let toggle = matches!(
             icon,
             Icon::Split
                 | Icon::SplitStacked
@@ -551,7 +561,10 @@ fn button_info(ui: &egui::Ui, response: &Response, icon: Icon, label: &str, sele
                 | Icon::Grid
                 | Icon::List
                 | Icon::FolderColumns
-        ) {
+        );
+        #[cfg(target_os = "macos")]
+        let toggle = toggle || matches!(icon, Icon::LinkNavigation);
+        if toggle {
             egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, label)
         } else {
             egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label)

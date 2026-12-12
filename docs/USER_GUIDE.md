@@ -6,6 +6,10 @@
 
 Use one pane for browsing or enable **Dual pane** (`F3`) to keep two locations open. Each pane has its own tabs, history, filter, sort order, and list/grid view. Drag a tab to reorder it or move it to the other pane. Moving the last tab opens a home tab in its place.
 
+On macOS, open two local or SFTP folders, then select the chain button beside **Dual pane** or run **Link pane navigation** from the command palette. Those folders become the two starting points. Open a subfolder on either side to follow the same relative path on the other side. Back, Forward and Parent work in both panes. If the matching folder is missing, its pane shows the read error. Go back or up to return to a matching pair. Linking only changes what you browse and never creates folders or synchronizes files.
+
+Use the same button or command to unlink. Leaving either starting folder, opening an archive, switching to another tab or workspace, or hiding the second pane also ends the link. Links last only for the current session.
+
 On macOS, type the first letters of a file or folder name in the active file pane to select it and scroll it into view. Continue typing to narrow the match, or pause for a second to start a new prefix. Matching ignores case and follows the displayed order. Press `Enter` to open the selected item.
 
 In **Settings**, choose **Side by side** or **Top and bottom** under **Pane layout**. Drag the divider to resize the panes. The **Sidebar** button on the toolbar hides or shows the sidebar. PawCommander remembers the layout, the divider position for each orientation, and sidebar visibility.

@@ -105,6 +105,8 @@ impl PawCommander {
                 return;
             }
             Command::Split => return self.toggle_split(),
+            #[cfg(target_os = "macos")]
+            Command::LinkNavigation => return self.toggle_link_navigation(),
             Command::OtherPane => {
                 if self.settings.split {
                     let previous_focus = self.tab().focused_cursor(ctx);
