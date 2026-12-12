@@ -1451,6 +1451,36 @@ fn check_sftp_archive_round_trip(remote_root: &Location) {
     fs::create_dir_all(source.join("Empty").path()).unwrap();
     let file = source.join("file.txt");
     fs::write(file.path(), b"SFTP archive contents").unwrap();
+    #[cfg(target_os = "macos")]
+    {
+        let local = tempfile::tempdir().unwrap();
+        let other = Location::Local(local.path().join("notes.md"));
+        fs::write(other.path(), b"Local shelf contents").unwrap();
+        let target = create_archive(
+            &[other.clone(), file.clone()],
+            &parent,
+            "shelf.tar",
+            Format::Tar,
+            None,
+            &mut Progress::default(),
+        )
+        .unwrap();
+        let mut archive = tar::Archive::new(fs::File::open(target.path()).unwrap());
+        let mut entries = archive.entries().unwrap();
+        for (name, bytes) in [
+            ("notes.md", "Local shelf contents"),
+            ("file.txt", "SFTP archive contents"),
+        ] {
+            let mut item = entries.next().unwrap().unwrap();
+            assert_eq!(item.path().unwrap().as_ref(), std::path::Path::new(name));
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut item, &mut text).unwrap();
+            assert_eq!(text, bytes);
+        }
+        assert!(entries.next().is_none());
+        assert_eq!(fs::read(other.path()).unwrap(), b"Local shelf contents");
+        assert_eq!(fs::read(file.path()).unwrap(), b"SFTP archive contents");
+    }
     for (format, name, password) in [
         (Format::Zip, "created.zip", None),
         (Format::Tar, "created.tar", None),
@@ -1527,7 +1557,11 @@ fn check_sftp_archive_round_trip(remote_root: &Location) {
         assert_eq!(fs::read_dir(extracted.path()).unwrap().count(), 2);
     }
     assert_eq!(fs::read(file.path()).unwrap(), b"SFTP archive contents");
-    assert_eq!(fs::read_dir(parent.path()).unwrap().count(), 7);
+    // The macOS shelf adds one mixed local/SFTP archive to the fixture.
+    assert_eq!(
+        fs::read_dir(parent.path()).unwrap().count(),
+        7 + usize::from(cfg!(target_os = "macos"))
+    );
     fs::remove_dir_all(parent.path()).unwrap();
 }
 

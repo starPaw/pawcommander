@@ -17,6 +17,19 @@ macro_rules! catalog {
 }
 
 catalog! {
+    "Полка файлов" => ("File shelf", "Police souborů"),
+    "Добавить на полку" => ("Add to shelf", "Přidat na polici"),
+    "Копировать сюда" => ("Copy here", "Kopírovat sem"),
+    "Переместить сюда…" => ("Move here…", "Přesunout sem…"),
+    "Подтвердить перемещение" => ("Confirm move", "Potvrdit přesunutí"),
+    "Очистить полку" => ("Clear shelf", "Vyprázdnit polici"),
+    "Убрать с полки" => ("Remove from shelf", "Odebrat z police"),
+    "На полке есть одинаковые имена. Уберите один из таких объектов." => ("Two shelf items have the same name. Remove one of them.", "Dvě položky na polici mají stejný název. Jednu z nich odeberte."),
+    "На полке есть папка и её содержимое. Уберите лишние объекты." => ("The shelf contains a folder and items inside it. Remove the overlapping selection.", "Na polici je složka i položky uvnitř této složky. Odeberte překrývající se výběr."),
+    "Выделите файлы в разных папках и добавьте их на полку. При выходе список очистится." => ("Select files in different folders and add them to the shelf. The list clears when you quit.", "Vyberte soubory v různých složkách a přidejte je na polici. Při ukončení se seznam vyprázdní."),
+    "Переместить все объекты с полки в эту папку?" => ("Move all shelf items to this folder?", "Přesunout všechny položky z police do této složky?"),
+    "Перемещение с полки" => ("Moving from shelf", "Přesouvání z police"),
+    "Копирование с полки" => ("Copying from shelf", "Kopírování z police"),
     "Связать навигацию панелей" => ("Link pane navigation", "Propojit navigaci panelů"),
     "Разъединить навигацию панелей" => ("Unlink pane navigation", "Odpojit navigaci panelů"),
     "Связанная навигация включена" => ("Pane navigation linked", "Navigace panelů propojena"),

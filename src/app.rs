@@ -36,6 +36,8 @@ mod file_compare;
 mod file_dialog;
 mod file_result;
 #[cfg(target_os = "macos")]
+mod file_shelf;
+#[cfg(target_os = "macos")]
 mod file_templates;
 #[cfg(target_os = "macos")]
 mod folder_sync;
@@ -141,6 +143,8 @@ pub struct PawCommander {
     quick_look_preview: Option<Preview>,
     properties: Option<crate::properties::Properties>,
     comparison: Option<ComparisonDialog>,
+    #[cfg(target_os = "macos")]
+    file_shelf: file_shelf::FileShelf,
     clipboard: Option<Clipboard>,
     system_clipboard: SystemClipboard,
     dialog: Option<Dialog>,
@@ -467,6 +471,8 @@ impl eframe::App for PawCommander {
         let mut tab_targets = TabDropTargets::default();
         self.toolbar(ui, &mut actions);
         self.footer(ui);
+        #[cfg(target_os = "macos")]
+        self.show_file_shelf(ui);
         #[cfg(target_os = "macos")]
         {
             let interactive = !self.keyboard_blocked(ctx);

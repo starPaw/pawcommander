@@ -1291,6 +1291,9 @@ impl PawCommander {
                         )
                 ) || (matches!(action, Action::Shortcut(Command::VerifyArchive))
                     && !tab.path.is_archive());
+            #[cfg(target_os = "macos")]
+            let acts_on_selection =
+                acts_on_selection || matches!(action, Action::Shortcut(Command::AddToShelf));
             if acts_on_selection
                 && !tab
                     .cursor

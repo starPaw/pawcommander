@@ -1190,6 +1190,10 @@ impl PawCommander {
         } else {
             self.recovery.directory()
         };
+        let report_moves = clipboard_cut.is_some();
+        #[cfg(target_os = "macos")]
+        let report_moves =
+            report_moves || (kind == TransferKind::Move && !self.file_shelf.is_empty());
         let work = move |progress: &mut Progress| {
             let id = crate::result_history::operation_id();
             progress.results.id = id.clone();
@@ -1211,7 +1215,7 @@ impl PawCommander {
                 progress,
                 |conflict| ask_conflict(&events, &worker_ctx, &cancellation, conflict),
                 |location, covered| {
-                    if clipboard_cut.is_some() {
+                    if report_moves {
                         let _ =
                             events.send(TransferEvent::Moved(location.clone(), covered.to_vec()));
                         worker_ctx.request_repaint();
@@ -1411,6 +1415,8 @@ impl PawCommander {
                         let cut = cut.clone();
                         self.consume_cut_source(&location, &covered, &cut);
                     }
+                    #[cfg(target_os = "macos")]
+                    self.file_shelf.record_moved(location, covered);
                 }
                 Ok(TransferEvent::RetryReady(job)) => {
                     self.remember_retry(*job);

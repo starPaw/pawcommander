@@ -89,11 +89,7 @@ fn write_archive(
     if format == Format::Tar && password.is_some() {
         return Err(ArchiveError::PasswordRequiresZip.into());
     }
-    if sources.is_empty()
-        || sources
-            .iter()
-            .any(|source| source.parent().as_ref() != Some(directory))
-    {
+    if sources.is_empty() {
         return Err(ArchiveError::SelectCurrentFolder.into());
     }
     let cancel = progress.cancellation();
@@ -109,7 +105,55 @@ fn write_archive(
     let smb_destination = smb_output::is_destination(&mut mount, &target)?;
     ensure_absent(&target)?;
 
-    plan.capture_sources(sources, &parent.location, Path::new(""), progress, &cancel)?;
+    #[cfg(target_os = "macos")]
+    let mut origins = std::collections::BTreeMap::new();
+    if sources
+        .iter()
+        .all(|source| source.parent().as_ref() == Some(directory))
+    {
+        plan.capture_sources(sources, &parent.location, Path::new(""), progress, &cancel)?;
+    } else {
+        #[cfg(not(target_os = "macos"))]
+        return Err(ArchiveError::SelectCurrentFolder.into());
+        #[cfg(target_os = "macos")]
+        {
+            // A shelf can contain files from unrelated folders. Resolve each parent
+            // independently, retaining the requested route for the publication check.
+            let mut names = BTreeSet::new();
+            for source in sources {
+                cancel.check()?;
+                let folder = source.parent().ok_or(ArchiveError::SelectCurrentFolder)?;
+                let leaf = source
+                    .path()
+                    .file_name()
+                    .ok_or(ArchiveError::SelectCurrentFolder)?;
+                if !names.insert(leaf) {
+                    return Err(ArchiveError::MemberOccupied(source.clone()).into());
+                }
+                let origin = match origins.entry(folder) {
+                    std::collections::btree_map::Entry::Vacant(slot) => {
+                        plan.check_source(slot.key())?;
+                        let origin = Parent::capture(slot.key())?;
+                        slot.insert(origin)
+                    }
+                    std::collections::btree_map::Entry::Occupied(slot) => slot.into_mut(),
+                };
+                let resolved = origin.location.join(leaf);
+                if resolved.might_share_filesystem(&parent.location)
+                    && parent.location.path().starts_with(resolved.path())
+                {
+                    return Err(ArchiveError::CannotAddArchiveToItself(target.clone()).into());
+                }
+                plan.capture_sources(
+                    std::slice::from_ref(source),
+                    &origin.location,
+                    Path::new(""),
+                    progress,
+                    &cancel,
+                )?;
+            }
+        }
+    }
 
     let write = |output, progress: &mut Progress| -> Result<(), TransferError> {
         let mut archive = ArchiveWriter::new(format, password, output)
@@ -123,6 +167,14 @@ fn write_archive(
     };
     let verify = || -> Result<(), TransferError> {
         plan.verify(&cancel)?;
+        #[cfg(target_os = "macos")]
+        for (requested, origin) in &origins {
+            cancel.check()?;
+            origin.verify()?;
+            if canonical(requested)? != origin.location.path() {
+                return Err(MutationError::SourceChanged(requested.clone()).into());
+            }
+        }
         parent.verify()?;
         if canonical(directory)? != parent.location.path() {
             return Err(MutationError::SourceChanged(directory.clone()).into());
@@ -468,6 +520,115 @@ mod tests {
         }
         assert_eq!(fs::read(file.path()).unwrap(), DATA);
         assert!(staging(temp.path()).is_none());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn shelf_archive_reads_each_own_folder_and_does_not_replace_a_duplicate_name() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = Location::Local(temp.path().canonicalize().unwrap());
+        let a = root.join("first");
+        let b = root.join("second");
+        let out = root.join("destination");
+        for folder in [&a, &b, &out] {
+            fs::create_dir(folder.path()).unwrap();
+        }
+        let one = a.join("one");
+        let two = b.join("two");
+        fs::write(one.path(), b"first").unwrap();
+        fs::write(two.path(), b"second").unwrap();
+        fs::write(out.join("one").path(), b"unrelated").unwrap();
+        let target = create_archive(
+            &[one.clone(), two],
+            &out,
+            "result",
+            Format::Tar,
+            None,
+            &mut Progress::default(),
+        )
+        .unwrap();
+        let mut archive = tar::Archive::new(fs::File::open(target.path()).unwrap());
+        let contents: Vec<_> = archive
+            .entries()
+            .unwrap()
+            .map(|item| {
+                let mut item = item.unwrap();
+                let name = item.path().unwrap().into_owned();
+                let mut text = String::new();
+                item.read_to_string(&mut text).unwrap();
+                (name, text)
+            })
+            .collect();
+        assert_eq!(
+            contents,
+            vec![
+                (PathBuf::from("one"), "first".to_owned()),
+                (PathBuf::from("two"), "second".to_owned())
+            ]
+        );
+        let duplicate = b.join("one");
+        fs::write(duplicate.path(), b"keep both").unwrap();
+        assert!(create_archive(
+            &[one.clone(), duplicate.clone()],
+            &out,
+            "duplicate",
+            Format::Zip,
+            None,
+            &mut Progress::default(),
+        )
+        .is_err());
+        assert!(!out.join("duplicate.zip").path().exists());
+        assert!(staging(out.path()).is_none());
+        assert_eq!(fs::read(one.path()).unwrap(), b"first");
+        assert_eq!(fs::read(duplicate.path()).unwrap(), b"keep both");
+        assert_eq!(fs::read(out.join("one").path()).unwrap(), b"unrelated");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn shelf_archive_rejects_output_inside_a_source_and_retargeted_parent() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = Location::Local(temp.path().canonicalize().unwrap());
+        let (original, source, data) = large_fixture(root.path());
+        let folder = root.join("sub");
+        fs::create_dir(folder.path()).unwrap();
+        assert!(create_archive(
+            std::slice::from_ref(&folder),
+            &folder,
+            "nested",
+            Format::Zip,
+            None,
+            &mut Progress::default(),
+        )
+        .is_err());
+        assert!(!folder.join("nested.zip").path().exists());
+
+        let alias = root.join("alias");
+        std::os::unix::fs::symlink(original.path(), alias.path()).unwrap();
+        let linked = alias.join("source.dat");
+        let output = folder.path().to_owned();
+        let cancel = Cancellation::at_checkpoint(move || {
+            if partial_payload(&output) && fs::read_link(alias.path()).unwrap() == original.path() {
+                fs::remove_file(alias.path()).unwrap();
+                std::os::unix::fs::symlink(&output, alias.path()).unwrap();
+            }
+            false
+        });
+        let result = create_archive(
+            &[linked],
+            &folder,
+            "changed",
+            Format::Tar,
+            None,
+            &mut Progress::with_cancellation(cancel),
+        );
+        assert!(
+            matches!(result, Err(TransferError::Failed(Failure::Mutation(reason)))
+            if matches!(reason.as_ref(), MutationError::SourceChanged(_)))
+        );
+        assert!(!folder.join("changed.tar").path().exists());
+        assert!(staging(folder.path()).is_none());
+        assert_eq!(fs::read(source.path()).unwrap(), data);
     }
 
     #[test]
