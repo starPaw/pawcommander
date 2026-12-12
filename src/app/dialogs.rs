@@ -64,6 +64,8 @@ pub(super) enum Dialog {
         input: String,
         scan: Option<SelectionScan>,
     },
+    #[cfg(target_os = "macos")]
+    TabGroups(Box<super::tab_groups::Editor>),
     NewFolder {
         parent: Location,
         name: String,
@@ -507,7 +509,8 @@ impl PawCommander {
         let guard_close_key = match dialog {
             Dialog::SelectionRule { .. } => true,
             #[cfg(target_os = "macos")]
-            Dialog::EditCustomActions(_)
+            Dialog::TabGroups(_)
+            | Dialog::EditCustomActions(_)
             | Dialog::RunCustomAction(_)
             | Dialog::ConnectSmb(_)
             | Dialog::ExternalEditors(_) => true,
@@ -594,6 +597,8 @@ impl PawCommander {
         let title = match &*dialog {
             Dialog::TransferLimits { .. } => crate::i18n::text!("Скорость передачи"),
             Dialog::SelectionRule { command, .. } => command.label(),
+            #[cfg(target_os = "macos")]
+            Dialog::TabGroups(_) => Command::TabGroups.label(),
             Dialog::NewFolder { .. } => crate::i18n::text!("Новая папка"),
             #[cfg(target_os = "macos")]
             Dialog::CreateLink(_) => Command::CreateLink.label(),
@@ -631,6 +636,8 @@ impl PawCommander {
         // The modal blocks file interactions while a concrete destination is being confirmed.
         egui::Modal::new(egui::Id::unique("file_dialog")).show(ctx, |ui| {
             let width: f32 = match &*dialog {
+                #[cfg(target_os = "macos")]
+                Dialog::TabGroups(_) => (ctx.content_rect().width() - 52.0).clamp(245.0, 540.0),
                 Dialog::BatchRename(_) | Dialog::ChangePermissions(_) => 605.0,
                 #[cfg(target_os = "macos")]
                 Dialog::EditCustomActions(_) | Dialog::RunCustomAction(_) | Dialog::ExternalEditors(_) => 605.0,
@@ -640,6 +647,8 @@ impl PawCommander {
             ui.heading(title);
             ui.add_space(12.0);
             match &mut *dialog {
+                #[cfg(target_os = "macos")]
+                Dialog::TabGroups(editor) => editor.show(ui, &self.panes[editor.pane]),
                 Dialog::TransferLimits { draft, endpoints } => {
                     super::transfer_limits::show_fields(ui, draft, endpoints);
                 }
@@ -868,6 +877,8 @@ impl PawCommander {
                 Dialog::BatchRename(editor) => editor.can_apply(),
                 Dialog::ChangePermissions(editor) => editor.can_apply(),
                 #[cfg(target_os = "macos")]
+                Dialog::TabGroups(editor) => editor.valid(&self.panes[editor.pane]),
+                #[cfg(target_os = "macos")]
                 Dialog::EditCustomActions(editor) => editor.can_save(),
                 #[cfg(target_os = "macos")]
                 Dialog::ExternalEditors(editors) => editors.valid(),
@@ -938,6 +949,8 @@ impl PawCommander {
             let submit_on_enter = match &*dialog {
                 Dialog::TransferLimits { .. } | Dialog::Trash { .. } | Dialog::BatchRename(_) | Dialog::ChangePermissions(_) | Dialog::CreateArchive { .. } | Dialog::ExtractArchive { .. } | Dialog::VerifyArchive { .. } | Dialog::ArchiveEdit { .. } => false,
                 #[cfg(target_os = "macos")]
+                Dialog::TabGroups(editor) => editor.submit,
+                #[cfg(target_os = "macos")]
                 Dialog::EditCustomActions(_) | Dialog::RunCustomAction(_) | Dialog::ConnectSmb(_) | Dialog::ExternalEditors(_) => false,
                 // The Enter that opens the dialog belongs to its sidebar control.
                 Dialog::WorkspaceName { .. } | Dialog::SelectionRule { .. } | Dialog::CreateChecksumManifest { .. } => !self.dialog_focus,
@@ -958,6 +971,12 @@ impl PawCommander {
         match dialog {
             Dialog::TransferLimits { draft, .. } => self.apply_transfer_limits(draft, ctx),
             Dialog::SelectionRule { .. } => unreachable!("rule handled above"),
+            #[cfg(target_os = "macos")]
+            Dialog::TabGroups(editor) => {
+                let pane = editor.pane;
+                editor.save(&mut self.panes[pane]);
+                ctx.request_repaint();
+            }
             #[cfg(target_os = "macos")]
             Dialog::EditCustomActions(editor) => {
                 self.settings.custom_actions = editor.into_templates();

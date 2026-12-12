@@ -12,6 +12,9 @@ pub struct TabDrop {
     pub source: usize,
     pub id: u64,
     pub destination: usize,
+    /// Explicit header target in the destination pane, including collapsed groups.
+    #[cfg(target_os = "macos")]
+    pub group: Option<u64>,
     /// Insertion slot in the destination before the source tab is removed.
     pub slot: usize,
 }
@@ -62,10 +65,32 @@ impl Strip {
     }
 }
 
+#[cfg(target_os = "macos")]
+struct GroupHeader {
+    pane: usize,
+    rect: Rect,
+    slot: usize,
+    id: u64,
+}
+
 #[derive(Default)]
-pub struct TabDropTargets(Vec<Strip>);
+pub struct TabDropTargets {
+    strips: Vec<Strip>,
+    #[cfg(target_os = "macos")]
+    headers: Vec<GroupHeader>,
+}
 
 impl TabDropTargets {
+    #[cfg(target_os = "macos")]
+    pub fn add_group(&mut self, pane: usize, rect: Rect, slot: usize, id: u64) {
+        self.headers.push(GroupHeader {
+            pane,
+            rect,
+            slot,
+            id,
+        });
+    }
+
     pub fn add_strip(
         &mut self,
         ui: &egui::Ui,
@@ -75,7 +100,7 @@ impl TabDropTargets {
         pinned_count: usize,
         tabs: Vec<(usize, Rect)>,
     ) {
-        self.0.push(Strip {
+        self.strips.push(Strip {
             pane,
             layer: ui.layer_id(),
             rect: rect.intersect(ui.clip_rect()),
@@ -87,7 +112,7 @@ impl TabDropTargets {
     }
 
     pub fn set_pane_rect(&mut self, ui: &egui::Ui, pane: usize, rect: Rect) {
-        if let Some(strip) = self.0.iter_mut().find(|s| s.pane == pane) {
+        if let Some(strip) = self.strips.iter_mut().find(|s| s.pane == pane) {
             strip.pane_rect = rect.intersect(ui.clip_rect());
         }
     }
@@ -106,13 +131,33 @@ impl TabDropTargets {
         }
         let pos = pos.filter(|_| enabled && focused)?;
         let layer = ctx.layer_id_at(pos);
-        let strip = self.0.iter().find(|s| {
+        let strip = self.strips.iter().find(|s| {
             Some(s.layer) == layer
                 && (s.rect.contains(pos) || (s.pane != drag.pane && s.pane_rect.contains(pos)))
         });
         let colors = Palette::from_ctx(ctx);
         let painter = ctx.layer_painter(LayerId::new(egui::Order::Tooltip, Id::unique("tab_drop")));
         let target = strip.map(|strip| {
+            #[cfg(target_os = "macos")]
+            if let Some(header) = self
+                .headers
+                .iter()
+                .find(|h| h.pane == strip.pane && h.rect.contains(pos))
+            {
+                painter.rect_stroke(
+                    header.rect,
+                    5,
+                    Stroke::new(2.0, colors.blue),
+                    StrokeKind::Inside,
+                );
+                return TabDrop {
+                    source: drag.pane,
+                    id: drag.id,
+                    destination: strip.pane,
+                    group: Some(header.id),
+                    slot: clamp_tab_slot(header.slot, drag.pinned, strip.pinned_count, strip.count),
+                };
+            }
             let slot = if strip.rect.contains(pos) {
                 let (slot, x) = strip.slot(pos);
                 let allowed = clamp_tab_slot(slot, drag.pinned, strip.pinned_count, strip.count);
@@ -140,6 +185,8 @@ impl TabDropTargets {
                 source: drag.pane,
                 id: drag.id,
                 destination: strip.pane,
+                #[cfg(target_os = "macos")]
+                group: None,
                 slot,
             }
         });

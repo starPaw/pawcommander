@@ -149,6 +149,8 @@ fn tab_moves_keep_the_tab_state_and_leave_both_panes_usable() {
     assert!(move_tab(
         &mut panes,
         TabDrop {
+            #[cfg(target_os = "macos")]
+            group: None,
             source: 0,
             id,
             destination: 0,
@@ -161,6 +163,8 @@ fn tab_moves_keep_the_tab_state_and_leave_both_panes_usable() {
     assert!(!move_tab(
         &mut panes,
         TabDrop {
+            #[cfg(target_os = "macos")]
+            group: None,
             source: 0,
             id,
             destination: 0,
@@ -172,6 +176,8 @@ fn tab_moves_keep_the_tab_state_and_leave_both_panes_usable() {
     assert!(move_tab(
         &mut panes,
         TabDrop {
+            #[cfg(target_os = "macos")]
+            group: None,
             source: 0,
             id,
             destination: 1,
@@ -188,6 +194,8 @@ fn tab_moves_keep_the_tab_state_and_leave_both_panes_usable() {
     assert!(move_tab(
         &mut panes,
         TabDrop {
+            #[cfg(target_os = "macos")]
+            group: None,
             source: 0,
             id: other_id,
             destination: 1,
@@ -218,6 +226,8 @@ fn tab_moves_respect_pin_group_boundaries_in_both_panes() {
     assert!(!move_tab(
         &mut panes,
         TabDrop {
+            #[cfg(target_os = "macos")]
+            group: None,
             source: 0,
             id: c,
             destination: 0,
@@ -228,6 +238,8 @@ fn tab_moves_respect_pin_group_boundaries_in_both_panes() {
     assert!(move_tab(
         &mut panes,
         TabDrop {
+            #[cfg(target_os = "macos")]
+            group: None,
             source: 0,
             id: a,
             destination: 0,
@@ -242,6 +254,8 @@ fn tab_moves_respect_pin_group_boundaries_in_both_panes() {
         assert!(move_tab(
             &mut panes,
             TabDrop {
+                #[cfg(target_os = "macos")]
+                group: None,
                 source: 0,
                 id,
                 destination: 1,
@@ -433,4 +447,63 @@ fn remote_tab_history_and_new_tab_keep_backend() {
     let duplicate = Tab::new(tab.path.clone(), &ctx);
     assert_eq!(duplicate.path, remote);
     assert_eq!(duplicate.address, remote.display());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn tab_groups_command_edits_only_the_active_pane_and_escape_discards_changes() {
+    let root = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let mut app = PawCommander::new(&cc, Some(root.path().into()));
+    app.action(Action::NewTab(1), &ctx);
+    let anchor = app.tab().id;
+    let frame = |app: &mut PawCommander, events| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(920., 700.),
+            )),
+            events,
+            ..Default::default()
+        };
+        ctx.run_test_ui(input, |ui| app.dialogs(ui.ctx()));
+    };
+    let key = |key| {
+        [true, false]
+            .map(|pressed| egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            })
+            .to_vec()
+    };
+    for keypress in [egui::Key::Escape, egui::Key::Enter] {
+        app.run_shortcut(Command::TabGroups, &ctx);
+        assert!(app.keyboard_blocked(&ctx));
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![egui::Event::Text("Desk".into())]);
+        frame(&mut app, key(keypress));
+        assert!(app.dialog.is_none());
+        assert_eq!(app.active, 1);
+        assert_eq!(app.tab().id, anchor);
+        assert!(app.panes[0].groups.is_empty());
+        assert_eq!(app.tab().group.is_some(), keypress == egui::Key::Enter);
+    }
+    app.run_shortcut(Command::DuplicateTab, &ctx);
+    assert_eq!(app.panes[1].tabs.len(), 3);
+    assert_eq!(app.tab().group, app.panes[1].tabs[1].group);
+    let group = app.tab().group.unwrap();
+    let mut storage = MemoryStorage::default();
+    eframe::App::save(&mut app, &mut storage);
+    let mut cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    cc.storage = Some(&storage);
+    let restored = PawCommander::new(&cc, None);
+    assert_eq!(restored.active, 1);
+    assert_eq!(restored.tab().group, Some(group));
+    assert_eq!(restored.panes[1].groups.len(), 1);
+    assert!(restored.panes[0].groups.is_empty());
 }

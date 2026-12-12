@@ -30,6 +30,8 @@ pub(super) struct Tab {
     pub(super) id: u64,
     pub(super) path: Location,
     pub(super) pinned: bool,
+    #[cfg(target_os = "macos")]
+    pub(super) group: Option<u64>,
     pub(super) address: String,
     pub(super) edit_address: bool,
     pub(super) focus_address: bool,
@@ -75,6 +77,8 @@ impl Tab {
             address: path.display().to_string(),
             path: path.clone(),
             pinned: false,
+            #[cfg(target_os = "macos")]
+            group: None,
             edit_address: false,
             focus_address: false,
             address_error: None,
@@ -121,6 +125,10 @@ impl Tab {
             .unwrap_or_else(|| home.to_path_buf().into());
         let mut tab = Self::new(path, ctx);
         tab.pinned = saved.pinned;
+        #[cfg(target_os = "macos")]
+        {
+            tab.group = saved.group;
+        }
         tab.sort = saved.sort;
         tab.descending = saved.descending;
         tab.browse_columns = saved.browse_columns;
@@ -144,6 +152,8 @@ impl Tab {
         TabSession {
             path: (&self.path).into(),
             pinned: self.pinned,
+            #[cfg(target_os = "macos")]
+            group: self.group,
             history: self.history.iter().map(SavedLocation::from).collect(),
             history_index: self.history_index,
             sort: self.sort,
@@ -745,10 +755,19 @@ impl Tab {
     }
 }
 
+pub(super) struct ClosedTab {
+    index: usize,
+    path: Location,
+    #[cfg(target_os = "macos")]
+    pub(super) group: Option<u64>,
+}
+
 pub(super) struct Pane {
+    #[cfg(target_os = "macos")]
+    pub(super) groups: Vec<super::tab_groups::Group>,
     pub(super) tabs: Vec<Tab>,
     pub(super) current: usize,
-    pub(super) closed_tabs: VecDeque<(usize, Location)>,
+    pub(super) closed_tabs: VecDeque<ClosedTab>,
     pub(super) tab_context_menu: Option<egui::Id>,
     pub(super) columns: column_view::Columns,
     #[cfg(target_os = "macos")]
@@ -763,6 +782,8 @@ impl Pane {
             tabs,
             current: 0,
             closed_tabs: VecDeque::new(),
+            #[cfg(target_os = "macos")]
+            groups: Vec::new(),
             tab_context_menu: None,
             columns: column_view::Columns::default(),
             #[cfg(target_os = "macos")]
@@ -781,12 +802,16 @@ impl Pane {
         }
         let mut pane = Self::new(tabs);
         pane.current = saved.current.min(pane.tabs.len() - 1);
+        #[cfg(target_os = "macos")]
+        pane.restore_groups(saved.groups);
         pane
     }
 
     pub(super) fn session(&self) -> PaneSession {
         PaneSession {
             tabs: self.tabs.iter().map(Tab::session).collect(),
+            #[cfg(target_os = "macos")]
+            groups: self.groups.clone(),
             current: self.current,
         }
     }
@@ -806,6 +831,8 @@ impl Pane {
         } else if slot <= self.current {
             self.current += 1;
         }
+        #[cfg(target_os = "macos")]
+        self.arrange_groups();
     }
 
     pub(super) fn can_close_tab(&self, index: usize) -> bool {
@@ -818,7 +845,14 @@ impl Pane {
             if self.closed_tabs.len() == Self::MAX_CLOSED_TABS {
                 self.closed_tabs.pop_front();
             }
-            self.closed_tabs.push_back((index, tab.path));
+            self.closed_tabs.push_back(ClosedTab {
+                index,
+                path: tab.path,
+                #[cfg(target_os = "macos")]
+                group: tab.group,
+            });
+            #[cfg(target_os = "macos")]
+            self.arrange_groups();
         }
     }
 
@@ -826,14 +860,22 @@ impl Pane {
         self.tab_mut().address_completion.suspend();
         self.tabs.insert(index, tab);
         self.current = index;
+        #[cfg(target_os = "macos")]
+        self.arrange_groups();
     }
 
     pub(super) fn reopen_tab(&mut self, ctx: &egui::Context) -> bool {
-        let Some((index, path)) = self.closed_tabs.pop_back() else {
+        let Some(closed) = self.closed_tabs.pop_back() else {
             return false;
         };
-        let slot = index.clamp(self.pinned_count(), self.tabs.len());
-        self.insert_selected_tab(slot, Tab::new(path, ctx));
+        let slot = closed.index.clamp(self.pinned_count(), self.tabs.len());
+        let tab = Tab::new(closed.path, ctx);
+        #[cfg(target_os = "macos")]
+        let tab = Tab {
+            group: closed.group,
+            ..tab
+        };
+        self.insert_selected_tab(slot, tab);
         true
     }
 
@@ -865,6 +907,8 @@ pub(super) fn move_tab(panes: &mut [Pane], drop: TabDrop, ctx: &egui::Context) -
         id,
         destination,
         slot,
+        #[cfg(target_os = "macos")]
+        group,
     } = drop;
     let Some(index) = panes[source].tabs.iter().position(|tab| tab.id == id) else {
         return false;
@@ -876,11 +920,32 @@ pub(super) fn move_tab(panes: &mut [Pane], drop: TabDrop, ctx: &egui::Context) -
         destination_pane.pinned_count(),
         destination_pane.tabs.len(),
     );
-    if source == destination && (slot == index || slot == index + 1) {
+    #[cfg(target_os = "macos")]
+    if let Some(id) = group
+        && !destination_pane.has_group(id)
+    {
         return false;
     }
+    if source == destination && (slot == index || slot == index + 1) {
+        #[cfg(target_os = "macos")]
+        if group.is_some() && group != destination_pane.tabs[index].group {
+            let pane = &mut panes[source];
+            pane.tabs[index].group = group;
+            pane.select_tab(index);
+            pane.arrange_groups();
+            ctx.request_repaint();
+            return true;
+        }
+        return false;
+    }
+    #[cfg(target_os = "macos")]
+    let group = group.or_else(|| {
+        destination_pane.group_for_drop(slot, &panes[source].tabs[index], source == destination)
+    });
     panes[destination].tab_mut().address_completion.suspend();
     let tab = panes[source].remove_tab(index);
+    #[cfg(target_os = "macos")]
+    let tab = Tab { group, ..tab };
     let slot = slot.saturating_sub(usize::from(source == destination && index < slot));
     let pane = &mut panes[destination];
     let slot = slot.min(pane.tabs.len());
@@ -889,6 +954,13 @@ pub(super) fn move_tab(panes: &mut [Pane], drop: TabDrop, ctx: &egui::Context) -
     if panes[source].tabs.is_empty() {
         let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
         panes[source].tabs.push(Tab::new(home.into(), ctx));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        panes[destination].arrange_groups();
+        if source != destination {
+            panes[source].arrange_groups();
+        }
     }
     ctx.request_repaint();
     true

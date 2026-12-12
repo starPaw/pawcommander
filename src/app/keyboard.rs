@@ -53,6 +53,11 @@ impl PawCommander {
             }
             Command::NewTab => Action::NewTab(self.active),
             Command::CloseTab => Action::CloseTab(self.active, self.panes[self.active].current),
+            #[cfg(target_os = "macos")]
+            Command::TabGroups => Action::TabGroup(
+                self.active,
+                super::tab_groups::Operation::Edit(self.tab().id),
+            ),
             Command::TogglePinTab => {
                 Action::TogglePinTab(self.active, self.panes[self.active].current)
             }

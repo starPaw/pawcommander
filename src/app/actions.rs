@@ -182,6 +182,8 @@ pub(super) enum Action {
     NewTab(usize),
     CloseTab(usize, usize),
     TogglePinTab(usize, usize),
+    #[cfg(target_os = "macos")]
+    TabGroup(usize, super::tab_groups::Operation),
     DuplicateTab(usize, usize),
     ReopenTab(usize),
     Copy(bool),
@@ -679,9 +681,17 @@ impl PawCommander {
                 self.panes[i].close_tab(t);
             }
             Action::TogglePinTab(i, t) => self.panes[i].toggle_pin(t),
+            #[cfg(target_os = "macos")]
+            Action::TabGroup(i, op) => self.tab_group_action(i, op, ctx),
             Action::DuplicateTab(i, t) => {
                 let pane = &mut self.panes[i];
                 let tab = Tab::new(pane.tabs[t].path.clone(), ctx);
+                #[cfg(target_os = "macos")]
+                let tab = {
+                    let mut duplicate = tab;
+                    duplicate.group = pane.tabs[t].group;
+                    duplicate
+                };
                 let slot = (t + 1).max(pane.pinned_count());
                 pane.insert_selected_tab(slot, tab);
                 self.active = i;
