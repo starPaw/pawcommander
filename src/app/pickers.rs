@@ -145,6 +145,10 @@ impl PawCommander {
                 }
                 Command::OpenEmbeddedTerminal => crate::terminal::available(&tab.path),
                 #[cfg(target_os = "macos")]
+                Command::OpenLinkedZsh => {
+                    tab.path.local().is_some_and(std::path::Path::is_absolute)
+                }
+                #[cfg(target_os = "macos")]
                 Command::CustomActions => tab.path.local().is_some() && has_selection,
                 Command::CopyToPane | Command::MoveToPane => {
                     idle && writable

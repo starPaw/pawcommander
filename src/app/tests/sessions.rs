@@ -21,6 +21,29 @@ fn language_settings_preserve_legacy_preferences_and_round_trip() {
     }
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn linked_zsh_restores_only_the_last_local_folder_without_starting_a_shell() {
+    use std::os::unix::ffi::OsStringExt as _;
+
+    let root = tempfile::tempdir().unwrap();
+    let mut cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+    let mut app = PawCommander::new(&cc, Some(root.path().to_owned()));
+    let folder = root
+        .path()
+        .join(std::ffi::OsString::from_vec(b"folder: \xff".to_vec()));
+    app.last_linked_folder = Some(folder.clone());
+    let mut storage = MemoryStorage::default();
+    eframe::App::save(&mut app, &mut storage);
+    let saved: crate::app::SavedPath =
+        eframe::get_value(&storage, PawCommander::LINKED_FOLDER_KEY).unwrap();
+    assert_eq!(saved.into_path().as_ref(), Some(&folder));
+    cc.storage = Some(&storage);
+    let restored = PawCommander::new(&cc, Some(root.path().to_owned()));
+    assert_eq!(restored.last_linked_folder, Some(folder));
+    assert!(restored.embedded_terminal.is_none());
+}
+
 #[test]
 fn settings_round_trip_shortcut_profile_and_overrides() {
     let mut storage = MemoryStorage::default();

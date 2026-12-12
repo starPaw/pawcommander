@@ -159,6 +159,8 @@ pub(super) enum Action {
     BookmarkSlot(u8),
     Open(usize, Location),
     OpenInZed(usize, Location),
+    #[cfg(target_os = "macos")]
+    OpenLinkedZsh(usize),
     OpenTerminal(Location),
     OpenEmbeddedTerminal(Location),
     #[cfg(target_os = "macos")]
@@ -641,6 +643,8 @@ impl PawCommander {
             Action::OpenExternalEditor(path) => self.open_external_editor(path, ctx),
             #[cfg(target_os = "macos")]
             Action::ConfigureExternalEditors => self.configure_external_editors(ctx),
+            #[cfg(target_os = "macos")]
+            Action::OpenLinkedZsh(pane) => self.open_linked_zsh(pane, ctx),
             Action::OpenTerminal(folder) => {
                 if !crate::terminal::available(&folder) {
                     return;
@@ -975,6 +979,35 @@ impl PawCommander {
                     crate::i18n::terminal::open_error(&folder, &OpenError::StartWorker(error)),
                     true,
                 ));
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn open_linked_zsh(&mut self, pane: usize, ctx: &egui::Context) {
+        let folder = &self.panes[pane].tab().path;
+        let Some(path) = folder.local().filter(|path| path.is_absolute()) else {
+            return;
+        };
+        if let Some(terminal) = self
+            .embedded_terminal
+            .as_mut()
+            .filter(|terminal| !terminal.finished())
+        {
+            if terminal.relink(ctx) {
+                self.active = pane;
+            } else {
+                self.notice = Some((crate::i18n::text!("Уже открыт другой терминал. Закройте его, когда закончите работу, чтобы открыть связанную zsh.").into(), false));
+            }
+            return;
+        }
+        match crate::terminal::embedded::Panel::linked(path, ctx) {
+            Ok(terminal) => {
+                self.active = pane;
+                self.embedded_terminal = Some(terminal);
+            }
+            Err(error) => {
+                self.notice = Some((crate::i18n::terminal::embedded_error(folder, &error), true));
             }
         }
     }

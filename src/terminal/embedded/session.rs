@@ -1,3 +1,4 @@
+use super::link;
 use super::{palette, Location};
 use crate::terminal::{macos::ssh_command, pty::Pty, PtySpawnError, SshCommandError};
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
@@ -119,6 +120,7 @@ impl EventListener for Events {
 type Terminal = Arc<FairMutex<Term<Events>>>;
 
 pub(super) struct Session {
+    pub(super) link: Option<link::Link>,
     pub(super) terminal: Terminal,
     pub(super) state: State,
     worker: Option<JoinHandle<()>>,
@@ -135,6 +137,31 @@ impl Session {
     pub(super) fn start_with(
         ctx: &egui::Context,
         start: impl FnOnce() -> Result<Command, SessionError> + Send + 'static,
+    ) -> Result<Self, SessionError> {
+        Self::start_worker(ctx, start, None)
+    }
+
+    pub(super) fn linked(
+        folder: std::path::PathBuf,
+        ctx: &egui::Context,
+    ) -> Result<Self, SessionError> {
+        Self::start_worker(
+            ctx,
+            move || {
+                // Fixed system shell and private ZDOTDIR. Normal sessions keep their own startup files.
+                let mut command = Command::new("/bin/zsh");
+                command.arg("-di").current_dir(folder);
+                locale(&mut command);
+                Ok(command)
+            },
+            Some(link::Link::new()),
+        )
+    }
+
+    fn start_worker(
+        ctx: &egui::Context,
+        start: impl FnOnce() -> Result<Command, SessionError> + Send + 'static,
+        link: Option<link::Link>,
     ) -> Result<Self, SessionError> {
         let (wake, read_wake) = UnixStream::pair().map_err(SessionError::Control)?;
         wake.set_nonblocking(true).map_err(SessionError::Control)?;
@@ -163,6 +190,7 @@ impl Session {
         let worker_terminal = terminal.clone();
         let worker_control = control.clone();
         let ctx = ctx.clone();
+        let wire = link.as_ref().map(link::Link::wire);
         let worker = std::thread::Builder::new()
             .name("pawcommander-pty".into())
             .spawn(move || {
@@ -175,12 +203,23 @@ impl Session {
                         .env("TERM", "xterm-256color")
                         .env("COLORTERM", "truecolor")
                         .env("TERM_PROGRAM", "PawCommander");
+                    let mut bridge = wire
+                        .map(|shared| link::Bridge::install(&mut command, shared))
+                        .transpose()
+                        .map_err(SessionError::Control)?;
                     let mut pty =
                         Pty::spawn(command, requested_size).map_err(SessionError::Spawn)?;
                     let _ = send.send(State::Running);
                     ctx.request_repaint();
-                    run(&mut pty, read_wake, &worker_control, &worker_terminal, &ctx)
-                        .map_err(SessionError::Communication)
+                    run(
+                        &mut pty,
+                        read_wake,
+                        &worker_control,
+                        &worker_terminal,
+                        &ctx,
+                        bridge.as_mut(),
+                    )
+                    .map_err(SessionError::Communication)
                 })()
                 .unwrap_or_else(State::Failed);
                 let _ = send.send(state);
@@ -189,6 +228,7 @@ impl Session {
             .map_err(SessionError::StartWorker)?;
         Ok(Self {
             terminal,
+            link,
             state: State::Starting,
             worker: Some(worker),
             states,
@@ -217,6 +257,10 @@ impl Session {
 
     pub(super) fn input(&self, bytes: &[u8]) -> bool {
         self.control.enqueue(bytes)
+    }
+
+    pub(super) fn wake(&self) {
+        self.control.wake();
     }
 
     pub(super) fn resize(&mut self, size: Size) {
@@ -260,6 +304,16 @@ impl Drop for Session {
     }
 }
 
+fn locale(shell: &mut Command) {
+    // A GUI launch can lack the locale Terminal.app normally sets up.
+    if ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .all(|name| std::env::var_os(name).is_none_or(|value| value.is_empty()))
+    {
+        shell.env("LC_CTYPE", "UTF-8");
+    }
+}
+
 fn command(folder: &Location) -> Result<Command, SessionError> {
     match folder {
         Location::Local(path) => {
@@ -268,13 +322,7 @@ fn command(folder: &Location) -> Result<Command, SessionError> {
                 .unwrap_or_else(|| "/bin/zsh".into());
             let mut shell = Command::new(shell);
             shell.arg("-i").current_dir(path);
-            // A GUI launch can lack the locale Terminal.app normally sets up.
-            if ["LC_ALL", "LC_CTYPE", "LANG"]
-                .iter()
-                .all(|name| std::env::var_os(name).is_none_or(|value| value.is_empty()))
-            {
-                shell.env("LC_CTYPE", "UTF-8");
-            }
+            locale(&mut shell);
             Ok(shell)
         }
         Location::Sftp { endpoint, path } => ssh_command(endpoint, path).map_err(SessionError::Ssh),
@@ -325,6 +373,7 @@ fn run(
     control: &Control,
     terminal: &Terminal,
     ctx: &egui::Context,
+    mut bridge: Option<&mut link::Bridge>,
 ) -> io::Result<State> {
     let mut parser = Processor::new();
     let mut readable = true;
@@ -335,6 +384,9 @@ fn run(
             }
             parser.stop_sync(&mut *terminal.lock());
             return Ok(State::Exited(status));
+        }
+        if let Some(bridge) = bridge.as_deref_mut() {
+            bridge.poll(ctx);
         }
         let resize = control.requests.lock().unwrap().resize.take();
         if let Some(size) = resize {

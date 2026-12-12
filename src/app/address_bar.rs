@@ -134,6 +134,14 @@ pub(super) fn address_bar(
                                                     actions.push(Action::OpenEmbeddedTerminal((*path).clone()));
                                                     ui.close();
                                                 }
+                                                #[cfg(target_os = "macos")]
+                                                if path.local().is_some_and(std::path::Path::is_absolute) &&
+                                                    ui.button(crate::shortcuts::Command::OpenLinkedZsh.label())
+                                                        .on_hover_text(crate::i18n::text!("Локальная zsh без пользовательских настроек. Смена папки ждёт пустой строки ввода. При включении приоритет у активной панели."))
+                                                        .clicked() {
+                                                    actions.push(Action::OpenLinkedZsh(index));
+                                                    ui.close();
+                                                }
                                                 if ui
                                                     .button(
                                                         crate::shortcuts::Command::OpenTerminal

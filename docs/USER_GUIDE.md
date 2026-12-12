@@ -481,6 +481,14 @@ On macOS, choose **Open Embedded Terminal** from the same folder menu or from th
 
 Drag the panel's top edge to resize the terminal and its PTY. Use the trackpad or wheel to scroll through output, drag to select text, and use `Cmd+C` or `Cmd+V` to copy or paste. `Ctrl+C` goes to the terminal session. **Close Terminal** ends the managed session and closes the panel. When the shell exits, its output stays available until you close the panel or open a new session.
 
+### Link a local zsh session to a pane
+
+On macOS, choose **Open Linked Local zsh** from the current folder's menu or the command palette. This starts the system zsh without your personal startup files. If you already have a different terminal open, finish your work and close it first. PawCommander leaves its input and running jobs alone.
+
+**Link to active pane** starts on. Opening a local folder or switching tabs sets the requested working folder. The shell waits for an empty primary prompt and applies only the latest request. You can finish typing and run a command in its original folder. Changes made inside zsh, such as `cd`, update the active pane at the next prompt. An SFTP tab, an archive or the flat file view pauses the link. The header shows the working folder and any pending change.
+
+Turn the checkbox off to browse independently and cancel a pending change. Turning it back on uses the active local pane. If zsh cannot enter a folder, the shell stays in its previous folder. Choose a different folder or toggle the link to retry. The saved profile remembers the last confirmed local folder. Opening the application never starts a shell or replays commands.
+
 ## Accessibility
 
 Open **Settings → Accessibility** to choose an interface scale from 90% to 150% or enable high contrast. Both choices are saved. `Cmd/Ctrl+=` and `Cmd/Ctrl+-` change the scale, and `Cmd/Ctrl+0` resets it to 100%.
