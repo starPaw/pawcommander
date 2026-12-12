@@ -102,6 +102,8 @@ pub(super) enum ComparisonResponse {
     #[cfg(target_os = "macos")]
     RevealItem(Location),
     #[cfg(target_os = "macos")]
+    ApplyFinderTags(Box<crate::vfs::collections::finder_tags::Plan>),
+    #[cfg(target_os = "macos")]
     OfflineSftp(Box<super::offline_sftp::Command>),
     #[cfg(target_os = "macos")]
     OpenVolume(std::path::PathBuf),
@@ -400,6 +402,7 @@ impl PawCommander {
                 self.enqueue_project_cleanup(*plan, ctx)
             }
             ComparisonResponse::RevealItem(path) => self.reveal_search_result(path, ctx),
+            ComparisonResponse::ApplyFinderTags(plan) => self.apply_finder_tags(*plan, ctx),
             ComparisonResponse::OfflineSftp(command) => self.offline_action(*command, ctx),
             ComparisonResponse::OpenVolume(path) => {
                 self.action(super::Action::Navigate(self.active, path.into()), ctx)

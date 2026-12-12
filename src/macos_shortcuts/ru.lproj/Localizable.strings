@@ -1,0 +1,8 @@
+"Calculate SHA-256 with PawCommander" = "Вычислить SHA-256 в PawCommander";
+"Compare Files with PawCommander" = "Сравнить файлы в PawCommander";
+"File" = "Файл";
+"First file" = "Первый файл";
+"Second file" = "Второй файл";
+"Choose a readable regular file." = "Выберите доступный для чтения обычный файл.";
+"The file changed during verification." = "Файл изменился во время проверки.";
+"Choose a file up to 2 GiB." = "Выберите файл размером до 2 ГиБ.";

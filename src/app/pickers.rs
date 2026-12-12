@@ -99,9 +99,16 @@ impl PawCommander {
                 #[cfg(target_os = "macos")]
                 Command::FileShelf => idle,
                 #[cfg(target_os = "macos")]
-                Command::Activity => true,
+                Command::Activity | Command::MenuBar => true,
                 #[cfg(target_os = "macos")]
                 Command::AddToShelf => idle && writable && has_selection,
+                #[cfg(target_os = "macos")]
+                Command::ShareItems => {
+                    idle && self.sharing.is_none()
+                        && has_selection
+                        && tab.path.local().is_some()
+                        && selected.iter().all(|item| item.local().is_some())
+                }
                 Command::QuickLook => can_quick_look,
                 Command::RestoreSelection => tab.previous_selection.is_some(),
                 Command::NewFolder => idle && writable,

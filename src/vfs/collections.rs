@@ -1,4 +1,5 @@
 //! App-owned collections and a root-relative exchange format for macOS.
+pub(crate) mod finder_tags;
 mod reference;
 pub(crate) use reference::volume_uuid;
 #[cfg(test)]

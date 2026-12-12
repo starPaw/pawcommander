@@ -282,6 +282,8 @@ impl PawCommander {
             ),
             #[cfg(target_os = "macos")]
             activity: super::activity::Feed::load(cc.storage),
+            #[cfg(target_os = "macos")]
+            menu_bar: super::menu_bar::MenuBar::load(cc.storage),
             clipboard: None,
             system_clipboard: SystemClipboard::new(cc),
             dialog: None,
@@ -331,6 +333,8 @@ impl PawCommander {
             webdav: None,
             connection: None,
             native_drag: Default::default(),
+            #[cfg(target_os = "macos")]
+            sharing: None,
             application_job: None,
             #[cfg(target_os = "macos")]
             system_open_jobs: Vec::new(),

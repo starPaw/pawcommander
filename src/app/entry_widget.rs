@@ -531,6 +531,14 @@ pub(super) fn entry_widget(
             }
             #[cfg(target_os = "macos")]
             if path.local().is_some()
+                && ui.add_enabled(idle && !tab.selected.is_empty(), egui::Button::new(crate::i18n::text!("Поделиться или AirDrop…"))).clicked()
+            {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::Shortcut(crate::shortcuts::Command::ShareItems));
+                ui.close();
+            }
+            #[cfg(target_os = "macos")]
+            if path.local().is_some()
                 && ui.button(crate::i18n::text!("Пользовательские действия…")).clicked()
             {
                 actions.push(Action::Focus(pane));
@@ -571,6 +579,12 @@ pub(super) fn entry_widget(
             {
                 actions.push(Action::Focus(pane));
                 actions.push(Action::CreateLink);
+                ui.close();
+            }
+            #[cfg(target_os = "macos")]
+            if path.local().is_some() && ui.button(crate::i18n::text!("Теги Finder…")).clicked() {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::FinderTags(path.clone()));
                 ui.close();
             }
             for (label, action, enabled) in [

@@ -1845,10 +1845,18 @@ impl PawCommander {
         if let Some(notice) = application_notice {
             #[cfg(target_os = "macos")]
             if !notice.1
-                && let Some(super::actions::ApplicationJob::Zed { path, activity, .. }) =
-                    &self.application_job
+                && let Some(super::actions::ApplicationJob::Zed {
+                    path,
+                    activity,
+                    document,
+                    ..
+                }) = &self.application_job
             {
-                activity.record(super::activity::Kind::Opened, path);
+                if *document && let Some(local) = path.local() {
+                    activity.opened(local);
+                } else {
+                    activity.record(super::activity::Kind::Opened, path);
+                }
             }
             self.notice = Some(notice);
             self.application_job = None;

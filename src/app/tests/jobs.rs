@@ -2037,3 +2037,34 @@ mod multi_copy {
             .all(|target| fs::read_dir(target.path()).unwrap().count() == 0));
     }
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn menu_bar_counts_only_real_transfers_and_updates_when_waiting_work_is_removed() {
+    let temp = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let mut app = PawCommander::new(&cc, Some(temp.path().to_owned()));
+    let _hold = hold_queue(&mut app);
+    assert_eq!(app.menu_bar_transfer_count(), 0);
+    app.start_transfer(
+        &ctx,
+        "copy",
+        vec![temp.path().join("input").into()],
+        temp.path().join("out").into(),
+        TransferKind::Copy,
+        false,
+    );
+    assert_eq!(app.jobs.pending.len(), 1);
+    assert_eq!(app.menu_bar_transfer_count(), 1);
+    let (_send, events) = mpsc::channel();
+    app.jobs.current.as_mut().unwrap().transfer = Some(TransferInteraction {
+        events,
+        conflict: None,
+        can_pause: false,
+    });
+    assert_eq!(app.menu_bar_transfer_count(), 2);
+    app.remove_pending_job(0);
+    assert_eq!(app.menu_bar_transfer_count(), 1);
+    assert!(!temp.path().join("out").exists());
+}

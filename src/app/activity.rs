@@ -23,6 +23,7 @@ pub(crate) enum Kind {
     Copied,
     Replaced,
     ArchiveUpdated,
+    FinderTagsChanged,
     Restored,
     VersionRestored,
     Renamed,
@@ -31,6 +32,7 @@ pub(crate) enum Kind {
 
 #[derive(Clone)]
 struct Entry {
+    opened_file: bool,
     time: i64,
     kind: Kind,
     path: PathBuf,
@@ -39,6 +41,8 @@ struct Entry {
 
 #[derive(Serialize, Deserialize)]
 struct StoredEntry {
+    #[serde(default)]
+    opened_file: bool,
     time: i64,
     kind: Kind,
     path: SavedPath,
@@ -68,6 +72,7 @@ impl Entry {
             None => None,
         };
         (valid(&path) && chrono::DateTime::from_timestamp(item.time, 0).is_some()).then_some(Self {
+            opened_file: item.opened_file,
             time: item.time,
             kind: item.kind,
             path,
@@ -77,6 +82,7 @@ impl Entry {
 
     fn stored(&self) -> StoredEntry {
         StoredEntry {
+            opened_file: self.opened_file,
             time: self.time,
             kind: self.kind,
             path: self.path.as_path().into(),
@@ -94,12 +100,12 @@ pub(crate) struct Writer(Weak<Entries>);
 
 impl Writer {
     pub(in crate::app) fn opened(&self, path: &Path) {
-        self.append(Kind::Opened, path, None);
+        self.append(Kind::Opened, path, None, true);
     }
 
     pub(crate) fn record(&self, kind: Kind, target: &Location) {
         if let Location::Local(path) = target {
-            self.append(kind, path, None);
+            self.append(kind, path, None, false);
         }
     }
 
@@ -107,11 +113,11 @@ impl Writer {
         if let (Location::Local(source), Location::Local(target)) = (source, target)
             && source != target
         {
-            self.append(kind, target, Some(source));
+            self.append(kind, target, Some(source), false);
         }
     }
 
-    fn append(&self, kind: Kind, path: &Path, from: Option<&Path>) {
+    fn append(&self, kind: Kind, path: &Path, from: Option<&Path>, opened_file: bool) {
         let Some(entries) = self.0.upgrade() else {
             return;
         };
@@ -119,6 +125,7 @@ impl Writer {
             return;
         }
         let entry = Entry {
+            opened_file,
             time: chrono::Utc::now().timestamp(),
             kind,
             path: path.into(),
@@ -198,6 +205,26 @@ impl Feed {
         }
     }
 
+    pub(super) fn recent_files(&self, limit: usize) -> Option<Vec<PathBuf>> {
+        if !self.enabled {
+            return None;
+        }
+        let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        let mut files = Vec::new();
+        for entry in entries.iter() {
+            if files.len() == limit {
+                break;
+            }
+            if entry.opened_file
+                && entry.kind == Kind::Opened
+                && entry.path.file_name().is_some()
+                && !files.contains(&entry.path)
+            {
+                files.push(entry.path.clone());
+            }
+        }
+        Some(files)
+    }
     fn snapshot(&self) -> VecDeque<Entry> {
         self.entries
             .lock()

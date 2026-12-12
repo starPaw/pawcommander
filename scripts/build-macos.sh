@@ -12,6 +12,11 @@ target_dir="$project_dir/target"
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
 cd "$project_dir"
 
+if [[ -e "$app_dir/Contents/PlugIns/PawCommanderShortcuts.appex" || -L "$app_dir/Contents/PlugIns/PawCommanderShortcuts.appex" ]]; then
+  echo 'An existing Shortcuts extension is in PlugIns. Use a clean output directory to avoid packaging it twice.' >&2
+  exit 1
+fi
+
 cargo build --release --locked --target-dir "$target_dir"
 
 # Extract the package version without requiring Python or another packaging tool.
@@ -70,9 +75,19 @@ STRINGS
 
 plutil -lint "$app_dir/Contents/Info.plist"
 plutil -lint "$app_dir/Contents/Resources/ru.lproj/InfoPlist.strings"
+# App Intents are provided by full Xcode. The base app also builds with
+# Command Line Tools alone, including for systems older than macOS 13.
+if xcrun --find appintentsmetadataprocessor >/dev/null 2>&1; then
+  python3 "$project_dir/scripts/build-shortcuts.py" "$app_dir"
+elif [[ -e "$app_dir/Contents/Extensions/PawCommanderShortcuts.appex" ]]; then
+  echo 'The existing bundle includes Shortcuts. Select Xcode or use a clean output directory.' >&2
+  exit 1
+else
+  echo 'App Intents tools unavailable. Building without Shortcuts.' >&2
+fi
 if command -v codesign >/dev/null 2>&1; then
   codesign --force --sign - "$app_dir"
-  codesign --verify "$app_dir"
+  codesign --verify --deep --strict "$app_dir"
 fi
 
 printf 'Created %s\n' "$app_dir"

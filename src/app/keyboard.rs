@@ -128,12 +128,16 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             Command::FileShelf => return self.toggle_file_shelf(),
             #[cfg(target_os = "macos")]
+            Command::MenuBar => return self.toggle_menu_bar(ctx),
+            #[cfg(target_os = "macos")]
             Command::Activity => {
                 self.activity.open = true;
                 return;
             }
             #[cfg(target_os = "macos")]
             Command::AddToShelf => return self.add_to_shelf(),
+            #[cfg(target_os = "macos")]
+            Command::ShareItems => return self.begin_share(ctx),
             Command::OtherPane => {
                 if self.settings.split {
                     let previous_focus = self.tab().focused_cursor(ctx);

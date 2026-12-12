@@ -46,6 +46,7 @@ pub(super) enum ApplicationJob {
     #[cfg(target_os = "macos")]
     Zed {
         path: Location,
+        document: bool,
         activity: super::activity::Writer,
         result: mpsc::Receiver<Result<crate::zed::OpenRequest, crate::zed::OpenError>>,
     },
@@ -240,6 +241,8 @@ pub(super) enum Action {
     #[cfg(target_os = "macos")]
     Collections(Option<egui::Id>),
     #[cfg(target_os = "macos")]
+    FinderTags(Location),
+    #[cfg(target_os = "macos")]
     SyncFolders(Option<egui::Id>),
     #[cfg(target_os = "macos")]
     MergeFolders(Option<egui::Id>),
@@ -380,7 +383,14 @@ impl PawCommander {
             let target = path.clone();
             match spawn_application(ctx, move |report| report(zed::open(&target, text_only))) {
                 Ok(result) => {
+                    let document = path.local().is_some()
+                        && self
+                            .tab()
+                            .entries
+                            .iter()
+                            .any(|e| e.path == path && !e.is_dir);
                     self.application_job = Some(ApplicationJob::Zed {
+                        document,
                         path,
                         result,
                         activity: self.activity.writer(),
@@ -983,6 +993,8 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             Action::Collections(return_focus) => self.open_collections(return_focus, ctx),
             #[cfg(target_os = "macos")]
+            Action::FinderTags(path) => self.open_finder_tags(path, ctx),
+            #[cfg(target_os = "macos")]
             Action::SyncFolders(return_focus) => self.open_folder_sync(return_focus, ctx),
             #[cfg(target_os = "macos")]
             Action::MergeFolders(return_focus) => self.open_folder_merge(return_focus, ctx),
@@ -1505,8 +1517,11 @@ impl PawCommander {
                 ) || (matches!(action, Action::Shortcut(Command::VerifyArchive))
                     && !tab.path.is_archive());
             #[cfg(target_os = "macos")]
-            let acts_on_selection =
-                acts_on_selection || matches!(action, Action::Shortcut(Command::AddToShelf));
+            let acts_on_selection = acts_on_selection
+                || matches!(
+                    action,
+                    Action::Shortcut(Command::AddToShelf | Command::ShareItems)
+                );
             if acts_on_selection
                 && !tab
                     .cursor

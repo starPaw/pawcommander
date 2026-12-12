@@ -1,3 +1,5 @@
+mod finder_tags;
+
 use super::{
     comparison::{
         show_progress_with_stop, ComparisonBody, ComparisonDialog, ComparisonResponse, Phase,
@@ -36,6 +38,8 @@ enum NameEdit {
 pub(super) struct CollectionsDialog {
     root: Option<Location>,
     selection: Vec<Location>,
+    finder: Option<Box<finder_tags::Editor>>,
+    direct_finder: bool,
     active: Option<usize>,
     selected: Option<usize>,
     states: Vec<Option<Unavailable>>,
@@ -56,6 +60,8 @@ impl CollectionsDialog {
         Self {
             root,
             selection,
+            finder: None,
+            direct_finder: false,
             active: None,
             selected: None,
             states: Vec::new(),
@@ -74,6 +80,9 @@ impl CollectionsDialog {
 
     pub(super) fn poll(&mut self) {
         self.work.poll();
+        if let Some(editor) = &mut self.finder {
+            editor.poll();
+        }
     }
 
     pub(super) fn show(
@@ -81,6 +90,27 @@ impl CollectionsDialog {
         ctx: &egui::Context,
         catalog: &mut Catalog,
     ) -> ComparisonResponse {
+        if let Some(editor) = &mut self.finder {
+            return match editor.show(ctx, catalog) {
+                finder_tags::Response::Open => ComparisonResponse::Open,
+                finder_tags::Response::Apply(plan) => ComparisonResponse::ApplyFinderTags(plan),
+                finder_tags::Response::Imported(tags) => {
+                    self.finder = None;
+                    self.tags = tags;
+                    self.notice =
+                        Some((text!("Имена Finder добавлены в коллекцию.").into(), false));
+                    ComparisonResponse::Open
+                }
+                finder_tags::Response::Back => {
+                    self.finder = None;
+                    if self.direct_finder {
+                        ComparisonResponse::Close
+                    } else {
+                        ComparisonResponse::Open
+                    }
+                }
+            };
+        }
         if let Some(path) = self.accept_result(catalog) {
             return ComparisonResponse::RevealItem(path);
         }
@@ -102,6 +132,14 @@ impl CollectionsDialog {
                         }
                     }
                     ui.add_enabled_ui(!running, |ui| {
+                        if let [Location::Local(path)] = self.selection.as_slice()
+                            && ui
+                                .button(text!("Теги Finder выделенного объекта…"))
+                                .clicked()
+                        {
+                            self.finder =
+                                Some(Box::new(finder_tags::Editor::selection(path.clone(), ctx)));
+                        }
                         self.show_groups(ui, catalog);
                         if let Some(index) = self.active {
                             self.show_members(ui, catalog, index);
@@ -284,7 +322,7 @@ impl CollectionsDialog {
         )
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, label));
         self.show_rows(ui, group, index);
-        self.show_member_editor(ui, group);
+        self.show_member_editor(ui, group, index);
     }
 
     fn show_rows(&mut self, ui: &mut egui::Ui, group: &Collection, index: usize) {
@@ -360,7 +398,7 @@ impl CollectionsDialog {
             });
     }
 
-    fn show_member_editor(&mut self, ui: &mut egui::Ui, group: &mut Collection) {
+    fn show_member_editor(&mut self, ui: &mut egui::Ui, group: &mut Collection, index: usize) {
         let Some(row) = self.selected else { return };
         let member = &group.members[row];
         let path = member.last_path().unwrap_or_default();
@@ -404,6 +442,24 @@ impl CollectionsDialog {
                         Ok(ResultView::Reveal(Location::Local(path)))
                     },
                 );
+            }
+            let saved = self.tags == group.members[row].tags.join(", ");
+            if ui
+                .add_enabled(
+                    can_open && saved,
+                    egui::Button::new(text!("Теги Finder и коллекция…")),
+                )
+                .on_disabled_hover_text(text!(
+                    "Проверьте доступность объекта и сохраните изменения тегов коллекции."
+                ))
+                .clicked()
+            {
+                self.finder = Some(Box::new(finder_tags::Editor::member(
+                    index,
+                    row,
+                    group.members[row].clone(),
+                    ui.ctx(),
+                )));
             }
             if can_relink
                 && let [path] = self.selection.as_slice()

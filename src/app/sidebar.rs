@@ -238,9 +238,14 @@ impl PawCommander {
                                 }
                             });
                         ui.add_space(6.0);
+                        #[cfg(target_os = "macos")]
+                        let open_favorites = self.menu_bar.reveal_favorites.take();
+                        #[cfg(not(target_os = "macos"))]
+                        let open_favorites = None;
                         egui::CollapsingHeader::new(crate::i18n::text!("Избранное"))
                             .id_salt("bookmarks_group")
                             .default_open(true)
+                            .open(open_favorites)
                             .show_unindented(ui, |ui| {
                                 let groups: Vec<(String, Vec<usize>)> = {
                                     let mut groups = Vec::<(String, Vec<usize>)>::new();

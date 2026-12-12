@@ -33,6 +33,49 @@ impl Storage for Store {
 }
 
 #[test]
+fn finder_tags_only_records_confirmed_changes_without_tag_names() {
+    use crate::vfs::collections::finder_tags::{edit, Plan, Snapshot};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap().join("item");
+    fs::write(&path, b"sample").unwrap();
+    let mut feed = Feed::default();
+    feed.toggle();
+    let mut progress = Progress::default();
+    progress.activity = feed.writer();
+    let snapshot = Arc::new(Snapshot::read(path.clone(), None, &mut progress).unwrap());
+    let mut tags = snapshot.tags.clone();
+    Plan {
+        snapshot: snapshot.clone(),
+        tags: tags.clone(),
+    }
+    .apply(&mut progress)
+    .unwrap();
+    assert!(feed.snapshot().is_empty());
+    edit(&mut tags, None, "PrivateTag", 2).unwrap();
+    Plan {
+        snapshot: snapshot.clone(),
+        tags,
+    }
+    .apply(&mut progress)
+    .unwrap();
+    assert!(Plan {
+        tags: Vec::new(),
+        snapshot
+    }
+    .apply(&mut progress)
+    .is_err());
+    let mut store = Store::default();
+    feed.save(&mut store);
+    assert!(!store.0[KEY].contains("PrivateTag"));
+    let entries = Feed::load(Some(&store)).snapshot();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].kind, Kind::FinderTagsChanged);
+    assert_eq!(entries[0].path, path);
+    assert!(entries[0].from.is_none());
+}
+
+#[test]
 fn explicit_opt_in_separates_old_workers_and_clear_removes_saved_paths() {
     let mut store = Store::default();
     let mut feed = Feed::load(Some(&store));
@@ -381,4 +424,30 @@ fn macro_activity_excludes_reads_unchanged_files_and_cancelled_steps() {
         Some(a.join("one file.txt").path())
     );
     assert_eq!(entries[1].path, b.join("one file.txt").path());
+}
+
+#[test]
+fn menu_bar_recents_require_recording_and_distinguish_documents_from_folder_visits() {
+    let mut feed = Feed::default();
+    assert!(feed.recent_files(12).is_none());
+    feed.toggle();
+    let writer = feed.writer();
+    writer.record(Kind::Opened, &Location::Local("/tmp/directory".into()));
+    writer.opened(Path::new("/tmp/a"));
+    writer.opened(Path::new("/tmp/b"));
+    writer.opened(Path::new("/tmp/a"));
+    writer.record(Kind::Created, &Location::Local("/tmp/created".into()));
+    assert_eq!(
+        feed.recent_files(12).unwrap(),
+        [PathBuf::from("/tmp/a"), PathBuf::from("/tmp/b")]
+    );
+    let mut store = Store::default();
+    feed.save(&mut store);
+    let mut restored = Feed::load(Some(&store));
+    assert_eq!(restored.recent_files(1).unwrap(), [PathBuf::from("/tmp/a")]);
+    restored.toggle();
+    assert!(restored.recent_files(12).is_none());
+    restored.toggle();
+    restored.clear();
+    assert!(restored.recent_files(12).unwrap().is_empty());
 }

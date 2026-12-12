@@ -324,6 +324,10 @@ impl PawCommander {
 
     pub(super) fn pending_queue_ui(&mut self, ui: &mut egui::Ui) {
         if self.jobs.pending.is_empty() {
+            #[cfg(target_os = "macos")]
+            {
+                self.menu_bar.reveal_queue = None;
+            }
             self.jobs.start_failed = false;
             return;
         }
@@ -339,11 +343,16 @@ impl PawCommander {
         #[cfg(target_os = "macos")]
         let mut defer = None;
         let mut reorder = None;
+        #[cfg(target_os = "macos")]
+        let open_queue = self.menu_bar.reveal_queue.take();
+        #[cfg(not(target_os = "macos"))]
+        let open_queue = None;
         egui::CollapsingHeader::new(crate::tr_format!(
             "Queued: {} · active: {}",
             self.jobs.pending.len(), self.jobs.active().count()
         ))
         .id_salt("pending_file_jobs")
+        .open(open_queue)
         .show(ui, |ui| {
             ui.label(crate::i18n::text!("Остановка действует только на выбранное задание. Сохранение очереди на Mac включается в разделе восстановления."));
             egui::ScrollArea::vertical().id_salt("pending_jobs_scroll").max_height(120.0).show(ui, |ui| {

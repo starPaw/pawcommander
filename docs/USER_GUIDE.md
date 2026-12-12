@@ -61,6 +61,15 @@ The `open`, `workspace` and `search` commands create a window with a temporary c
 
 Exit status `0` means help displayed or the window closed normally. `1` reports settings or startup errors, `2` reports invalid arguments, and `3` reports an unavailable folder or workspace.
 
+## Apple Shortcuts on macOS
+
+Bundles built with the App Intents tools in Xcode include two read-only actions for macOS 13 or later. Open the app once, then search for PawCommander in the Shortcuts action library.
+
+- **Calculate SHA-256 with PawCommander** accepts one file and returns its lowercase hexadecimal checksum as text.
+- **Compare Files with PawCommander** accepts two files and returns a Boolean indicating whether the SHA-256 digests match. Use the result as a condition in your shortcut.
+
+Choose regular files up to 2 GiB each. A missing, changed or unreadable file can stop the action. The extension cannot use saved SFTP connections and does not change sources. It reads the content passed by Shortcuts, which may be a temporary copy provided by another app. Names, file permissions and tags are outside the comparison.
+
 ## Local Git branches on macOS
 
 In a local working tree, click the **Git · branch** label beside the folder path. Review the repository root, current branch and commit. To make a local branch at that commit, enter its name, choose **Create branch…** and confirm. The current branch stays active. Choose **Switch…** beside a local branch, verify its name and commit, then confirm to update tracked files throughout the working tree. If your current folder disappears on the target branch, PawCommander opens the repository root.
@@ -119,6 +128,17 @@ Choose **Paste as file** from the command palette or Settings to capture one cli
 
 Check the destination and file name, then select **Create**. An occupied name keeps the draft for another attempt. The dialog keeps its original snapshot if the clipboard changes later. Use regular Paste for files copied in Finder.
 
+## Menu bar access on macOS
+
+In **Settings**, enable **PawCommander in the menu bar**, or run **Toggle menu bar icon** from the Command Palette. A paw icon appears while PawCommander is running. The number beside it counts active and queued transfers. **Show PawCommander window** brings the main window back even if it is minimized or hidden.
+
+- **Favorites** opens a saved folder. **Show all favorites** reveals the full section in the sidebar.
+- **Recent files** shows successful local file opens recorded while the Activity feed is enabled. Choose a file to select it in its folder. This never launches the file. Turning recording off hides this list. Older activity entries that did not distinguish file opens from folder visits remain available in the Activity feed.
+- **File shelf** opens the current shelf or selects an item in its folder. The first three lists show up to twelve entries each.
+- **Transfers** counts all active and waiting transfers. It shows up to twelve rows, with active and paused jobs first, including transfer and verification progress. Choose a row or **Show queue in window** to see the full queue in the main window. Use **Result history** to review finished jobs.
+
+The menu reads existing application state. It creates no history of its own. While you are choosing an item the menu keeps the list steady. Reopen it for the latest progress. Navigation respects open dialogs and rechecks the selected entry before switching folders. **Hide menu bar icon** removes it and saves that preference. Closing PawCommander still ends the app.
+
 ## Activity feed on macOS
 
 Open **Activity feed** in the command palette with ⌘⇧P. Recording is off by default. Choose **Start recording** to keep a local timeline. Type part of a path or action to filter the list. **Show in pane** opens the containing folder and selects the recorded path. It never launches a file or repeats an operation. A path may have changed since it was recorded.
@@ -146,6 +166,14 @@ Use `{name}` for the project name and `{date}` for the displayed local date in Y
 **Preview project** checks the destination and displays the actual names and contents. **Create project** queues the reviewed tree. PawCommander writes and verifies the tree privately, then publishes the new root without replacing an existing entry. Stop before publication cancels the whole project. After publication the complete folder remains. If the destination changed or another item took the name, resolve that conflict and preview again.
 
 After you queue a project with an unsaved template, reopening **Project templates** brings back the draft and project name in the current folder. This also works if you stop the job. Check the destination and preview again. Save the template explicitly to keep it after quitting.
+
+## Share or AirDrop on macOS
+
+Select local files or folders in the active pane. Choose **Share or AirDrop…** from the selection’s context menu or **Share or AirDrop** from the command palette. PawCommander checks all visible selected items together. After preparing the file URLs it rechecks the identity, metadata and access of each selected item. If either check finds a missing or unreadable item, a symbolic link, a special file or a change to an item, the whole request stops. This check covers the selected entries only. It does not scan the contents of selected folders. Archive members and SFTP items must be copied to a local folder first.
+
+The native menu shows the selected count. On macOS 13 or later, choose the system **Share** item to browse providers. Older versions list the available system services directly. Choose **AirDrop…** explicitly to bring up Apple’s recipient chooser. If AirDrop cannot handle the selection its menu entry is disabled. A service may have no reachable recipients even when it is available. You can dismiss the menu with Escape or **Cancel**. Use the system’s cancel control after entering a service.
+
+The provider receives file URLs for the originals. Files can still change after each item’s final check. The macOS sharing extension controls when it reads the originals and sends them. PawCommander cannot prevent later changes or verify which version the extension reads. Keep the files and folders unchanged while choosing a service and until sharing finishes. The provider controls network access, recipients and any final confirmation. Finishing the service does not confirm delivery. PawCommander does not select recipients, retry a failed operation, upload items on its own or record a sharing history.
 
 ## Batch rename
 
@@ -600,6 +628,14 @@ A Git branch switch can replace or remove tracked files. PawCommander checks the
 ## Tags and collections on macOS
 
 Select local files or folders and open **Tags and collections** from Settings or the command palette. Create or choose a collection, then click **Add selection**. Enter comma-separated PawCommander tags when adding several objects. Select an existing row to edit its tags, use **Filter by tag** to find tagged items, or choose **Show in pane** to select the item at its current location. Removing an item or a collection removes its saved references. The files and folders stay where they are.
+
+To edit the system tags of one local file or folder, right-click the item and choose **Finder tags…**, or select it and use **Finder tags for selection…** in **Tags and collections**. Choose a color, enter a name and click **Add tag**. Select an existing tag to change its name or color with **Update tag**, or choose **Remove tag**. Review the before and after lists and click **Apply Finder tags**. Cancel discards the draft.
+
+When activity recording is enabled, confirmed Finder tag changes appear with the local path. Tag names and colors stay out of the feed.
+
+To exchange tags, select a saved, available member and choose **Finder tags and collection…**. Select Finder names and click **Copy names to collection** to add them to that member. In the other direction, choose a color and click individual collection names to add them to the Finder draft. Apply the draft to write it. Collection tags store names only. A matching Finder tag keeps its color. A member can carry up to 16 collection tags of up to 48 characters each, without commas or surrounding spaces.
+
+PawCommander edits only the Finder user tags on the selected item. It leaves file data, other attributes, children and Finder’s global tag settings alone. Links, nonlocal volumes and malformed or oversized tag lists are unavailable. Closing the editor leaves collection tags already copied to the member in place. If the file or its tags changed after preview, reopen the editor and review the current list. Avoid editing the same item concurrently in another app. macOS does not provide an atomic compare-and-set for this attribute.
 
 Opening a collection or clicking **Refresh** checks its references. PawCommander finds renamed or moved objects on volumes with stable file identifiers, including APFS. A missing item stays in the collection with its last known path and an explanation. To reconnect it, select the intended file or folder in the pane, open the collection, select the unavailable row, and choose **Relink to selection**.
 

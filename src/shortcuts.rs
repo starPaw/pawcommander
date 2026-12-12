@@ -35,7 +35,11 @@ pub enum Command {
     #[cfg(target_os = "macos")]
     Activity,
     #[cfg(target_os = "macos")]
+    MenuBar,
+    #[cfg(target_os = "macos")]
     AddToShelf,
+    #[cfg(target_os = "macos")]
+    ShareItems,
     #[cfg(target_os = "macos")]
     PasteAsFile,
     #[cfg(target_os = "macos")]
@@ -110,7 +114,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 29 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 43 + 31 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
@@ -139,7 +143,11 @@ impl Command {
         #[cfg(target_os = "macos")]
         Self::Activity,
         #[cfg(target_os = "macos")]
+        Self::MenuBar,
+        #[cfg(target_os = "macos")]
         Self::AddToShelf,
+        #[cfg(target_os = "macos")]
+        Self::ShareItems,
         #[cfg(target_os = "macos")]
         Self::PasteAsFile,
         #[cfg(target_os = "macos")]
@@ -244,7 +252,11 @@ impl Command {
             #[cfg(target_os = "macos")]
             Self::Activity => text!("Лента активности"),
             #[cfg(target_os = "macos")]
+            Self::MenuBar => text!("Показать или скрыть значок в строке меню"),
+            #[cfg(target_os = "macos")]
             Self::AddToShelf => text!("Добавить на полку"),
+            #[cfg(target_os = "macos")]
+            Self::ShareItems => text!("Поделиться или AirDrop"),
             #[cfg(target_os = "macos")]
             Self::PasteAsFile => text!("Вставить как файл"),
             #[cfg(target_os = "macos")]
@@ -400,7 +412,8 @@ impl Profile {
             | CreateLink | FindDuplicates | DiskUsage | ProjectCleanup | Collections | NewFile
             | ProjectTemplates | PasteAsFile | FollowLog | GitFileHistory | CompareGit
             | CompatibleNames | CopyToMany | Distribute | MountedVolumes | Help
-            | LinkNavigation | FileShelf | Activity | AddToShelf | TabGroups => return None,
+            | LinkNavigation | FileShelf | Activity | MenuBar | AddToShelf | ShareItems
+            | TabGroups => return None,
             Preview
             | EditInZed
             | OpenTerminal

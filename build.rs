@@ -1,5 +1,12 @@
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        let status_menu = "src/app/menu_bar/status.m";
+        println!("cargo:rerun-if-changed={status_menu}");
+        cc::Build::new()
+            .file(status_menu)
+            .flag("-fobjc-arc")
+            .compile("paw_menu_bar");
+        println!("cargo:rustc-link-lib=framework=AppKit");
         let source = "src/native_drag/escape.m";
         println!("cargo:rerun-if-changed={source}");
         println!("cargo:rerun-if-changed=src/native_drag/finder.m");
@@ -24,6 +31,13 @@ fn main() {
             .flag("-fobjc-arc")
             .compile("paw_image_metadata");
         println!("cargo:rustc-link-lib=framework=ImageIO");
+        let sharing = "src/app/sharing/macos.m";
+        println!("cargo:rerun-if-changed={sharing}");
+        cc::Build::new()
+            .file(sharing)
+            .flag("-fobjc-arc")
+            .compile("paw_sharing");
+        println!("cargo:rustc-link-lib=framework=AppKit");
         let app_icon = "src/macos_application/icon.m";
         println!("cargo:rerun-if-changed={app_icon}");
         cc::Build::new()

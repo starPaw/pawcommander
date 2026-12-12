@@ -69,6 +69,8 @@ mod linked_navigation;
 #[cfg(target_os = "macos")]
 mod live_log;
 #[cfg(target_os = "macos")]
+mod menu_bar;
+#[cfg(target_os = "macos")]
 mod monitor;
 #[cfg(target_os = "macos")]
 mod multi_copy;
@@ -82,6 +84,8 @@ mod protection;
 mod rename_table;
 #[cfg(target_os = "macos")]
 mod server_compare;
+#[cfg(target_os = "macos")]
+mod sharing;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use linked_navigation::tests::exercise_navigation;
 mod pane_view;
@@ -203,6 +207,8 @@ pub struct PawCommander {
     sync_events: sync_events::Events,
     #[cfg(target_os = "macos")]
     activity: activity::Feed,
+    #[cfg(target_os = "macos")]
+    menu_bar: menu_bar::MenuBar,
     clipboard: Option<Clipboard>,
     system_clipboard: SystemClipboard,
     dialog: Option<Dialog>,
@@ -236,6 +242,8 @@ pub struct PawCommander {
     webdav: Option<webdav_browser::Browser>,
     connection: Option<ConnectionJob>,
     native_drag: crate::native_drag::NativeDrag,
+    #[cfg(target_os = "macos")]
+    sharing: Option<sharing::Sharing>,
     application_job: Option<actions::ApplicationJob>,
     #[cfg(target_os = "macos")]
     system_open_jobs: Vec<actions::SystemOpenJob>,
@@ -352,6 +360,8 @@ impl eframe::App for PawCommander {
         self.poll_sync_events(ctx);
         #[cfg(target_os = "macos")]
         self.poll_external_editors(ctx);
+        #[cfg(target_os = "macos")]
+        self.poll_menu_bar(ctx);
         #[cfg(target_os = "macos")]
         self.offline_sftp.poll();
         #[cfg(target_os = "macos")]
@@ -550,6 +560,8 @@ impl eframe::App for PawCommander {
         let colors = Palette::from_ctx(ctx);
         #[cfg(target_os = "macos")]
         self.follow_navigation(ctx, None);
+        #[cfg(target_os = "macos")]
+        self.poll_share(ctx, frame);
         self.transfer_stop_shortcut(ctx);
         // Startup findings may arrive while another dialog or picker is open.
         // Suspend those handlers so Enter cannot submit an unrelated operation.
@@ -870,6 +882,7 @@ impl eframe::App for PawCommander {
     }
     #[cfg(target_os = "macos")]
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.menu_bar.detach();
         if let Some(browser) = &self.webdav {
             browser.shutdown();
         }
@@ -879,6 +892,8 @@ impl eframe::App for PawCommander {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        #[cfg(target_os = "macos")]
+        self.menu_bar.save(storage);
         #[cfg(target_os = "macos")]
         self.protection.save(storage);
         #[cfg(target_os = "macos")]

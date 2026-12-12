@@ -13,6 +13,7 @@ impl Kind {
             Self::Created => text!("Создано"),
             Self::Copied => text!("Скопировано"),
             Self::Replaced => text!("Заменено при копировании"),
+            Self::FinderTagsChanged => text!("Изменены теги Finder"),
             Self::ArchiveUpdated => text!("Изменён архив"),
             Self::VersionRestored => text!("Версия восстановлена"),
             Self::Restored => text!("Возвращено на прежнее место"),

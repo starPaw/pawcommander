@@ -210,6 +210,7 @@ impl PawCommander {
                             }
                             #[cfg(target_os = "macos")]
                             {
+                                self.menu_bar.setting(ui);
                                 let transfer = ui.add_enabled(
                                     !self.conflict_open(),
                                     egui::Button::new(crate::i18n::text!("Перенос настроек…")),

@@ -115,6 +115,7 @@ pub(crate) enum Change {
     Delete(Location),
     Move(Location, Location),
     Replace(Location),
+    FinderTags(Location),
     Git {
         path: Location,
         branch: String,
@@ -125,7 +126,7 @@ pub(crate) enum Change {
 impl Change {
     fn paths(&self) -> impl Iterator<Item = &Location> {
         let (first, second) = match self {
-            Self::Delete(path) | Self::Replace(path) => (path, None),
+            Self::Delete(path) | Self::Replace(path) | Self::FinderTags(path) => (path, None),
             Self::Git { path, .. } => (path, None),
             Self::Move(source, target) => (source, Some(target)),
         };
