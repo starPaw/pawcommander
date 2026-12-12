@@ -22,6 +22,8 @@ pub(super) enum ComparisonBody {
     #[cfg(target_os = "macos")]
     Usage(super::disk_usage::DiskUsage),
     #[cfg(target_os = "macos")]
+    GitBranches(Box<super::git_status::Branches>),
+    #[cfg(target_os = "macos")]
     ProjectCleanup(Box<super::project_cleanup::ProjectCleanup>),
     #[cfg(target_os = "macos")]
     Volumes,
@@ -50,6 +52,8 @@ pub(super) enum ComparisonResponse {
     Close,
     #[cfg(target_os = "macos")]
     OpenCommandPalette(String),
+    #[cfg(target_os = "macos")]
+    RefreshGit(super::git_status::BranchRefresh),
     #[cfg(target_os = "macos")]
     ApplySync(super::folder_sync::Plan),
     #[cfg(target_os = "macos")]
@@ -98,6 +102,11 @@ impl ComparisonDialog {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub(super) fn changing_branches(&self) -> bool {
+        matches!(&self.body, ComparisonBody::GitBranches(view) if view.changing())
+    }
+
     pub(super) fn poll(&mut self) {
         match &mut self.body {
             ComparisonBody::Folders(view) => view.poll(),
@@ -106,6 +115,8 @@ impl ComparisonDialog {
             ComparisonBody::Duplicates(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::Usage(view) => view.poll(),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::GitBranches(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::ProjectCleanup(view) => view.poll(),
             #[cfg(target_os = "macos")]
@@ -147,6 +158,8 @@ impl ComparisonDialog {
             ComparisonBody::Duplicates(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::Usage(view) => view.show(ctx),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::GitBranches(view) => return view.show(ctx, file_work),
             #[cfg(target_os = "macos")]
             ComparisonBody::ProjectCleanup(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
@@ -196,6 +209,11 @@ impl PawCommander {
         );
         #[cfg(not(target_os = "macos"))]
         let response = comparison.show(ctx);
+        #[cfg(target_os = "macos")]
+        if let ComparisonResponse::RefreshGit(scope) = response {
+            self.refresh_git_tabs(scope, ctx);
+            return;
+        }
         #[cfg(target_os = "macos")]
         if let ComparisonResponse::CreateFile(job, completion) = response {
             self.enqueue_new_file(job, completion, ctx);

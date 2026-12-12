@@ -1,7 +1,9 @@
+mod branches;
 use super::tabs::Tab;
 use crate::i18n::text;
 use crate::theme::Palette;
 use crate::vfs::Location;
+pub(super) use branches::{Branches, Refresh as BranchRefresh};
 use eframe::egui;
 use git2::{Repository, Status, StatusOptions};
 use std::collections::HashMap;

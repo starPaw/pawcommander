@@ -129,6 +129,8 @@ pub(super) enum ColumnNavigation {
 #[derive(Clone)]
 pub(super) enum Action {
     #[cfg(target_os = "macos")]
+    GitBranches(usize, u64),
+    #[cfg(target_os = "macos")]
     PreviewWithExtension(std::path::PathBuf, egui::Id),
     Shortcut(Command),
     #[cfg(target_os = "macos")]
@@ -517,6 +519,8 @@ impl PawCommander {
             return;
         }
         match action {
+            #[cfg(target_os = "macos")]
+            Action::GitBranches(index, tab) => self.open_git_branches(index, tab, ctx),
             #[cfg(target_os = "macos")]
             Action::PreviewWithExtension(path, focus) => {
                 self.open_extensions(Some(path), Some(focus), ctx)

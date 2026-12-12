@@ -292,6 +292,16 @@ impl eframe::App for PawCommander {
             self.embedded_terminal = None;
             ctx.request_repaint();
         }
+        #[cfg(target_os = "macos")]
+        if self
+            .comparison
+            .as_ref()
+            .is_some_and(ComparisonDialog::changing_branches)
+            && ctx.input(|i| i.viewport().close_requested())
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            return;
+        }
         // Hidden windows receive close requests through logic-only ticks too.
         if ctx.input(|i| i.viewport().close_requested()) {
             #[cfg(target_os = "macos")]
