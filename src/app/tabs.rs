@@ -4,7 +4,7 @@ use super::directory::{
     send_progressive_listing, DirectoryEntries, DirectoryLoad, DirectoryLoadMode, DirectoryRead,
     FolderVisit, AUTO_REFRESH_INTERVAL, SFTP_REFRESH_INTERVAL,
 };
-use super::selection::EntryIdentity;
+use super::selection::{EntryIdentity, SelectedPaths};
 use super::state::{
     is_dot_file, Density, FileOrder, FolderMode, FolderView, FolderViewChange, FolderViews,
     PaneSession, SavedLocation, Settings, Sort, TabSession,
@@ -38,7 +38,7 @@ pub(super) struct Tab {
     pub(super) focus_filter: bool,
     pub(super) filter: String,
     pub(super) entries: DirectoryEntries,
-    pub(super) selected: BTreeSet<Location>,
+    pub(super) selected: SelectedPaths,
     pub(super) previous_selection: Option<BTreeMap<Location, EntryIdentity>>,
     pub(super) anchor: Option<Location>,
     pub(super) cursor: Option<Location>,
@@ -82,7 +82,7 @@ impl Tab {
             focus_filter: false,
             filter: String::new(),
             entries: DirectoryEntries::default(),
-            selected: BTreeSet::new(),
+            selected: SelectedPaths::default(),
             previous_selection: None,
             anchor: None,
             cursor: None,
@@ -358,7 +358,7 @@ impl Tab {
         self.next_auto_refresh = Instant::now() + interval;
     }
     pub(super) fn select_revealed(&mut self, path: Location) {
-        self.selected = BTreeSet::from([path.clone()]);
+        *self.selected = BTreeSet::from([path.clone()]);
         self.anchor = Some(path.clone());
         self.cursor = Some(path.clone());
         self.scroll_to = Some(path);
@@ -575,13 +575,28 @@ impl Tab {
         ctx.memory(|memory| memory.has_focus(id)).then_some(id)
     }
 
-    pub(super) fn selected_visible(&self, view: FolderView) -> Vec<Location> {
-        self.visible(view)
-            .iter()
-            .map(|&i| &self.entries[i].path)
-            .filter(|path| self.selected.contains(*path))
-            .cloned()
+    pub(super) fn preview_selection(&mut self, view: FolderView) -> (Option<&FileEntry>, usize) {
+        if self.selected.is_empty() {
+            return (None, 0);
+        }
+        let visible = self.visible(view);
+        self.selected.preview(&self.entries, &visible)
+    }
+
+    fn selected_entries<'a>(&'a self, visible: &'a [usize]) -> impl Iterator<Item = &'a FileEntry> {
+        self.selected
+            .indices(&self.entries, visible)
+            .map(|i| &self.entries[i])
+    }
+
+    fn selected_paths(&self, visible: &[usize]) -> Vec<Location> {
+        self.selected_entries(visible)
+            .map(|entry| entry.path.clone())
             .collect()
+    }
+
+    pub(super) fn selected_visible(&self, view: FolderView) -> Vec<Location> {
+        self.selected_paths(&self.visible(view))
     }
 
     pub(super) fn selected_file_count(&self, visible: &[usize]) -> Option<usize> {
@@ -589,11 +604,7 @@ impl Tab {
             return None;
         }
         let mut count = 0;
-        for entry in visible
-            .iter()
-            .map(|&index| &self.entries[index])
-            .filter(|entry| self.selected.contains(&entry.path))
-        {
+        for entry in self.selected_entries(visible) {
             if entry.is_dir || entry.is_symlink {
                 return None;
             }
@@ -607,20 +618,14 @@ impl Tab {
             return None;
         }
         let visible = self.visible(view);
-        let mut selection = visible
-            .iter()
-            .map(|&index| &self.entries[index])
-            .filter(|entry| self.selected.contains(&entry.path));
+        let mut selection = self.selected_entries(&visible);
         let file = selection.next()?;
         (!file.is_dir && !file.is_symlink && selection.next().is_none()).then(|| file.path.clone())
     }
 
     pub(super) fn remember_selection(&mut self, visible: &[usize]) {
         self.previous_selection = Some(
-            visible
-                .iter()
-                .map(|&index| &self.entries[index])
-                .filter(|entry| self.selected.contains(&entry.path))
+            self.selected_entries(visible)
                 .map(|entry| (entry.path.clone(), EntryIdentity::from(entry)))
                 .collect(),
         );
@@ -679,10 +684,10 @@ impl Tab {
                 .map(|entry| entry.path.clone())
                 .collect(),
         };
-        if restored.is_none() && selected != self.selected {
+        if restored.is_none() && selected != *self.selected {
             self.remember_selection(&visible);
         }
-        self.selected = selected;
+        *self.selected = selected;
         self.column_reveal = None;
         // Keep the existing navigation cursor and Shift range anchor for Select All.
         if select_all {
@@ -708,12 +713,7 @@ impl Tab {
         if !self.selected.contains(&self.entries[index].path) {
             self.choose(index, visible, egui::Modifiers::NONE);
         }
-        visible
-            .iter()
-            .map(|i| &self.entries[*i].path)
-            .filter(|path| self.selected.contains(*path))
-            .cloned()
-            .collect()
+        self.selected_paths(visible)
     }
 
     pub(super) fn move_selection(&mut self, delta: isize, view: FolderView, shift: bool) {

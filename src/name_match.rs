@@ -3,15 +3,20 @@ use icu_normalizer::ComposingNormalizerBorrowed;
 use std::borrow::Cow;
 
 pub(crate) fn normalize(text: &str) -> Cow<'_, str> {
-    if text.is_ascii() && !text.bytes().any(|byte| byte.is_ascii_uppercase()) {
-        return Cow::Borrowed(text);
+    if text.is_ascii() {
+        return if text.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            Cow::Owned(text.to_ascii_lowercase())
+        } else {
+            Cow::Borrowed(text)
+        };
     }
+    // A prefix has no following context. Lowercase character by character so
+    // a capital sigma folds the same way in the prefix and the whole name.
     let lowercase: String = text.chars().flat_map(char::to_lowercase).collect();
-    Cow::Owned(
-        ComposingNormalizerBorrowed::new_nfc()
-            .normalize(&lowercase)
-            .into_owned(),
-    )
+    match ComposingNormalizerBorrowed::new_nfc().normalize(&lowercase) {
+        Cow::Borrowed(_) => Cow::Owned(lowercase),
+        Cow::Owned(composed) => Cow::Owned(composed),
+    }
 }
 
 pub(crate) struct Mask(Vec<MaskPart>);
@@ -111,6 +116,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn normalization_preserves_prefixes_and_composes_unicode() {
+        assert!(matches!(normalize("report-1.txt"), Cow::Borrowed(_)));
+        for (input, expected) in [
+            ("", ""),
+            ("Report.TXT", "report.txt"),
+            ("ПАПКА", "папка"),
+            ("ΟΣ", "οσ"),
+            ("ΟΣΑ", "οσα"),
+            ("İ", "i\u{307}"),
+            ("CAFE\u{301}", "café"),
+            ("ǅ", "ǆ"),
+        ] {
+            assert_eq!(normalize(input), expected);
+        }
+    }
+
+    #[test]
     fn glob_is_anchored_and_counts_unicode_characters() {
         let mask_matches = |pattern, name| Mask::new(pattern).matches(name);
         assert!(mask_matches("*", ""));
@@ -122,8 +144,6 @@ mod tests {
         assert!(!mask_matches("a*a", "ab"));
         assert!(!mask_matches("a", "aa"));
         assert!(!mask_matches("x*?z", "abxx☃z"));
-        assert_eq!(normalize("CAFE\u{301}").as_ref(), "café");
-        assert_eq!(normalize("ǅ").as_ref(), "ǆ");
         assert!(!mask_matches(
             &format!("*{}?z*", "a".repeat(125)),
             &"a".repeat(255)

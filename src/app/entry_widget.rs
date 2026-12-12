@@ -588,7 +588,7 @@ pub(super) fn entry_widget(
                 (
                     crate::i18n::text!("Свойства…"),
                     Action::Properties,
-                    crate::properties::Properties::available(&tab.selected),
+                    crate::properties::Properties::available(tab.selected.iter()),
                 )
             }))
             .chain(path.remote().then(|| {

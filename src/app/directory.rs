@@ -86,8 +86,8 @@ pub(super) fn send_progressive_listing(
 
 #[derive(Default)]
 pub(super) struct DirectoryEntries {
-    pub(super) files: Vec<FileEntry>,
-    pub(super) view: RefCell<DirectoryView>,
+    files: Vec<FileEntry>,
+    view: RefCell<DirectoryView>,
 }
 
 impl Deref for DirectoryEntries {
@@ -99,24 +99,51 @@ impl Deref for DirectoryEntries {
 }
 
 #[derive(Default)]
-pub(super) struct DirectoryView {
-    pub(super) folded_names: Vec<Option<Box<str>>>,
-    pub(super) query: Option<ViewQuery>,
-    pub(super) scanned: usize,
-    pub(super) rows: Rc<Vec<usize>>,
+struct DirectoryView {
+    folded_names: Vec<Option<Box<str>>>,
+    query: Option<ViewQuery>,
+    scanned: usize,
+    rows: Rc<Vec<usize>>,
 }
 
-pub(super) struct ViewQuery {
-    pub(super) hidden: bool,
-    pub(super) filter: String,
-    pub(super) sort: Sort,
-    pub(super) descending: bool,
+struct ViewQuery {
+    hidden: bool,
+    filter: String,
+    sort: Sort,
+    descending: bool,
+}
+
+impl ViewQuery {
+    fn same_keys(&self, before: &FileEntry, after: &FileEntry) -> bool {
+        // The name also determines filtering, hidden status and tie-breaking.
+        before.name == after.name
+            && before.is_dir == after.is_dir
+            && match self.sort {
+                Sort::Name => true,
+                Sort::Size => before.size == after.size,
+                Sort::Modified => before.modified == after.modified,
+            }
+    }
 }
 
 impl DirectoryEntries {
     pub(super) fn replace(&mut self, files: Vec<FileEntry>) {
+        let view = self.view.get_mut();
+        if let Some(query) = &view.query
+            && self.files.len() == files.len()
+            && self
+                .files
+                .iter()
+                .zip(&files)
+                .all(|(a, b)| query.same_keys(a, b))
+        {
+            // Reuse the order, but detach outstanding selection scans and weak
+            // preview references. Identical sort keys can hide new file identities.
+            Rc::make_mut(&mut view.rows);
+        } else {
+            *view = DirectoryView::default();
+        }
         self.files = files;
-        *self.view.get_mut() = DirectoryView::default();
     }
 
     pub(super) fn extend(&mut self, files: Vec<FileEntry>) {

@@ -253,7 +253,7 @@ fn progressive_directory_shows_first_entry_before_stall_and_keeps_partial_result
     wait_for_directory(&mut tab);
     worker.join().unwrap();
     assert_eq!(tab.entries.len(), 2);
-    assert_eq!(tab.selected, BTreeSet::from([first]));
+    assert_eq!(*tab.selected, BTreeSet::from([first]));
     let error = tab.error.as_deref().unwrap();
     assert!(error.contains("incomplete folder listing"));
     assert!(error.contains("fixture read failed"));
@@ -319,7 +319,7 @@ fn automatic_refresh_reads_real_files_preserves_state_and_recovers_after_error()
     wait_for_directory(&mut tab);
     let keep = tab.path.join("keep.txt");
     let renamed = tab.path.join("rename.txt");
-    tab.selected = BTreeSet::from([keep.clone(), renamed.clone()]);
+    *tab.selected = BTreeSet::from([keep.clone(), renamed.clone()]);
     tab.cursor = Some(keep.clone());
     tab.anchor = Some(renamed);
     tab.filter = ".txt".into();
@@ -338,7 +338,7 @@ fn automatic_refresh_reads_real_files_preserves_state_and_recovers_after_error()
         "automatic reads must not add a spinner"
     );
     wait_for_directory(&mut tab);
-    assert_eq!(tab.selected, BTreeSet::from([keep.clone()]));
+    assert_eq!(*tab.selected, BTreeSet::from([keep.clone()]));
     assert_eq!(tab.cursor, Some(keep.clone()));
     assert!(tab.anchor.is_none());
     assert!(tab.scroll_to.is_none());
@@ -470,7 +470,7 @@ fn automatic_refresh_schedules_remote_tab_without_reconnecting_or_clearing_it() 
     let started = Instant::now();
     wait_for_directory(tab);
     assert_eq!(tab.entries.len(), 1);
-    assert_eq!(tab.selected, BTreeSet::from([keep]));
+    assert_eq!(*tab.selected, BTreeSet::from([keep]));
     assert!(tab.error.is_none(), "poll should skip an uncached session");
     assert!(tab.next_auto_refresh >= started + SFTP_REFRESH_INTERVAL);
 }

@@ -9,7 +9,7 @@ fn properties_shortcut_opens_selected_group_without_navigating() {
     let cc = eframe::CreationContext::_new_kittest(ctx.clone());
     let mut app = PawCommander::new(&cc, Some(root.path().into()));
     wait_for_directory(app.tab_mut());
-    app.tab_mut().selected = BTreeSet::from([
+    *app.tab_mut().selected = BTreeSet::from([
         root.path().join("folder").into(),
         root.path().join("file").into(),
     ]);
@@ -499,7 +499,7 @@ mod typed_name {
             ],
         );
         assert_eq!(app.active, 1);
-        assert_eq!(app.panes[0].tab().selected, BTreeSet::from([left_file]));
+        assert_eq!(*app.panes[0].tab().selected, BTreeSet::from([left_file]));
         assert_eq!(app.selected(), vec![right_file.clone()]);
         assert_eq!(app.tab().cursor.as_ref(), Some(&right_file));
         assert!(ctx

@@ -66,8 +66,8 @@ fn empty_pane_space_activates_without_changing_selection() {
                     modifiers: egui::Modifiers::NONE,
                 }],
             );
-            assert_eq!(app.panes[0].tab().selected, before[0]);
-            assert_eq!(app.panes[1].tab().selected, before[1]);
+            assert_eq!(*app.panes[0].tab().selected, before[0]);
+            assert_eq!(*app.panes[1].tab().selected, before[1]);
         }
     }
 }
@@ -332,7 +332,7 @@ fn pane_layout_preserves_selection_and_scroll_at_minimum_size() {
         assert_eq!(app.active, 1);
         assert_eq!(app.tab().id, tab_id);
         assert_eq!(app.tab().file_scroll_scope, scope);
-        assert_eq!(app.tab().selected, BTreeSet::from([selected.clone()]));
+        assert_eq!(*app.tab().selected, BTreeSet::from([selected.clone()]));
         assert_eq!(app.file_row_focus(&ctx), Some((1, &selected)));
         assert!(rows[1].as_ref().unwrap().interact_rect.is_positive());
 
@@ -349,7 +349,7 @@ fn pane_layout_preserves_selection_and_scroll_at_minimum_size() {
         );
         assert_eq!(app.active, 1);
         assert_eq!(
-            app.tab().selected,
+            *app.tab().selected,
             BTreeSet::from([app.tab().path.join("file041")])
         );
 
@@ -597,7 +597,7 @@ fn folder_columns_pending_reveal_yields_to_progressive_user_selection() {
     assert!(tab.poll());
     sender.send(DirectoryRead::Finished(Ok(None))).unwrap();
     wait_for_directory(&mut tab);
-    assert_eq!(tab.selected, BTreeSet::from([other.into()]));
+    assert_eq!(*tab.selected, BTreeSet::from([other.into()]));
 }
 
 #[test]

@@ -95,28 +95,28 @@ fn selection_rules_use_only_visible_current_folder_rows() {
     let txt2 = location.join("report-2.txt");
     let csv = location.join("report.csv");
     let folder = location.join("report-folder.txt");
-    tab.selected = BTreeSet::from([csv.clone(), location.join("other.txt")]);
+    *tab.selected = BTreeSet::from([csv.clone(), location.join("other.txt")]);
     let extension = RuleKind::Extension.compile(".txt").unwrap();
     let mut scan = SelectionScan::new(extension, tab.visible(view));
     assert!(!scan.step(&tab.entries, Instant::now()));
     assert!(scan.matches.is_empty());
     assert!(scan.step(&tab.entries, Instant::now() + Duration::from_secs(1)));
     tab.change_selection(view, SelectionChange::Matches(scan.matches));
-    assert_eq!(tab.selected, BTreeSet::from([txt.clone(), txt2.clone()]));
+    assert_eq!(*tab.selected, BTreeSet::from([txt.clone(), txt2.clone()]));
     tab.change_selection(view, SelectionChange::Restore);
-    assert_eq!(tab.selected, BTreeSet::from([csv.clone()]));
+    assert_eq!(*tab.selected, BTreeSet::from([csv.clone()]));
 
     let mask = RuleKind::Mask.compile("REPORT*.TXT").unwrap();
     let mut scan = SelectionScan::new(mask, tab.visible(view));
     assert!(scan.step(&tab.entries, Instant::now() + Duration::from_secs(1)));
     tab.change_selection(view, SelectionChange::Matches(scan.matches));
-    assert_eq!(tab.selected, BTreeSet::from([txt, txt2, folder]));
+    assert_eq!(*tab.selected, BTreeSet::from([txt, txt2, folder]));
     tab.change_selection(view, SelectionChange::Invert);
-    assert_eq!(tab.selected, BTreeSet::from([csv]));
+    assert_eq!(*tab.selected, BTreeSet::from([csv]));
     tab.filter = "report-2".into();
     tab.change_selection(view, SelectionChange::Restore);
     assert_eq!(
-        tab.selected,
+        *tab.selected,
         BTreeSet::from([location.join("report-2.txt")])
     );
     assert!(tab.previous_selection.is_none());
@@ -185,7 +185,7 @@ fn selection_restore_discards_disappeared_and_replaced_entries_and_is_tab_local(
     tab.reload(&ctx);
     wait_for_directory(&mut tab);
     tab.change_selection(view, SelectionChange::Restore);
-    assert_eq!(tab.selected, BTreeSet::from([stable]));
+    assert_eq!(*tab.selected, BTreeSet::from([stable]));
     tab.change_selection(view, SelectionChange::Invert);
     tab.navigate(replaced, &ctx);
     tab.history_go(-1, &ctx);
@@ -211,7 +211,7 @@ fn selection_commands_retarget_file_focus_and_keep_select_all_cursor() {
     app.tab_mut()
         .rendered_rows
         .extend([(first_id, first.clone()), (second_id, second.clone())]);
-    app.tab_mut().selected = BTreeSet::from([first.clone()]);
+    *app.tab_mut().selected = BTreeSet::from([first.clone()]);
     app.tab_mut().cursor = Some(first.clone());
     app.tab_mut().anchor = Some(second.clone());
     ctx.memory_mut(|memory| memory.request_focus(first_id));
@@ -276,7 +276,102 @@ fn selection_restore_rejects_same_metadata_replacements_and_keeps_edited_files()
     tab.entries.replace(entries);
     tab.reconcile_previous_selection();
     tab.change_selection(view, SelectionChange::Restore);
-    assert_eq!(tab.selected, BTreeSet::from([edited]));
+    assert_eq!(*tab.selected, BTreeSet::from([edited]));
+}
+
+#[test]
+fn preview_follows_visible_selection_across_edits_filters_and_reload() {
+    let ctx = egui::Context::default();
+    let root = tempfile::tempdir().unwrap();
+    let mut tab = Tab::new(root.path().to_path_buf().into(), &ctx);
+    wait_for_directory(&mut tab);
+    let entry = |name: &str, size| FileEntry {
+        path: root.path().join(name).into(),
+        name: name.into(),
+        is_dir: false,
+        is_symlink: false,
+        size,
+        modified: None,
+        metadata: Default::default(),
+    };
+    let a = entry("a.txt", 1);
+    let b = entry("b.txt", 2);
+    let hidden = entry(".hidden", 3);
+    tab.entries.replace(vec![b.clone(), hidden.clone()]);
+    let mut view = FolderView::default();
+    let check = |tab: &mut Tab, view, expected: Option<(&str, u64)>, count| {
+        for _ in 0..2 {
+            let (first, actual) = tab.preview_selection(view);
+            assert_eq!(first.map(|e| (e.name.as_str(), e.size)), expected);
+            assert_eq!(actual, count);
+        }
+    };
+    check(&mut tab, view, None, 0);
+    tab.selected
+        .extend([a.path.clone(), b.path.clone(), hidden.path.clone()]);
+    check(&mut tab, view, Some(("b.txt", 2)), 1);
+    tab.entries.extend(vec![a.clone()]);
+    check(&mut tab, view, Some(("a.txt", 1)), 2);
+    view.hidden = true;
+    check(&mut tab, view, Some((".hidden", 3)), 3);
+    view.order.descending = true;
+    check(&mut tab, view, Some(("b.txt", 2)), 3);
+    tab.filter = "txt".into();
+    check(&mut tab, view, Some(("b.txt", 2)), 2);
+    tab.selected.remove(&b.path);
+    check(&mut tab, view, Some(("a.txt", 1)), 1);
+    let snapshot = tab.visible(view);
+    tab.entries.replace(vec![b, hidden, entry("a.txt", 42)]);
+    assert!(!Rc::ptr_eq(&snapshot, &tab.visible(view)));
+    check(&mut tab, view, Some(("a.txt", 42)), 1);
+    // Equal display names and sort keys need not identify the same path.
+    let mut refreshed = tab.entries.to_vec();
+    refreshed[2].path = root.path().join("other").into();
+    tab.entries.replace(refreshed);
+    check(&mut tab, view, None, 0);
+    tab.filter.clear();
+    check(&mut tab, view, Some((".hidden", 3)), 1);
+    tab.selected.clear();
+    check(&mut tab, view, None, 0);
+
+    tab.entries
+        .replace(vec![entry("a.txt", 1), entry("a.txt", 10)]);
+    tab.selected.insert(a.path);
+    view.order.key = Sort::Size;
+    check(&mut tab, view, Some(("a.txt", 1)), 2);
+}
+
+#[test]
+fn refresh_reorders_rows_when_the_active_sort_keys_change() {
+    let root = tempfile::tempdir().unwrap();
+    let mut tab = Tab::new(root.path().to_path_buf().into(), &egui::Context::default());
+    wait_for_directory(&mut tab);
+    let mut entries: Vec<_> = ["a", "b"]
+        .into_iter()
+        .map(|name| FileEntry {
+            path: root.path().join(name).into(),
+            name: name.into(),
+            is_dir: false,
+            is_symlink: false,
+            size: 1,
+            modified: None,
+            metadata: Default::default(),
+        })
+        .collect();
+    tab.entries.replace(entries.clone());
+    tab.sort = Sort::Size;
+    assert_eq!(*visible_rows(&tab, false), [0, 1]);
+    entries[0].size = 2;
+    tab.entries.replace(entries.clone());
+    assert_eq!(*visible_rows(&tab, false), [1, 0]);
+    tab.sort = Sort::Modified;
+    assert_eq!(*visible_rows(&tab, false), [0, 1]);
+    entries[0].modified = Some(std::time::UNIX_EPOCH);
+    tab.entries.replace(entries.clone());
+    assert_eq!(*visible_rows(&tab, false), [1, 0]);
+    entries[0].is_dir = true;
+    tab.entries.replace(entries);
+    assert_eq!(*visible_rows(&tab, false), [0, 1]);
 }
 
 #[test]

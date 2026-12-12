@@ -26,7 +26,7 @@ fn exercise_file_drag(coalesced: bool) {
         tab.loading = None;
         tab.entries
             .replace(fs_ops::read_directory(&tab.path, &|| false).unwrap());
-        tab.selected = tab.entries.iter().map(|e| e.path.clone()).collect();
+        *tab.selected = tab.entries.iter().map(|e| e.path.clone()).collect();
         let mut source_pos = egui::Pos2::ZERO;
         let mut target_pos = egui::Pos2::ZERO;
         #[cfg(target_os = "macos")]

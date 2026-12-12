@@ -1,6 +1,99 @@
 use crate::name_match::{normalize, Mask};
-use crate::vfs::FileEntry;
+use crate::vfs::{FileEntry, Location};
+use std::collections::{BTreeSet, HashSet};
+use std::ops::{Deref, DerefMut};
+use std::rc::{Rc, Weak};
 use std::time::SystemTime;
+
+/// The preview needs only the first visible selection and the visible count.
+/// Keep neither a copy of the paths nor an old directory listing alive.
+#[derive(Default)]
+pub(super) struct SelectedPaths {
+    paths: BTreeSet<Location>,
+    preview: Option<PreviewSelection>,
+}
+
+struct PreviewSelection {
+    rows: Weak<Vec<usize>>,
+    first: Option<usize>,
+    count: usize,
+}
+
+impl Deref for SelectedPaths {
+    type Target = BTreeSet<Location>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.paths
+    }
+}
+
+impl DerefMut for SelectedPaths {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.preview = None;
+        &mut self.paths
+    }
+}
+
+impl SelectedPaths {
+    pub(super) fn indices<'a>(
+        &'a self,
+        entries: &'a [FileEntry],
+        visible: &'a [usize],
+    ) -> impl Iterator<Item = usize> + 'a {
+        let rows = if self.paths.is_empty() { &[] } else { visible };
+        // Most rows share a parent. For one selected item, reject different
+        // filenames before comparing the full path and connection.
+        let single = self
+            .paths
+            .first()
+            .filter(|_| self.paths.len() == 1)
+            .map(|path| (path, path.path().file_name()));
+        // Avoid repeated ordered comparisons of long common path prefixes
+        // during a bulk selection. Never index more paths than visible rows.
+        let lookup = (self.paths.len() > 1 && self.paths.len() <= rows.len())
+            .then(|| self.paths.iter().collect::<HashSet<_>>());
+        rows.iter().copied().filter(move |&i| {
+            let path = &entries[i].path;
+            if let Some((selected, name)) = single {
+                return path.path().file_name() == name && path == selected;
+            }
+            match &lookup {
+                Some(paths) => paths.contains(path),
+                None => self.paths.contains(path),
+            }
+        })
+    }
+
+    pub(super) fn preview<'a>(
+        &mut self,
+        entries: &'a [FileEntry],
+        rows: &Rc<Vec<usize>>,
+    ) -> (Option<&'a FileEntry>, usize) {
+        // DirectoryEntries changes the row snapshot on query changes, appends
+        // and replacement. Any write to the selection clears this cache too.
+        if let Some(cached) = &self.preview
+            && cached.rows.ptr_eq(&Rc::downgrade(rows))
+        {
+            return (cached.first.map(|i| &entries[i]), cached.count);
+        }
+        let mut first: Option<usize> = None;
+        let mut count = 0;
+        for index in self.indices(entries, rows) {
+            // A listing may repeat a path. Keep the first visible path but
+            // use its earliest listed metadata, independent of sort order.
+            if first.is_none_or(|i| index < i && entries[index].path == entries[i].path) {
+                first = Some(index);
+            }
+            count += 1;
+        }
+        self.preview = Some(PreviewSelection {
+            rows: Rc::downgrade(rows),
+            first,
+            count,
+        });
+        (first.map(|i| &entries[i]), count)
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum RuleKind {

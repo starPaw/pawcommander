@@ -1,6 +1,6 @@
+use crate::name_match::normalize;
 use crate::vfs::{self, Location};
 use eframe::egui;
-use icu_normalizer::ComposingNormalizerBorrowed;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
@@ -255,25 +255,17 @@ impl Completion {
         let (parent, prefix) = address.split_at(split);
         let parent = self.resolve(parent, current).ok()?;
         let prefix = if url {
-            folded(
+            normalize(
                 &percent_encoding::percent_decode_str(prefix)
                     .decode_utf8()
                     .ok()?,
             )
+            .into_owned()
         } else {
-            folded(prefix)
+            normalize(prefix).into_owned()
         };
         Some((parent, prefix))
     }
-}
-
-fn folded(text: &str) -> String {
-    // A prefix has no following context. Use character lowercase mappings so
-    // a capital sigma folds the same way in the prefix and the whole name.
-    let lowercase: String = text.chars().flat_map(char::to_lowercase).collect();
-    ComposingNormalizerBorrowed::new_nfc()
-        .normalize(&lowercase)
-        .into_owned()
 }
 
 fn read_folders(
@@ -288,7 +280,7 @@ fn read_folders(
                 return;
             };
             folders.push(Suggestion {
-                folded_name: folded(name),
+                folded_name: normalize(name).into_owned(),
                 name: name.to_owned(),
                 path: entry.path,
             });
@@ -390,7 +382,7 @@ mod tests {
             );
             std::thread::sleep(Duration::from_millis(5));
         };
-        assert_eq!(folded(&suggested.name), "café папка 📂");
+        assert_eq!(normalize(&suggested.name), "café папка 📂");
         assert!(suggested.path.path().is_dir());
         // The current result is available while the obsolete read still holds its slot.
         assert_eq!(completion.pending.len(), 1);
