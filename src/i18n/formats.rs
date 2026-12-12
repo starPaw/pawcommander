@@ -381,7 +381,7 @@ formats! {
     "{:.1} GB" => ("{:.1} ГБ", "{:.1} GB"),
     "File operations: {} · {} s" => ("Файловые операции: {} · {} с", "Souborové operace: {} · {} s"),
     "{} items  ·  Selected: {}" => ("{} объектов  ·  Выбрано: {}", "Položky: {} · Vybráno: {}"),
-    "Queued: {} · concurrency: 1" => ("Очередь: {} · одновременно: 1", "Ve frontě: {} · Souběžné úlohy: 1"),
+    "Queued: {} · active: {}" => ("Очередь: {} · активны: {}", "Ve frontě: {} · Aktivní úlohy: {}"),
     "Changes for {} of {} items" => ("Изменения для {} из {} объектов", "Změny u {} z {} položek"),
     "Could not start the permissions preview. {}" => ("Не удалось запустить предпросмотр прав. {}", "Náhled oprávnění se nepodařilo spustit. {}"),
     "Remove profile “{name}”?" => ("Удалить профиль «{name}»?", "Odstranit profil „{name}“?"),

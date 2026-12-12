@@ -77,7 +77,7 @@ flowchart TD
     Results --> UI
 ```
 
-The main thread owns application state. `App::logic` polls worker channels and advances the mutation queue even when the window is hidden; `App::ui` renders widgets. Mutation jobs capture their inputs when queued; one active job serializes filesystem changes, including changes to overlapping paths. Pending jobs do not perform filesystem work before dispatch. Do not add direct filesystem or network work to widget rendering or bypass the mutation queue for a new write action.
+The main thread owns application state. `App::logic` polls worker channels and advances the mutation queue even when the window is hidden; `App::ui` renders widgets. Mutation jobs capture their inputs when queued. On macOS, [parallel transfer admission](../src/app/jobs/parallel.rs) checks resource identities for the first waiting copy or move on a metadata worker. At most two transfers can run. Unknown or overlapping writes remain exclusive. Each worker owns a progress handle, conflict sender and protected path channel. The foreground slot displays one question at a time. Keep a job exclusive unless its entire write set, including staging and conflict resolution, is covered by its resource scope. Do not add direct filesystem or network work to widget rendering or bypass the mutation queue for a new write action.
 
 Directory reads use bounded channels and progressive batches. Dropping a directory load cancels it and disconnects its producer. Previews coalesce pending requests and use generations to reject stale results. Search and thumbnails have their own worker lifecycles. Preserve cancellation, stale-result protection and repaint notifications when extending these paths.
 

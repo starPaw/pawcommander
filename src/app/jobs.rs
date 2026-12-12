@@ -25,6 +25,8 @@ use std::time::{Duration, Instant};
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
+mod parallel;
+#[cfg(target_os = "macos")]
 use macos::NativeCompletion;
 #[cfg(target_os = "macos")]
 pub(super) use macos::{JobCompletion, JobOutcome};
@@ -102,6 +104,8 @@ type TextWork = Box<dyn FnOnce(&mut Progress) -> Result<String, TransferError> +
 type FileWork = Box<dyn FnOnce(&mut Progress) -> FileResult + Send>;
 
 enum JobWork {
+    #[cfg(target_os = "macos")]
+    Transfer(Arc<parallel::Scope>, FileWork),
     Text(TextWork),
     File(FileWork),
     #[cfg(target_os = "macos")]
@@ -133,6 +137,8 @@ impl JobWork {
         match self {
             Self::Text(work) => WorkResult::Text(work(progress)),
             Self::File(work) => WorkResult::File(work(progress)),
+            #[cfg(target_os = "macos")]
+            Self::Transfer(_, work) => WorkResult::File(work(progress)),
             #[cfg(target_os = "macos")]
             Self::CreateFile(job) => {
                 let target = job.target();
@@ -232,6 +238,8 @@ impl PendingJob {
 
 #[derive(Default)]
 pub(super) struct JobQueue {
+    #[cfg(target_os = "macos")]
+    parallel: parallel::Parallel,
     pub(super) current: Option<Job>,
     pub(super) pending: VecDeque<PendingJob>,
     pub(super) retries: VecDeque<RetryJob>,
@@ -242,8 +250,26 @@ pub(super) struct JobQueue {
 }
 
 impl JobQueue {
+    pub(super) fn active(&self) -> impl Iterator<Item = &Job> {
+        let active = self.current.iter();
+        #[cfg(target_os = "macos")]
+        let active = active.chain(self.parallel.second.iter());
+        active
+    }
+
+    pub(super) fn active_mut(&mut self) -> impl Iterator<Item = (&mut Job, Option<&str>)> {
+        #[cfg(target_os = "macos")]
+        {
+            self.active_pair_mut()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            self.current.iter_mut().map(|job| (job, None))
+        }
+    }
+
     pub(super) fn is_busy(&self) -> bool {
-        self.current.is_some() || !self.pending.is_empty()
+        self.active().next().is_some() || !self.pending.is_empty()
     }
 
     fn capacity_error(&self) -> Option<crate::i18n::MessageKey> {
@@ -253,8 +279,7 @@ impl JobQueue {
     }
 
     fn cut_requests(&self) -> impl Iterator<Item = &CutRequest> {
-        self.current
-            .iter()
+        self.active()
             .filter_map(|job| job.cut.as_ref())
             .chain(self.pending.iter().filter_map(|job| job.cut.as_ref()))
     }
@@ -740,7 +765,21 @@ impl PawCommander {
         if self.jobs.start_failed {
             return;
         }
-        while self.jobs.current.is_none() {
+        loop {
+            #[cfg(target_os = "macos")]
+            self.jobs
+                .retire_stale_check(self.settings.transfer_limits.sequential);
+            let secondary = self.jobs.current.is_some();
+            #[cfg(not(target_os = "macos"))]
+            if secondary {
+                break;
+            }
+            #[cfg(target_os = "macos")]
+            if secondary
+                && (self.settings.transfer_limits.sequential || !self.jobs.can_start_second(ctx))
+            {
+                break;
+            }
             let Some(PendingJob {
                 label,
                 description,
@@ -765,13 +804,37 @@ impl PawCommander {
             } else {
                 Progress::tracked()
             };
-            progress.set_transfer_limits(&self.settings.transfer_limits);
             #[cfg(target_os = "macos")]
             {
                 reporter.activity = self.activity.writer();
             }
+            #[cfg(not(target_os = "macos"))]
+            progress.set_transfer_limits(&self.settings.transfer_limits);
             #[cfg(target_os = "macos")]
-            self.protection.install(&mut reporter, ctx);
+            let (scope, new_approvals) = {
+                let scope = match &work {
+                    JobWork::Transfer(scope, _) => Some(scope.clone()),
+                    _ => None,
+                };
+                let mut limits = self.settings.transfer_limits.clone();
+                limits.paired = secondary;
+                progress.set_transfer_limits(&limits);
+                if secondary {
+                    // Lower the running rate before starting the second writer.
+                    self.jobs
+                        .current
+                        .as_ref()
+                        .unwrap()
+                        .progress
+                        .set_transfer_limits(&limits);
+                    let mut approvals = self.protection.separate_worker();
+                    approvals.install(&mut reporter, ctx);
+                    (scope, Some(approvals))
+                } else {
+                    self.protection.install(&mut reporter, ctx);
+                    (scope, None)
+                }
+            };
             #[cfg(target_os = "macos")]
             let access = self.settings.sftp_access.clone();
             let started = Instant::now();
@@ -954,6 +1017,15 @@ impl PawCommander {
             #[cfg(not(test))]
             let spawn_result = builder.spawn(worker);
             if let Err(error) = spawn_result {
+                #[cfg(target_os = "macos")]
+                if secondary {
+                    self.jobs
+                        .current
+                        .as_ref()
+                        .unwrap()
+                        .progress
+                        .set_transfer_limits(&self.settings.transfer_limits);
+                }
                 let message =
                     crate::tr_format!("Could not start operation: {error}", error = error);
                 #[cfg(target_os = "macos")]
@@ -978,7 +1050,7 @@ impl PawCommander {
                 self.notice = Some((message, true));
                 break;
             }
-            self.jobs.current = Some(Job {
+            let launched = Some(Job {
                 transfer,
                 cut,
                 label,
@@ -995,6 +1067,17 @@ impl PawCommander {
                 #[cfg(target_os = "macos")]
                 export_target,
             });
+            #[cfg(target_os = "macos")]
+            if let Some(approvals) = new_approvals {
+                self.jobs.parallel.approvals = approvals;
+                self.jobs.parallel.second = launched;
+                self.jobs.parallel.back = scope;
+                ctx.request_repaint();
+                break;
+            } else {
+                self.jobs.parallel.front = scope;
+            }
+            self.jobs.current = launched;
             ctx.request_repaint();
         }
     }
@@ -1199,7 +1282,7 @@ impl PawCommander {
             }
         }
         let mut description = format!(
-            "{} ({}): {} → {}",
+            "{} ({}): {} -> {}",
             label,
             sources.len(),
             sources.first().unwrap().display(),
@@ -1216,6 +1299,12 @@ impl PawCommander {
             None
         } else {
             self.recovery.directory()
+        };
+        #[cfg(target_os = "macos")]
+        let parallel = if clipboard_cut.is_none() {
+            parallel::Scope::plan(&sources, &destination, kind, &description)
+        } else {
+            None
         };
         let report_moves = clipboard_cut.is_some();
         #[cfg(target_os = "macos")]
@@ -1272,7 +1361,13 @@ impl PawCommander {
             PendingJob {
                 label,
                 description,
+                #[cfg(not(target_os = "macos"))]
                 work: JobWork::File(Box::new(work)),
+                #[cfg(target_os = "macos")]
+                work: match parallel {
+                    Some(scope) => JobWork::Transfer(scope, Box::new(work)),
+                    None => JobWork::File(Box::new(work)),
+                },
                 transfer: Some(TransferInteraction {
                     events: rx,
                     conflict: None,
@@ -1457,7 +1552,11 @@ impl PawCommander {
     }
 
     pub(super) fn request_transfer_stop(&mut self, ctx: &egui::Context) {
-        if let Some(job) = &mut self.jobs.current
+        self.stop_slot(ctx, 0)
+    }
+
+    pub(super) fn stop_slot(&mut self, ctx: &egui::Context, slot: usize) {
+        if let Some((job, _)) = self.jobs.active_mut().nth(slot)
             && let Some(transfer) = &mut job.transfer
             && !job.progress.cancel.is_requested()
         {
@@ -1493,6 +1592,8 @@ impl PawCommander {
         #[cfg(target_os = "macos")]
         self.poll_versions(ctx);
         self.poll_transfer();
+        #[cfg(target_os = "macos")]
+        self.poll_second_transfer();
         if self.conflict_open() && self.dialog_file_focus.is_none() {
             self.remember_dialog_file_focus(ctx);
         }
@@ -1637,6 +1738,47 @@ impl PawCommander {
             pane.columns
                 .update(ctx, columns.then_some(tab), can_read, now);
         }
+        #[cfg(not(target_os = "macos"))]
+        self.finish_current(ctx);
+        #[cfg(target_os = "macos")]
+        {
+            self.finish_current(ctx, application_error);
+            if self.jobs.parallel.second.is_some() {
+                let first_finished = self.jobs.current.is_none();
+                self.swap_workers();
+                let first_notice = if first_finished {
+                    self.notice.take()
+                } else {
+                    None
+                };
+                self.finish_current(ctx, None);
+                if let Some((first, failed)) = first_notice {
+                    self.notice = Some(match self.notice.take() {
+                        Some((second, other_failed)) => {
+                            (format!("{first}\n{second}"), failed || other_failed)
+                        }
+                        None => (first, failed),
+                    });
+                }
+                if self.jobs.parallel.second.is_some() {
+                    self.swap_workers();
+                }
+                if self.jobs.parallel.second.is_none()
+                    && let Some(job) = &self.jobs.current
+                {
+                    job.progress
+                        .set_transfer_limits(&self.settings.transfer_limits);
+                }
+            }
+        }
+        self.start_next_job(ctx);
+    }
+
+    fn finish_current(
+        &mut self,
+        ctx: &egui::Context,
+        #[cfg(target_os = "macos")] application_error: Option<String>,
+    ) {
         if let Some(job) = &self.jobs.current {
             let result = match job.result.try_recv() {
                 Ok(result) => Some(result),
@@ -1688,10 +1830,14 @@ impl PawCommander {
                 // result. Consume them before releasing transfer ownership.
                 self.poll_transfer();
                 self.jobs.current = None;
+                #[cfg(target_os = "macos")]
+                {
+                    self.jobs.parallel.front = None;
+                    self.protection.finish_worker();
+                }
                 self.refresh(ctx);
             }
         }
-        self.start_next_job(ctx);
     }
 
     pub(super) fn move_pending_job(&mut self, index: usize, direction: isize) {

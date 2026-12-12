@@ -38,6 +38,26 @@ struct Confirmation {
 }
 
 impl Protection {
+    // A worker can be promoted to the foreground without swapping the
+    // persistent settings or an open management dialog.
+    pub(super) fn separate_worker(&self) -> Self {
+        Self {
+            roots: self.roots.clone(),
+            invalid: self.invalid,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn swap_worker(&mut self, other: &mut Self) {
+        std::mem::swap(&mut self.question, &mut other.question);
+        std::mem::swap(&mut self.inbox, &mut other.inbox);
+    }
+
+    pub(super) fn finish_worker(&mut self) {
+        self.question = None;
+        self.inbox = None;
+    }
+
     pub(super) fn load(storage: Option<&dyn eframe::Storage>) -> Self {
         let Some(raw) = storage.and_then(|s| s.get_string(SETTINGS)) else {
             return Self::default();
@@ -85,11 +105,7 @@ impl Protection {
     // The branch dialog owns a non-queue worker. Give it a separate
     // request channel so a file job cannot replace its in-flight reply.
     pub(super) fn for_branch_dialog(&self) -> Self {
-        Self {
-            roots: self.roots.clone(),
-            invalid: self.invalid,
-            ..Self::default()
-        }
+        self.separate_worker()
     }
 
     pub(super) fn manage(&mut self, folder: Location) {
@@ -333,6 +349,57 @@ impl Confirmation {
             answer
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn parallel_promoting_one_protected_request_cannot_approve_another() {
+    use std::time::{Duration, Instant};
+    let temp = tempfile::tempdir().unwrap();
+    let folder = Location::Local(temp.path().canonicalize().unwrap());
+    let ctx = egui::Context::default();
+    let mut first = Protection {
+        roots: vec![Root::from_saved(folder.clone(), folder.clone()).unwrap()],
+        ..Protection::default()
+    };
+    let mut second = first.separate_worker();
+    let ask = |gate: &mut Protection, name: &str| {
+        let mut reporter = Progress::default();
+        gate.install(&mut reporter, &ctx);
+        let file = folder.join(name);
+        std::fs::write(file.path(), b"preserve").unwrap();
+        std::thread::spawn(move || reporter.authorize([Change::Delete(file)]))
+    };
+    let a = ask(&mut first, "a");
+    let b = ask(&mut second, "b");
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while (!first.active() || !second.active()) && Instant::now() < deadline {
+        first.poll();
+        second.poll();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(first.active() && second.active());
+    first.swap_worker(&mut second);
+    first
+        .question
+        .take()
+        .unwrap()
+        .request
+        .reply
+        .send(true)
+        .unwrap();
+    assert!(b.join().unwrap().is_ok());
+    assert!(!a.is_finished());
+    first.finish_worker();
+    second
+        .question
+        .take()
+        .unwrap()
+        .request
+        .reply
+        .send(false)
+        .unwrap();
+    assert!(a.join().unwrap().is_err());
 }
 
 #[cfg(test)]
