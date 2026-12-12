@@ -17,6 +17,15 @@ macro_rules! catalog {
 }
 
 catalog! {
+    "Вставить как файл" => ("Paste as file", "Vložit jako soubor"),
+    "Читаем буфер обмена…" => ("Reading clipboard…", "Načítání schránky…"),
+    "Прочитать буфер ещё раз" => ("Read clipboard again", "Načíst schránku znovu"),
+    "Укажите расширение .png" => ("Use the .png extension", "Použijte příponu .png"),
+    "Укажите расширение .txt или .md" => ("Use the .txt or .md extension", "Použijte příponu .txt nebo .md"),
+    "Скопируйте текст или одно изображение. Для файлов используйте обычную вставку." => ("Copy text or a single image. For files, use regular Paste.", "Zkopírujte text nebo jeden obrázek. Pro soubory použijte běžné vložení."),
+    "Размер текста в UTF-8 превышает 4 МиБ." => ("The UTF-8 text exceeds 4 MiB.", "Text v UTF-8 přesahuje 4 MiB."),
+    "Не удалось преобразовать изображение из буфера обмена в PNG." => ("Could not convert the clipboard image to PNG.", "Obrázek ze schránky se nepodařilo převést na PNG."),
+    "Слишком большое изображение. Допускается до 128 МиБ на входе, 16 384 пикселей по стороне, 32 Мп и 32 МиБ для PNG." => ("Image too large. Limits are 128 MiB of input, 16,384 pixels per side, 32 megapixels and 32 MiB for PNG.", "Obrázek je příliš velký. Limity jsou 128 MiB na vstupu, 16 384 pixelů na stranu, 32 megapixelů a 32 MiB pro PNG."),
     "Полка файлов" => ("File shelf", "Police souborů"),
     "Добавить на полку" => ("Add to shelf", "Přidat na polici"),
     "Копировать сюда" => ("Copy here", "Kopírovat sem"),

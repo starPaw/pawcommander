@@ -55,6 +55,8 @@ mod linked_navigation;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use linked_navigation::tests::exercise_navigation;
 mod pane_view;
+#[cfg(target_os = "macos")]
+mod paste_file;
 mod permissions;
 mod persistence;
 mod pickers;
