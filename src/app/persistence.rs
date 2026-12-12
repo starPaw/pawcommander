@@ -222,6 +222,8 @@ impl PawCommander {
             quick_look: None,
             quick_look_preview: None,
             properties: None,
+            #[cfg(target_os = "macos")]
+            file_shelf: Default::default(),
             clipboard: None,
             system_clipboard: SystemClipboard::new(cc),
             dialog: None,

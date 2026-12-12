@@ -89,6 +89,10 @@ impl PawCommander {
                 Command::OtherPane => self.settings.split,
                 #[cfg(target_os = "macos")]
                 Command::LinkNavigation => self.can_link_navigation(),
+                #[cfg(target_os = "macos")]
+                Command::FileShelf => idle,
+                #[cfg(target_os = "macos")]
+                Command::AddToShelf => idle && writable && has_selection,
                 Command::QuickLook => can_quick_look,
                 Command::RestoreSelection => tab.previous_selection.is_some(),
                 Command::NewFolder => idle && writable,

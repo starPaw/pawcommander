@@ -95,6 +95,12 @@ On macOS, drag SFTP files and folders to Finder or another app that accepts file
 
 Wayland outgoing drag uses the window's active pointer press and requires `wl_data_device_manager` version 3. It does not require the clipboard's data-control extension. Wayland clipboard copy/cut/paste separately needs `ext-data-control` or `wlr-data-control` as described above.
 
+## File shelf on macOS
+
+Select local or SFTP files and folders and choose **Add to shelf** from the context menu or command palette. Repeat in other folders. **Settings → File shelf** hides or shows the list for this session. Removing a reference or clearing the shelf leaves the originals in place. If names overlap or the list contains a folder and its descendants, remove conflicting entries first.
+
+Navigate to the destination and choose **Copy here**, **Move here…** followed by **Confirm move**, or **Create archive…**. The shelf stores paths and reads the files when the job runs. Existing transfer rules apply. Successfully moved items leave the shelf. Skipped and failed items stay on it. Copying or archiving retains the references.
+
 ## Batch rename
 
 Select at least two files or folders in one local or SFTP directory and press `F2`. Edit the template and choose **Preview names** to compare the current names with the proposed ones. **Rename** becomes available when the preview contains a change and all proposed names are valid and free.

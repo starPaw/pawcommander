@@ -560,6 +560,8 @@ pub(super) fn entry_widget(
                 ui.close();
             }
             for (label, action, enabled) in [
+                #[cfg(target_os = "macos")]
+                (crate::i18n::text!("Добавить на полку"), Action::Shortcut(crate::shortcuts::Command::AddToShelf), idle && !tab.selected.is_empty()),
                 (crate::i18n::text!("Копировать"), Action::Copy(false), true),
                 (crate::i18n::text!("Вырезать"), Action::Copy(true), true),
                 (crate::i18n::text!("Вставить"), Action::Paste(false), idle),
