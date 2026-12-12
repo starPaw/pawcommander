@@ -57,6 +57,8 @@ mod link_dialog;
 #[cfg(target_os = "macos")]
 mod linked_navigation;
 #[cfg(target_os = "macos")]
+mod multi_copy;
+#[cfg(target_os = "macos")]
 mod protection;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use linked_navigation::tests::exercise_navigation;

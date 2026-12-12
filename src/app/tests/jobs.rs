@@ -1932,3 +1932,108 @@ mod parallel {
         assert_eq!(fs::read(base.join("second/item")).unwrap(), b"new");
     }
 }
+
+#[cfg(target_os = "macos")]
+mod multi_copy {
+    use super::*;
+    use crate::vfs::multi_copy::{duplicate, Plan};
+    use std::{fs, os::unix::fs::MetadataExt};
+
+    fn fixture() -> (tempfile::TempDir, Location, Vec<Location>) {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let source = base.join("payload");
+        fs::write(&source, b"contents for both copies").unwrap();
+        let mut targets = Vec::new();
+        for name in ["first", "second"] {
+            let path = base.join(name);
+            fs::create_dir(&path).unwrap();
+            targets.push(Location::Local(path));
+        }
+        (dir, Location::Local(source), targets)
+    }
+
+    fn review(source: &Location, targets: &[Location]) -> Plan {
+        duplicate(
+            vec![source.clone()],
+            targets.to_vec(),
+            &mut Progress::default(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn multi_copy_retries_only_the_replaced_destination_after_its_original_disk_returns() {
+        let (temp, source, targets) = fixture();
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = PawCommander::new(&cc, Some(temp.path().to_owned()));
+        let history = temp.path().join("history.json");
+        app.history = History::for_test(history.clone(), &ctx);
+        app.settings.verify_copies = false;
+        let plan = review(&source, &targets);
+        let held = hold_queue(&mut app);
+        app.enqueue_multi_copy(plan, &ctx);
+        assert_eq!(app.jobs.pending.len(), 2);
+        let absent = temp.path().join("absent");
+        fs::rename(targets[1].path(), &absent).unwrap();
+        fs::create_dir(targets[1].path()).unwrap();
+        held.send(JobCompletion::text(Ok("released".into())))
+            .unwrap();
+        poll_queue_until(&mut app, &ctx, |app| !app.jobs.is_busy());
+        let published = targets[0].join("payload");
+        let unavailable = targets[1].join("payload");
+        let inode = fs::metadata(published.path()).unwrap().ino();
+        assert_eq!(
+            fs::read(published.path()).unwrap(),
+            fs::read(source.path()).unwrap()
+        );
+        assert!(!unavailable.path().exists());
+        assert_eq!(app.jobs.retries.len(), 1);
+        let failed = app.jobs.retries.front().unwrap();
+        assert_eq!(failed.transfer.destination, targets[1]);
+        let id = failed.id.clone();
+        let read_history =
+            || serde_json::from_slice::<serde_json::Value>(&fs::read(&history).unwrap()).unwrap();
+        let saved = read_history();
+        let records = saved["records"].as_array().unwrap();
+        assert_eq!(records.len(), 2);
+        assert!(records
+            .iter()
+            .any(|r| r["failed"] == true && r["checked_files"] == 0));
+        assert!(records
+            .iter()
+            .any(|r| r["failed"] == false && r["checked_files"] == 1));
+        fs::remove_dir(targets[1].path()).unwrap();
+        fs::rename(absent, targets[1].path()).unwrap();
+        app.panes[0].tab_mut().selected.clear();
+        app.retry_transfer(&ctx, &id);
+        poll_queue_until(&mut app, &ctx, |app| !app.jobs.is_busy());
+        assert_eq!(fs::metadata(published.path()).unwrap().ino(), inode);
+        assert_eq!(
+            fs::read(unavailable.path()).unwrap(),
+            fs::read(source.path()).unwrap()
+        );
+        assert!(!app.settings.verify_copies);
+        assert!(app.jobs.retries.is_empty());
+        assert_eq!(read_history()["records"][2]["checked_files"], 1);
+    }
+
+    #[test]
+    fn multi_copy_capacity_rejection_does_not_enqueue_a_partial_group() {
+        let (temp, source, targets) = fixture();
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = PawCommander::new(&cc, Some(temp.path().to_owned()));
+        let _held = hold_queue(&mut app);
+        for _ in 1..MAX_PENDING_JOBS {
+            app.start_progress_job(&ctx, "barrier", |_| Ok(String::new()));
+        }
+        app.enqueue_multi_copy(review(&source, &targets), &ctx);
+        assert_eq!(app.jobs.pending.len(), MAX_PENDING_JOBS - 1);
+        assert!(app.notice.is_some_and(|(_, failed)| failed));
+        assert!(targets
+            .iter()
+            .all(|target| fs::read_dir(target.path()).unwrap().count() == 0));
+    }
+}

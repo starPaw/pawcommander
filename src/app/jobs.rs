@@ -77,6 +77,8 @@ impl PendingJob {
 
 struct TransferRequest {
     #[cfg(target_os = "macos")]
+    checked_copy: Option<crate::vfs::RetryTransfer>,
+    #[cfg(target_os = "macos")]
     restore: Option<crate::vfs::queue::Offer>,
     label: String,
     sources: Vec<Location>,
@@ -1159,6 +1161,8 @@ impl PawCommander {
         self.submit_transfer(
             ctx,
             TransferRequest {
+                #[cfg(target_os = "macos")]
+                checked_copy: None,
                 label: if offer.moving() {
                     crate::i18n::text!("Перенос из очереди")
                 } else {
@@ -1176,6 +1180,73 @@ impl PawCommander {
         );
     }
 
+    #[cfg(target_os = "macos")]
+    pub(super) fn enqueue_multi_copy(
+        &mut self,
+        plan: crate::vfs::multi_copy::Plan,
+        ctx: &egui::Context,
+    ) {
+        let n = plan.copies().len();
+        if self.jobs.pending.len().saturating_add(n) > MAX_PENDING_JOBS {
+            self.notice = Some((
+                crate::i18n::text!(
+                    "Для всех назначений не хватает места в очереди. Ничего не запущено."
+                )
+                .into(),
+                true,
+            ));
+            return;
+        }
+        if self.volumes.ejecting() {
+            self.notice = Some((super::volumes::wait_for_eject().into(), true));
+            return;
+        }
+        if plan
+            .copies()
+            .iter()
+            .any(|copy| self.settings.sftp_access.blocks(&copy.destination))
+        {
+            self.notice = Some((
+                crate::i18n::text!(
+                    "Одно из назначений доступно только для чтения. Проверьте выбор."
+                )
+                .into(),
+                true,
+            ));
+            return;
+        }
+        for (index, copy) in plan.into_copies().into_iter().enumerate() {
+            let destination = copy.destination.clone();
+            let short = destination
+                .path()
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| destination.display());
+            let short = short
+                .chars()
+                .take(32)
+                .collect::<String>()
+                .escape_debug()
+                .to_string();
+            let label = format!("SHA-256 · {}/{n} · {short}", index + 1);
+            let sources = copy.sources();
+            self.submit_transfer(
+                ctx,
+                TransferRequest {
+                    label,
+                    sources,
+                    destination,
+                    kind: TransferKind::Copy,
+                    clipboard_cut: None,
+                    verify_copies: true,
+                    retry: None,
+                    restore: None,
+                    checked_copy: Some(copy),
+                },
+            );
+        }
+    }
+
     pub(super) fn start_transfer(
         &mut self,
         ctx: &egui::Context,
@@ -1191,6 +1262,8 @@ impl PawCommander {
         self.submit_transfer(
             ctx,
             TransferRequest {
+                #[cfg(target_os = "macos")]
+                checked_copy: None,
                 #[cfg(target_os = "macos")]
                 restore: None,
                 label: label.into(),
@@ -1225,6 +1298,8 @@ impl PawCommander {
         self.submit_transfer(
             ctx,
             TransferRequest {
+                #[cfg(target_os = "macos")]
+                checked_copy: None,
                 #[cfg(target_os = "macos")]
                 restore: None,
                 label: crate::tr_format!("Retry unfinished items"),
@@ -1309,6 +1384,8 @@ impl PawCommander {
 
     fn submit_transfer(&mut self, ctx: &egui::Context, request: TransferRequest) {
         let TransferRequest {
+            #[cfg(target_os = "macos")]
+            checked_copy,
             #[cfg(target_os = "macos")]
             restore,
             label,
@@ -1440,9 +1517,11 @@ impl PawCommander {
         let work = move |progress: &mut Progress| {
             let id = crate::result_history::operation_id();
             progress.results.id = id.clone();
+            let evidence = retry.map(|job| job.transfer);
+            #[cfg(target_os = "macos")]
+            let evidence = evidence.or(checked_copy);
             progress.retry = Some(
-                retry
-                    .map(|job| job.transfer)
+                evidence
                     .unwrap_or_else(|| crate::vfs::RetryTransfer::new(kind, destination.clone())),
             );
             progress.set_copy_verification(verify_copies);
@@ -1450,6 +1529,7 @@ impl PawCommander {
             {
                 progress.resume_directory = resume_directory;
                 progress.saved_queue = ticket;
+                progress.results.checked_files = verify_copies.then_some(0);
             }
             let cancellation = progress.cancellation();
             let result = fs_ops::transfer_with_conflicts(

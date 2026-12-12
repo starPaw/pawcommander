@@ -275,6 +275,9 @@ impl Snapshot {
             if !matches {
                 return Err(role.error(&copy, ResumeCheckProblem::ContentsMismatch));
             }
+            if complete {
+                progress.record_verified_file();
+            }
             reused += size;
             partials.insert(relative.clone(), (proof, actual));
         }

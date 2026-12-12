@@ -235,6 +235,8 @@ pub(super) enum Action {
     Transfer(TransferKind),
     #[cfg(target_os = "macos")]
     CompatibleNames(Option<egui::Id>),
+    #[cfg(target_os = "macos")]
+    CopyToMany(Option<egui::Id>),
     Bookmark,
     SaveWorkspace,
     #[cfg(target_os = "macos")]
@@ -808,6 +810,8 @@ impl PawCommander {
             Action::Copy(cut) => self.copy_files(cut),
             #[cfg(target_os = "macos")]
             Action::CompatibleNames(return_focus) => self.open_compatible_names(return_focus, ctx),
+            #[cfg(target_os = "macos")]
+            Action::CopyToMany(focus) => self.open_multi_copy(focus, ctx),
             #[cfg(target_os = "macos")]
             Action::MountedVolumes => self.open_volumes(ctx),
             #[cfg(target_os = "macos")]

@@ -471,6 +471,16 @@ The history preserves file contents. Restored permissions, dates, ACLs, extended
 
 Expired versions are checked at launch, daily while the app is in use, and when refreshing the list or saving a new retention period. Shortening the period can remove older versions immediately. Turning off automatic versioning leaves expiration active. Locked, damaged or unrecognized records are left alone. Expiration pauses if the storage folder is covered by a protected-folder rule.
 
+## Copy to multiple folders on macOS
+
+Select files or folders in a local or SFTP pane. Open **Settings → Copy to multiple folders…** or find the same command in the command palette. Select from open tabs, bookmarks and SFTP profiles. **Add folder from disk…** opens the macOS picker for a folder on a local disk or mounted volume. Open a specific SFTP folder in a tab before selecting it as a destination.
+
+Choose 2 to 16 separate folders and select **Check destinations**. This reads the selected paths, including SFTP metadata. A missing, nested, duplicate or read-only destination prevents the plan from starting. A selection change requires another check. There can be at most 100,000 selected items across all jobs. Choose **Copy and verify** to submit one job per destination. A full queue rejects the group before submission.
+
+Each job independently checks the reviewed source and destination, resolves conflicts and reads back staged regular files using SHA-256 even when global copy verification is off. Symlinks and empty directories have no file-content hash. **Result history** records each destination separately with the number of regular files that passed readback before publication. A successful readback alone does not guarantee that publication finished.
+
+Use **Retry unfinished items** on the failed destination after addressing its error. The retry retains the original selection, verifies the destination again and excludes completed items. If the device, source or folder changed, review a new plan. Protected folders, SFTP access and optional version saving still apply. The normal parallel transfer limits apply to these jobs, including exclusive use of an SFTP host. Jobs can complete in any order.
+
 ## Parallel transfers on macOS
 
 Two independent copy or move jobs can run at once. Queue them with the usual copy or move commands. The footer shows both routes, file progress and separate Pause, Resume and Stop controls. Shift+Esc stops the first displayed job. When an answer is needed, its job moves to the first row. Conflict and protected folder questions appear one at a time and apply only to their own job. Results, verification, retry and undo remain separate in the result history.

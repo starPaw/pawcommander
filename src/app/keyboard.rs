@@ -229,6 +229,8 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             Command::CompatibleNames => Action::CompatibleNames(None),
             #[cfg(target_os = "macos")]
+            Command::CopyToMany => Action::CopyToMany(None),
+            #[cfg(target_os = "macos")]
             Command::MountedVolumes => Action::MountedVolumes,
             Command::MoveToPane => Action::Transfer(TransferKind::Move),
         };

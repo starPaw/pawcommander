@@ -1183,6 +1183,8 @@ fn finish_copy(
         if FileProof::read(&payload, staged, progress)?.0.digest != original.digest {
             return Err(staged.error(&payload, ResumeCheckProblem::ContentsMismatch));
         }
+        progress.record_verified_file();
+        progress.results.captured();
         let source_metadata = verify_stamp(&paths.source, original.stamp, ResumeRole::Source)?;
         copy_metadata::stage_resumed_entry(
             &paths.source,

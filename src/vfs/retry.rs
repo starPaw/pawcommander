@@ -51,6 +51,25 @@ pub(crate) struct RetryTransfer {
 }
 
 impl RetryTransfer {
+    /// Capture the evidence before the user commits a multi-destination copy.
+    /// This also makes a failure before transfer_plan retryable for that job.
+    #[cfg(target_os = "macos")]
+    pub(super) fn reviewed_copy(
+        destination: Location,
+        items: &[TransferItem],
+        cancel: &Cancellation,
+    ) -> Result<Self, TransferError> {
+        let mut job = Self::new(TransferKind::Copy, destination);
+        job.prepare(items, cancel)?;
+        if items.is_empty() || job.sources.len() != items.len() || job.indices.len() != items.len()
+        {
+            return Err(RetryProblem::RequestChanged.at(&job.destination));
+        }
+        job.checking = true;
+        job.verify_target()?;
+        Ok(job)
+    }
+
     pub fn new(kind: TransferKind, destination: Location) -> Self {
         Self {
             kind,

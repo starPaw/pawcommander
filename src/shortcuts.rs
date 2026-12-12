@@ -84,6 +84,8 @@ pub enum Command {
     CopyToPane,
     #[cfg(target_os = "macos")]
     CompatibleNames,
+    #[cfg(target_os = "macos")]
+    CopyToMany,
     MoveToPane,
     FocusToolbar,
     #[serde(rename = "CommandPalette")]
@@ -94,7 +96,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 21 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 43 + 22 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
@@ -174,6 +176,8 @@ impl Command {
         Self::CopyToPane,
         #[cfg(target_os = "macos")]
         Self::CompatibleNames,
+        #[cfg(target_os = "macos")]
+        Self::CopyToMany,
         Self::MoveToPane,
         Self::FocusToolbar,
         Self::Palette,
@@ -261,6 +265,8 @@ impl Command {
             Self::CopyToPane => text!("Копировать в соседнюю панель"),
             #[cfg(target_os = "macos")]
             Self::CompatibleNames => text!("Перенос с совместимыми именами"),
+            #[cfg(target_os = "macos")]
+            Self::CopyToMany => text!("Копировать в несколько папок…"),
             Self::MoveToPane => text!("Переместить в соседнюю панель"),
             Self::FocusToolbar => text!("Фокус на панели инструментов"),
             Self::Palette => text!("Палитра команд"),
@@ -350,8 +356,8 @@ impl Profile {
             #[cfg(target_os = "macos")]
             OpenLinkedZsh | CustomActions | SyncFolders | CreateLink | FindDuplicates
             | DiskUsage | ProjectCleanup | Collections | NewFile | PasteAsFile
-            | CompatibleNames | MountedVolumes | Help | LinkNavigation | FileShelf | Activity
-            | AddToShelf | TabGroups => return None,
+            | CompatibleNames | CopyToMany | MountedVolumes | Help | LinkNavigation | FileShelf
+            | Activity | AddToShelf | TabGroups => return None,
             Preview
             | EditInZed
             | OpenTerminal

@@ -27,6 +27,8 @@ pub(crate) mod file_templates;
 mod guarded_directory;
 mod listing;
 mod location;
+#[cfg(target_os = "macos")]
+pub(crate) mod multi_copy;
 mod mutations;
 mod permissions;
 mod preview;

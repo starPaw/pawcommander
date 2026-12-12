@@ -188,6 +188,8 @@ impl PawCommander {
                                 (Command::Activity, Action::Shortcut(Command::Activity), !self.conflict_open()),
                                 #[cfg(target_os = "macos")]
                                 (Command::PasteAsFile, Action::PasteAsFile(Some(button.id)), self.can_create_file()),
+                                #[cfg(target_os = "macos")]
+                                (Command::CopyToMany, Action::CopyToMany(Some(button.id)), self.can_copy_to_many()),
                             ] {
                                 #[cfg(target_os = "macos")]
                                 let enabled = enabled && (!self.flat_active() || matches!(command, Command::FlatFiles | Command::FileShelf));

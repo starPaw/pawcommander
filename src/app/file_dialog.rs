@@ -23,6 +23,10 @@ pub(super) struct Picker {
 }
 
 impl Picker {
+    pub(super) fn folder(ctx: &egui::Context) -> Result<Self, String> {
+        Self::configured(Mode::Open, Some(true), ctx)
+    }
+
     pub(super) fn open(mode: Mode, ctx: &egui::Context) -> Result<Self, String> {
         Self::configured(mode, None, ctx)
     }

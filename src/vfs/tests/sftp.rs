@@ -2423,6 +2423,47 @@ fn openssh_read_only_copy_and_resume() {
     );
     let mut access = Access::default();
     access.set(Account::from(&reader), true);
+    {
+        use crate::vfs::multi_copy;
+        let local_copy = local.join("multi-local");
+        let server_copy = output.with_path(root.join("multi-server"));
+        fs::create_dir(local_copy.path()).unwrap();
+        fs::create_dir(server_copy.path()).unwrap();
+        access.run(|| {
+            assert!(multi_copy::duplicate(
+                vec![original.clone()],
+                vec![local_copy.clone(), input.clone()],
+                &mut Progress::default()
+            )
+            .is_err());
+            let plan = multi_copy::duplicate(
+                vec![original.clone()],
+                vec![local_copy.clone(), server_copy.clone()],
+                &mut Progress::default(),
+            )
+            .unwrap();
+            for checked in plan.into_copies() {
+                let mut progress = Progress::default();
+                let sources = checked.sources();
+                let target = checked.destination.clone();
+                progress.retry = Some(checked);
+                progress.set_copy_verification(true);
+                progress.results.checked_files = Some(0);
+                assert!(vfs::transfer_with_conflicts(
+                    &sources,
+                    &target,
+                    TransferKind::Copy,
+                    &mut progress,
+                    |_| panic!("Unexpected conflict"),
+                    |_, _| {}
+                )
+                .is_ok());
+                assert_eq!(progress.results.checked_files, Some(1));
+                assert_eq!(fs::read(target.join("original.bin").path()).unwrap(), bytes);
+            }
+        });
+        assert_eq!(fs::read(original.path()).unwrap(), bytes);
+    }
     // The saved-plan check must not write through a read-only session.
     // Reopening first binds to the matching live profile. A wrong port
     // cannot satisfy it, even with the same account name and server.
