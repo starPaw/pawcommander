@@ -171,13 +171,24 @@ pub(crate) fn check_sftp_search(remote_root: &Location) {
         fs::write(bounded.join(format!("sample-{index:05}.txt")).path(), []).unwrap();
     }
     let mut visited = 0;
-    let coverage = search::walk(&bounded, 1, deadline(), &|| false, |_, _| {
+    // Test the entry cap independently of the time limit exercised above.
+    // Enumerating 20,000 loopback entries can exceed a normal search budget.
+    let started = Instant::now();
+    let entry_deadline = started + Duration::from_secs(60);
+    let coverage = search::walk(&bounded, 1, entry_deadline, &|| false, |_, _| {
         visited += 1;
         Visit::Continue
     })
     .unwrap();
+    eprintln!(
+        "Entry limit walk visited {visited} files in {:?}",
+        started.elapsed()
+    );
+    assert!(
+        !coverage.timed_out,
+        "entry cap test timed out after {visited} files"
+    );
     assert!(coverage.entries_limited);
-    assert!(!coverage.timed_out);
     assert!((MAX_ENTRIES - 2..=MAX_ENTRIES).contains(&visited));
 
     let filters = FilterInput::default().parse(FolderTarget::Name).unwrap();
