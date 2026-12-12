@@ -1,5 +1,6 @@
 //! Mounted filesystem statistics and non-forced macOS ejection.
 pub(crate) mod catalog;
+pub(crate) mod time_machine;
 
 use crate::i18n::text;
 use std::{

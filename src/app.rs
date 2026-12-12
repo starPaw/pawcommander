@@ -85,6 +85,8 @@ mod sync_profiles;
 mod tab_groups;
 mod tab_strip;
 mod tabs;
+#[cfg(target_os = "macos")]
+mod time_machine;
 mod toolbar;
 mod transfer_limits;
 #[cfg(target_os = "macos")]
@@ -315,7 +317,13 @@ impl eframe::App for PawCommander {
         // Hidden windows receive close requests through logic-only ticks too.
         if ctx.input(|i| i.viewport().close_requested()) {
             #[cfg(target_os = "macos")]
-            if self.volumes.ejecting() || self.volumes.stop_catalog() {
+            if self.volumes.ejecting()
+                || self.volumes.stop_catalog()
+                || self
+                    .comparison
+                    .as_ref()
+                    .is_some_and(ComparisonDialog::stop_time_machine)
+            {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 return;
             }

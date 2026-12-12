@@ -409,6 +409,16 @@ In **Devices → Folder snapshots**, choose **Space trends…** beside the snaps
 
 An absent folder counts as zero when its absence is known. Unreadable objects make the containing folders incomplete. A ≥ sign marks the observed lower bound. If either measurement is incomplete, the app leaves the difference unknown. Fully measured sibling folders remain comparable.
 
+## Restore a Time Machine file on macOS
+
+Select a regular file inside an already accessible Time Machine backup and open **Devices → Time Machine…** in the sidebar. If you selected a live file, the dialog displays its path as a reference. Use **Choose backup file…** to select a corresponding file inside a backup. In the macOS picker you can use **⌘⇧G** to enter a path. You can also start without the original file.
+
+Choose **Find versions**. PawCommander looks for the same relative path under the same computer and volume-store name on that backup disk. Check the backup timestamp and file size. The same path may have held a replacement file. Renamed files and historical volume-name changes are not tracked automatically.
+
+Choose a writable local destination with **Choose folder…** or **Use other pane folder**. Select **Review version…** next to the desired backup date. Confirm the full source and new path with **Restore copy**. Existing files, folders and links are never overwritten. The copy preserves file contents, modification time, resource fork and quarantine. It has owner-only permissions. Other extended attributes, ownership, permissions and ACLs are omitted. Each supported extended attribute is limited to 16 MiB. The app verifies the copied bytes against the chosen version using SHA-256 before publishing. **Stop** interrupts work between file operations.
+
+Supported sources are dated files in a local `Backups.backupdb/<computer>/<date>/<volume>/…` tree and accessible read-only APFS backup mounts under `/Volumes/.timemachine/<disk>/<date>.backup/<date>.backup/<volume>/…`. The app does not mount, unlock or reconfigure backups. It does not enumerate unmounted local snapshots. Connect the disk and make the relevant backups accessible in macOS first. If access is denied, check the permissions and privacy settings for the selected paths. Use the actual dated folder instead of the `Latest` link. The search supports up to 4,096 backup dates and 16,384 entries in a machine directory.
+
 ## Analyze disk usage on macOS
 
 Open a local folder and choose **Analyze disk usage** from Settings or the command palette. **Size tree** shows each folder's total and lets you expand its children. **Largest files** ranks regular files by allocated space and shows exact allocated bytes and file length in the tooltip. **Disk map** uses area to show relative sizes. Select a folder tile to inspect that branch, or use **Parent folder** to return. The map groups smaller entries under **Other entries**.

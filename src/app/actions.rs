@@ -218,6 +218,8 @@ pub(super) enum Action {
     #[cfg(target_os = "macos")]
     MountedVolumes,
     #[cfg(target_os = "macos")]
+    TimeMachine,
+    #[cfg(target_os = "macos")]
     OfflineCatalog,
     #[cfg(target_os = "macos")]
     FolderSnapshots,
@@ -799,6 +801,8 @@ impl PawCommander {
             Action::CompatibleNames(return_focus) => self.open_compatible_names(return_focus, ctx),
             #[cfg(target_os = "macos")]
             Action::MountedVolumes => self.open_volumes(ctx),
+            #[cfg(target_os = "macos")]
+            Action::TimeMachine => self.open_time_machine(ctx),
             #[cfg(target_os = "macos")]
             Action::OfflineCatalog => self.open_offline_catalog(ctx),
             #[cfg(target_os = "macos")]

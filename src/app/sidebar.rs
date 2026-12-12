@@ -31,6 +31,7 @@ pub(super) fn place_button(ui: &mut egui::Ui, label: &str, selected: bool) -> bo
         (key!("Файловая система"), Icon::Drive),
         (key!("Тома и диски"), Icon::Drive),
         (key!("Подключённые тома…"), Icon::Drive),
+        (key!("Time Machine…"), Icon::Drive),
         (key!("Каталог дисков"), Icon::Drive),
         (key!("Снимки папок"), Icon::Folder),
         (key!("Носители"), Icon::Drive),
@@ -468,6 +469,10 @@ impl PawCommander {
                                 #[cfg(target_os = "macos")]
                                 if place_button(ui, Command::MountedVolumes.label(), false) {
                                     actions.push(Action::MountedVolumes);
+                                }
+                                #[cfg(target_os = "macos")]
+                                if place_button(ui, crate::i18n::text!("Time Machine…"), false) {
+                                    actions.push(Action::TimeMachine);
                                 }
                                 #[cfg(target_os = "macos")]
                                 if place_button(ui, crate::i18n::text!("Каталог дисков"), false)

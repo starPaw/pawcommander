@@ -28,6 +28,8 @@ pub(super) enum ComparisonBody {
     #[cfg(target_os = "macos")]
     Volumes,
     #[cfg(target_os = "macos")]
+    TimeMachine(Box<super::time_machine::Browser>),
+    #[cfg(target_os = "macos")]
     SettingsTransfer(Box<super::settings_transfer::SettingsTransfer>),
     #[cfg(target_os = "macos")]
     ViewerExtensions(Box<super::extensions::ExtensionsDialog>),
@@ -66,6 +68,8 @@ pub(super) enum ComparisonResponse {
     RevealItem(Location),
     #[cfg(target_os = "macos")]
     OpenVolume(std::path::PathBuf),
+    #[cfg(target_os = "macos")]
+    RecoveredFile(std::path::PathBuf),
     #[cfg(target_os = "macos")]
     EjectVolume(crate::volumes::EjectTarget),
     #[cfg(target_os = "macos")]
@@ -107,6 +111,11 @@ impl ComparisonDialog {
         matches!(&self.body, ComparisonBody::GitBranches(view) if view.changing())
     }
 
+    #[cfg(target_os = "macos")]
+    pub(super) fn stop_time_machine(&self) -> bool {
+        matches!(&self.body, ComparisonBody::TimeMachine(view) if view.stop())
+    }
+
     pub(super) fn poll(&mut self) {
         match &mut self.body {
             ComparisonBody::Folders(view) => view.poll(),
@@ -121,6 +130,8 @@ impl ComparisonDialog {
             ComparisonBody::ProjectCleanup(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::Volumes => {}
+            #[cfg(target_os = "macos")]
+            ComparisonBody::TimeMachine(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::SettingsTransfer(view) => view.poll(),
             #[cfg(target_os = "macos")]
@@ -164,6 +175,8 @@ impl ComparisonDialog {
             ComparisonBody::ProjectCleanup(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::Volumes => return volumes.show(ctx, file_work),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::TimeMachine(view) => return view.show(ctx, file_work),
             #[cfg(target_os = "macos")]
             ComparisonBody::SettingsTransfer(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
@@ -217,6 +230,11 @@ impl PawCommander {
         #[cfg(target_os = "macos")]
         if let ComparisonResponse::CreateFile(job, completion) = response {
             self.enqueue_new_file(job, completion, ctx);
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if let ComparisonResponse::RecoveredFile(path) = response {
+            self.refreshed_restore(&path, ctx);
             return;
         }
         #[cfg(target_os = "macos")]

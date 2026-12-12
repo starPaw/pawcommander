@@ -24,10 +24,32 @@ pub(super) struct Picker {
 
 impl Picker {
     pub(super) fn open(mode: Mode, ctx: &egui::Context) -> Result<Self, String> {
+        Self::configured(mode, None, ctx)
+    }
+
+    pub(super) fn time_machine(folder: bool, ctx: &egui::Context) -> Result<Self, String> {
+        Self::configured(Mode::Open, Some(folder), ctx)
+    }
+
+    fn configured(
+        mode: Mode,
+        backup_folder: Option<bool>,
+        ctx: &egui::Context,
+    ) -> Result<Self, String> {
         let mtm = MainThreadMarker::new()
             .ok_or_else(|| text!("Не удалось открыть окно выбора файла."))?;
         let panel = match mode {
-            Mode::Open => Retained::into_super(NSOpenPanel::openPanel(mtm)),
+            Mode::Open => {
+                let panel = NSOpenPanel::openPanel(mtm);
+                if let Some(folder) = backup_folder {
+                    panel.setAllowsMultipleSelection(false);
+                    panel.setCanChooseDirectories(folder);
+                    panel.setCanChooseFiles(!folder);
+                    panel.setResolvesAliases(false);
+                    panel.setShowsHiddenFiles(!folder);
+                }
+                Retained::into_super(panel)
+            }
             Mode::Save {
                 suggested_name,
                 message,
