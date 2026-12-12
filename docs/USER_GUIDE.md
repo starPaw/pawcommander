@@ -379,6 +379,16 @@ Scans include hidden items and the metadata of symbolic links. Links are never f
 
 The store holds 128 snapshots. Each capture supports up to 250,000 objects, 128 directory levels, 4,096 bytes per relative path, 32 MiB of combined path bytes and 128 MiB of encoded data.
 
+## Disk usage over time on macOS
+
+In **Devices → Folder snapshots**, choose **Space trends…** beside the snapshot that should end the comparison. The app reads only saved measurements. The original disk can be offline. Save snapshots on the dates you want to compare. Live changes since the chosen snapshot are excluded.
+
+**Day**, **Week** and **Month** use the latest matching measurement on the previous local calendar day, seven calendar days earlier, or the corresponding date in the previous month. When the previous month is shorter, its last day is used. Both dates are shown in the current local time zone. Matching requires the same path, volume UUID, folder ID and creation date. If either measurement lacks these identifiers, the app cannot compare them reliably and explains the omission. An absent measurement shows the requested date. A snapshot of a replacement folder at the same path cannot supply the missing data.
+
+**On disk** shows allocated file blocks. **Logical size** shows file lengths. Each line gives the signed change followed by the two sizes in bytes. Top-level files and immediate subfolders are listed separately. **All levels** shows nested folders with their relative paths. Each folder includes its descendants. Within each subtree a hard-linked file counts once. Adding individual folder sizes can overstate the total. Shared APFS blocks can also overstate reclaimable space. Directory metadata and symbolic links are excluded.
+
+An absent folder counts as zero when its absence is known. Unreadable objects make the containing folders incomplete. A ≥ sign marks the observed lower bound. If either measurement is incomplete, the app leaves the difference unknown. Fully measured sibling folders remain comparable.
+
 ## Analyze disk usage on macOS
 
 Open a local folder and choose **Analyze disk usage** from Settings or the command palette. **Size tree** shows each folder's total and lets you expand its children. **Largest files** ranks regular files by allocated space and shows exact allocated bytes and file length in the tooltip. **Disk map** uses area to show relative sizes. Select a folder tile to inspect that branch, or use **Parent folder** to return. The map groups smaller entries under **Other entries**.

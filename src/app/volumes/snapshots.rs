@@ -1,3 +1,5 @@
+mod usage;
+
 use crate::{
     i18n::{display, key, text, MessageKey},
     volumes::catalog::{
@@ -18,7 +20,7 @@ struct Worker {
     reply: mpsc::Receiver<Result<Report, Error>>,
     label: MessageKey,
     success: Option<MessageKey>,
-    deleting: bool,
+    preserve_current: bool,
 }
 
 #[derive(Default)]
@@ -30,6 +32,7 @@ pub(super) struct Browser {
     worker: Option<Worker>,
     notice: Option<(String, bool)>,
     selected: usize,
+    usage: usage::View,
 }
 
 impl Browser {
@@ -50,6 +53,7 @@ impl Browser {
             return;
         }
         let (label, success) = match &request {
+            Request::Usage(..) => (key!("Сравнение замеров…"), None),
             Request::List(_) => (key!("Чтение снимков папок…"), None),
             Request::Save(_) => (
                 key!("Сохранение снимка…"),
@@ -58,7 +62,7 @@ impl Browser {
             Request::Compare(_, _) => (key!("Сравнение со снимком…"), None),
             Request::Delete(_) => (key!("Удаление снимка…"), Some(key!("Снимок папки удалён."))),
         };
-        let deleting = matches!(request, Request::Delete(_));
+        let preserve_current = matches!(request, Request::Delete(_) | Request::Usage(..));
         self.notice = None;
         let progress = Arc::new(Progress::default());
         let observer = progress.clone();
@@ -76,7 +80,7 @@ impl Browser {
                     reply,
                     label,
                     success,
-                    deleting,
+                    preserve_current,
                 })
             }
             Err(err) => self.failed(Error::Io(err)),
@@ -97,7 +101,7 @@ impl Browser {
         };
         match worker.reply.try_recv() {
             Ok(Ok(mut report)) => {
-                if worker.deleting {
+                if worker.preserve_current {
                     report.current = self.report.current.take();
                 }
                 self.selected = report
@@ -173,6 +177,17 @@ impl Browser {
                 self.confirm(ui, file_work);
                 return;
             }
+            if let Some(trend) = &self.report.trend {
+                match self.usage.show(ui, trend) {
+                    usage::Action::Open => (),
+                    usage::Action::Choose(period) => {
+                        self.start(ctx, Request::Usage(trend.end.clone(), period))
+                    }
+                    usage::Action::Back => self.report.trend = None,
+                    usage::Action::Close => close = true,
+                }
+                return;
+            }
             if let Some(current) = &self.report.current {
                 path_label(ui, &current.path);
             } else {
@@ -200,7 +215,9 @@ impl Browser {
             }
         });
         if modal.should_close() && !self.stop() && self.confirmation.take().is_none() {
-            if self.report.changes.is_some() {
+            if self.report.trend.is_some() {
+                self.report.trend = None;
+            } else if self.report.changes.is_some() {
                 self.report.changes = None;
             } else {
                 close = true;
@@ -230,6 +247,7 @@ impl Browser {
         if self.report.rows.is_empty() {
             ui.label(text!("Сохранённых снимков пока нет."));
         }
+        let mut usage = None;
         egui::ScrollArea::vertical()
             .id_salt("saved-snapshots")
             .max_height(height)
@@ -259,6 +277,18 @@ impl Browser {
                                     ));
                                 }
                             }
+                            if row.summary.is_some() {
+                                let trend = ui.button(text!("Динамика места…"));
+                                ui.ctx().accesskit_node_builder(trend.id, |node| {
+                                    node.set_label(format!(
+                                        "{} · {stamp}",
+                                        text!("Динамика места…")
+                                    ))
+                                });
+                                if trend.clicked() {
+                                    usage = Some(Box::new(row.clone()));
+                                }
+                            }
                             let remove = ui.button(text!("Удалить снимок…"));
                             ui.ctx().accesskit_node_builder(remove.id, |node| {
                                 node.set_label(format!("{} · {stamp}", text!("Удалить снимок…")))
@@ -270,6 +300,10 @@ impl Browser {
                     });
                 }
             });
+        if let Some(row) = usage {
+            self.usage = usage::View::default();
+            self.start(ui.ctx(), Request::Usage(row, snapshots::usage::Period::Day));
+        }
     }
 
     fn confirm(&mut self, ui: &mut egui::Ui, file_work: bool) {
@@ -296,7 +330,7 @@ impl Browser {
                 ));
                 (text!("Удалить снимок"), true)
             }
-            Request::List(_) => return,
+            Request::List(_) | Request::Usage(..) => return,
         };
         ui.horizontal_wrapped(|ui| {
             if ui.button(text!("Отмена")).clicked() {
