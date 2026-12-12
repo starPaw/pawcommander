@@ -21,7 +21,9 @@ fn favorites_menu_blocks_alt_digit_and_releases_after_escape() {
             events,
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
-                Vec2::new(1440.0, 860.0),
+                // The click target must be inside the scrollable sidebar below
+                // the workspace, folder and connection sections.
+                Vec2::new(1440.0, 1200.0),
             )),
             ..Default::default()
         };

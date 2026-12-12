@@ -70,6 +70,8 @@ mod sessions;
 mod sftp;
 mod tabs;
 mod undo;
+#[cfg(target_os = "macos")]
+mod workspace_layout;
 
 pub(super) fn wait_for_directory(tab: &mut Tab) {
     let deadline = Instant::now() + Duration::from_secs(5);

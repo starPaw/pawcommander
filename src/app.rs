@@ -85,6 +85,8 @@ mod transfer_limits;
 mod volumes;
 #[cfg(target_os = "macos")]
 mod webdav_browser;
+#[cfg(target_os = "macos")]
+mod workspace_layout;
 
 use crate::command_palette::CommandPalette;
 use crate::directory_tree::DirectoryTree;
@@ -249,6 +251,10 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             pane.git_status.refresh();
             for tab in &mut pane.tabs {
+                #[cfg(target_os = "macos")]
+                if tab.workspace_pending {
+                    continue;
+                }
                 tab.reload(ctx);
             }
         }
@@ -820,6 +826,8 @@ impl eframe::App for PawCommander {
                     Self::LINKED_FOLDER_KEY,
                     &state::SavedPath::from(path),
                 );
+            } else {
+                storage.remove_string(Self::LINKED_FOLDER_KEY);
             }
             eframe::set_value(
                 storage,

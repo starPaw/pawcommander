@@ -23,6 +23,8 @@ pub(crate) enum Startup {
     },
     #[cfg(target_os = "macos")]
     Workspace([Location; 2]),
+    #[cfg(target_os = "macos")]
+    FullWorkspace(Box<super::workspace_layout::Snapshot>),
 }
 
 impl From<Option<PathBuf>> for Startup {
@@ -43,7 +45,7 @@ pub(crate) enum WorkspaceError {
 pub(crate) fn find_saved_workspace(
     profile: Option<&[u8]>,
     name: &str,
-) -> Result<[Location; 2], WorkspaceError> {
+) -> Result<Startup, WorkspaceError> {
     let profile = profile.ok_or(WorkspaceError::Missing)?;
     let entries: std::collections::HashMap<String, String> =
         ron::de::from_bytes(profile).map_err(|_| WorkspaceError::Corrupt)?;
@@ -53,10 +55,19 @@ pub(crate) fn find_saved_workspace(
     let workspaces: Vec<NamedWorkspace> =
         ron::from_str(workspaces).map_err(|_| WorkspaceError::Corrupt)?;
     let workspace = workspaces
-        .iter()
+        .into_iter()
         .find(|item| item.name == name)
         .ok_or(WorkspaceError::Missing)?;
-    workspace.locations().ok_or(WorkspaceError::Incompatible)
+    if let Some(layout) = workspace.layout {
+        if !layout.compatible() {
+            return Err(WorkspaceError::Incompatible);
+        }
+        return Ok(Startup::FullWorkspace(layout));
+    }
+    workspace
+        .locations()
+        .map(Startup::Workspace)
+        .ok_or(WorkspaceError::Incompatible)
 }
 
 impl PawCommander {
@@ -161,6 +172,14 @@ impl PawCommander {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
         let mut search = crate::search::Search::load(cc.storage);
+        #[cfg(target_os = "macos")]
+        let mut last_linked_folder = cc
+            .storage
+            .and_then(|storage| {
+                eframe::get_value::<super::state::SavedPath>(storage, Self::LINKED_FOLDER_KEY)
+            })
+            .and_then(super::state::SavedPath::into_path)
+            .filter(|path| path.is_absolute());
         let (panes, active) = match startup {
             Startup::Folder {
                 path,
@@ -197,6 +216,10 @@ impl PawCommander {
                     .map(|folder| Pane::new(vec![Tab::new(folder, &cc.egui_ctx)]))
                     .collect();
                 (panes, 0)
+            }
+            #[cfg(target_os = "macos")]
+            Startup::FullWorkspace(layout) => {
+                layout.restore(&mut settings, &mut last_linked_folder, &cc.egui_ctx)
             }
             Startup::Restore => restore_panes(cc, &settings, &home),
         };
@@ -279,13 +302,7 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             embedded_terminal: None,
             #[cfg(target_os = "macos")]
-            last_linked_folder: cc
-                .storage
-                .and_then(|storage| {
-                    eframe::get_value::<super::state::SavedPath>(storage, Self::LINKED_FOLDER_KEY)
-                })
-                .and_then(super::state::SavedPath::into_path)
-                .filter(|path| path.is_absolute()),
+            last_linked_folder,
             #[cfg(target_os = "macos")]
             remote_editor: Default::default(),
             tools: crate::tools::Tools::detect(),
@@ -299,6 +316,11 @@ impl PawCommander {
         let Some(workspace) = self.workspaces.get(index) else {
             return;
         };
+        #[cfg(target_os = "macos")]
+        if let Some(snapshot) = workspace.layout.as_deref() {
+            self.restore_layout(snapshot.clone(), ctx);
+            return;
+        }
         let Some(folders) = workspace.locations() else {
             self.notice = Some((
                 crate::i18n::text!("Пути этого рабочего пространства несовместимы с системой.")
@@ -325,6 +347,8 @@ impl PawCommander {
             }
         } else {
             self.workspaces.push(NamedWorkspace {
+                #[cfg(target_os = "macos")]
+                layout: None,
                 name,
                 folders: std::array::from_fn(|index| (&self.panes[index].tab().path).into()),
             });

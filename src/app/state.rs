@@ -248,6 +248,7 @@ impl Density {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(target_os = "macos", derive(Serialize, Deserialize))]
 pub(super) struct FolderView {
     pub(super) mode: FolderMode,
     pub(super) hidden: bool,
@@ -337,6 +338,7 @@ pub(super) enum FolderViewChange {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(target_os = "macos", derive(Clone))]
 pub(super) struct WorkspaceSession {
     pub(super) panes: [PaneSession; 2],
     pub(super) active: usize,
@@ -346,6 +348,9 @@ pub(super) struct WorkspaceSession {
 pub(super) struct NamedWorkspace {
     pub(super) name: String,
     pub(super) folders: [SavedLocation; 2],
+    #[cfg(target_os = "macos")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) layout: Option<Box<super::workspace_layout::Snapshot>>,
 }
 
 impl NamedWorkspace {
@@ -356,6 +361,7 @@ impl NamedWorkspace {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(target_os = "macos", derive(Clone))]
 pub(super) struct PaneSession {
     #[cfg(target_os = "macos")]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -365,7 +371,14 @@ pub(super) struct PaneSession {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(target_os = "macos", derive(Clone))]
 pub(super) struct TabSession {
+    #[cfg(target_os = "macos")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) workspace_view: Option<FolderView>,
+    #[cfg(target_os = "macos")]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(super) workspace_filter: String,
     #[cfg(target_os = "macos")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) group: Option<u64>,

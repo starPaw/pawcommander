@@ -39,6 +39,10 @@ pub(super) struct Tab {
     pub(super) address_completion: crate::address::Completion,
     pub(super) focus_filter: bool,
     pub(super) filter: String,
+    #[cfg(target_os = "macos")]
+    pub(super) workspace_view: Option<FolderView>,
+    #[cfg(target_os = "macos")]
+    pub(super) workspace_pending: bool,
     pub(super) entries: DirectoryEntries,
     pub(super) selected: SelectedPaths,
     pub(super) previous_selection: Option<BTreeMap<Location, EntryIdentity>>,
@@ -71,8 +75,14 @@ pub(super) struct Tab {
 
 impl Tab {
     pub(super) fn new(path: Location, ctx: &egui::Context) -> Self {
+        let mut tab = Self::unloaded(path);
+        tab.reload(ctx);
+        tab
+    }
+
+    fn unloaded(path: Location) -> Self {
         static NEXT_TAB_ID: AtomicU64 = AtomicU64::new(1);
-        let mut tab = Self {
+        Self {
             id: NEXT_TAB_ID.fetch_add(1, Ordering::Relaxed),
             address: path.display().to_string(),
             path: path.clone(),
@@ -85,6 +95,10 @@ impl Tab {
             address_completion: Default::default(),
             focus_filter: false,
             filter: String::new(),
+            #[cfg(target_os = "macos")]
+            workspace_view: None,
+            #[cfg(target_os = "macos")]
+            workspace_pending: false,
             entries: DirectoryEntries::default(),
             selected: SelectedPaths::default(),
             previous_selection: None,
@@ -113,9 +127,7 @@ impl Tab {
             error: None,
             sort: Sort::default(),
             descending: false,
-        };
-        tab.reload(ctx);
-        tab
+        }
     }
 
     pub(super) fn from_session(saved: TabSession, home: &Path, ctx: &egui::Context) -> Self {
@@ -123,7 +135,17 @@ impl Tab {
             .path
             .into_location()
             .unwrap_or_else(|| home.to_path_buf().into());
-        let mut tab = Self::new(path, ctx);
+        let mut tab = Self::unloaded(path);
+        #[cfg(target_os = "macos")]
+        if let Some(view) = saved.workspace_view {
+            tab.workspace_view = Some(view);
+            tab.workspace_pending = true;
+            tab.filter = saved.workspace_filter;
+        } else {
+            tab.reload(ctx);
+        }
+        #[cfg(not(target_os = "macos"))]
+        tab.reload(ctx);
         tab.pinned = saved.pinned;
         #[cfg(target_os = "macos")]
         {
@@ -150,6 +172,13 @@ impl Tab {
 
     pub(super) fn session(&self) -> TabSession {
         TabSession {
+            #[cfg(target_os = "macos")]
+            workspace_view: self.workspace_view,
+            #[cfg(target_os = "macos")]
+            workspace_filter: self
+                .workspace_view
+                .map(|_| self.filter.clone())
+                .unwrap_or_default(),
             path: (&self.path).into(),
             pinned: self.pinned,
             #[cfg(target_os = "macos")]
@@ -182,6 +211,10 @@ impl Tab {
         self.start_load(ctx, false);
     }
     pub(super) fn start_load(&mut self, ctx: &egui::Context, automatic: bool) {
+        #[cfg(target_os = "macos")]
+        {
+            self.workspace_pending = false;
+        }
         let mode = if automatic {
             DirectoryLoadMode::Automatic
         } else if self.has_complete_listing {
@@ -402,6 +435,10 @@ impl Tab {
     }
     pub(super) fn reset_and_load(&mut self, ctx: &egui::Context) {
         #[cfg(target_os = "macos")]
+        {
+            self.workspace_view = None;
+        }
+        #[cfg(target_os = "macos")]
         self.reset_type_select();
         self.has_complete_listing = false;
         self.folder_visit = FolderVisit::CountOnOpen;
@@ -470,6 +507,10 @@ impl Tab {
         pane: usize,
         views: &FolderViews,
     ) -> FolderView {
+        #[cfg(target_os = "macos")]
+        if let Some(view) = self.workspace_view {
+            return view;
+        }
         let defaults = FolderView {
             mode: if self.browse_columns {
                 FolderMode::Columns

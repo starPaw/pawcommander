@@ -1538,6 +1538,10 @@ impl PawCommander {
             for (tab_index, tab) in pane.tabs.iter_mut().enumerate() {
                 let current = displayed && tab_index == pane.current;
                 #[cfg(target_os = "macos")]
+                if current && tab.workspace_pending {
+                    tab.reload(ctx);
+                }
+                #[cfg(target_os = "macos")]
                 if !current {
                     tab.git_snapshot = None;
                 }

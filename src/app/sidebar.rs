@@ -528,6 +528,18 @@ impl PawCommander {
             .default_open(true)
             .show_unindented(ui, |ui| {
                 ui.add_enabled_ui(self.drop_enabled(), |ui| {
+                    #[cfg(target_os = "macos")]
+                    {
+                        let full = ui
+                            .button(crate::i18n::text!("Сохранить пространство…"))
+                            .on_hover_text(crate::i18n::text!(
+                            "Сохраняются вкладки, группы, фильтры, виды и расположение панелей."
+                        ));
+                        paint_focus(ui, &full, 5);
+                        if full.clicked() {
+                            actions.push(Action::SaveWorkspaceLayout);
+                        }
+                    }
                     let save = ui.button(crate::i18n::text!("Сохранить пару папок…"));
                     paint_focus(ui, &save, 5);
                     if save.clicked() {
@@ -550,6 +562,22 @@ impl PawCommander {
                                     actions.push(Action::OpenWorkspace(index));
                                 }
                                 let menu = ui.menu_button("…", |ui| {
+                                    #[cfg(target_os = "macos")]
+                                    if let Some(path) = workspace
+                                        .layout
+                                        .as_deref()
+                                        .and_then(|layout| layout.terminal_folder())
+                                        && ui
+                                            .button(crate::i18n::text!("Показать папку терминала"))
+                                            .on_hover_text(path.display().to_string())
+                                            .clicked()
+                                    {
+                                        actions.push(Action::Navigate(
+                                            self.active,
+                                            crate::vfs::Location::Local(path),
+                                        ));
+                                        ui.close();
+                                    }
                                     if ui.button(crate::i18n::text!("Переименовать…")).clicked()
                                     {
                                         actions.push(Action::RenameWorkspace(index));
