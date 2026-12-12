@@ -28,6 +28,8 @@ pub(super) enum ComparisonBody {
     #[cfg(target_os = "macos")]
     Volumes,
     #[cfg(target_os = "macos")]
+    FolderRules,
+    #[cfg(target_os = "macos")]
     TimeMachine(Box<super::time_machine::Browser>),
     #[cfg(target_os = "macos")]
     SettingsTransfer(Box<super::settings_transfer::SettingsTransfer>),
@@ -77,6 +79,8 @@ pub(super) enum ComparisonResponse {
     #[cfg(target_os = "macos")]
     OpenVolume(std::path::PathBuf),
     #[cfg(target_os = "macos")]
+    ApplyFolderRules(Box<crate::vfs::folder_rules::Plan>),
+    #[cfg(target_os = "macos")]
     RecoveredFile(std::path::PathBuf),
     #[cfg(target_os = "macos")]
     EjectVolume(crate::volumes::EjectTarget),
@@ -100,6 +104,16 @@ pub(super) enum ComparisonResponse {
         crate::vfs::file_templates::NewFile,
         mpsc::Sender<std::sync::Arc<super::file_templates::CreationResult>>,
     ),
+}
+
+#[cfg(target_os = "macos")]
+struct Shared<'a> {
+    profiles: &'a mut Vec<super::sync_profiles::SyncProfile>,
+    catalog: &'a mut crate::vfs::collections::Catalog,
+    templates: &'a mut crate::vfs::file_templates::Library,
+    volumes: &'a mut super::volumes::VolumeBrowser,
+    rules: &'a mut super::folder_rules::FolderRules,
+    file_work: bool,
 }
 
 impl ComparisonDialog {
@@ -139,6 +153,8 @@ impl ComparisonDialog {
             #[cfg(target_os = "macos")]
             ComparisonBody::Volumes => {}
             #[cfg(target_os = "macos")]
+            ComparisonBody::FolderRules => {}
+            #[cfg(target_os = "macos")]
             ComparisonBody::TimeMachine(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::SettingsTransfer(view) => view.poll(),
@@ -168,12 +184,17 @@ impl ComparisonDialog {
     fn show(
         &mut self,
         ctx: &egui::Context,
-        #[cfg(target_os = "macos")] profiles: &mut Vec<super::sync_profiles::SyncProfile>,
-        #[cfg(target_os = "macos")] catalog: &mut crate::vfs::collections::Catalog,
-        #[cfg(target_os = "macos")] templates: &mut crate::vfs::file_templates::Library,
-        #[cfg(target_os = "macos")] volumes: &mut super::volumes::VolumeBrowser,
-        #[cfg(target_os = "macos")] file_work: bool,
+        #[cfg(target_os = "macos")] shared: Shared<'_>,
     ) -> ComparisonResponse {
+        #[cfg(target_os = "macos")]
+        let Shared {
+            profiles,
+            catalog,
+            templates,
+            volumes,
+            rules,
+            file_work,
+        } = shared;
         let open = match &mut self.body {
             ComparisonBody::Folders(view) => view.show(ctx),
             ComparisonBody::Files(view) => view.show(ctx),
@@ -187,6 +208,8 @@ impl ComparisonDialog {
             ComparisonBody::ProjectCleanup(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::Volumes => return volumes.show(ctx, file_work),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::FolderRules => return rules.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::TimeMachine(view) => return view.show(ctx, file_work),
             #[cfg(target_os = "macos")]
@@ -230,11 +253,14 @@ impl PawCommander {
         #[cfg(target_os = "macos")]
         let response = comparison.show(
             ctx,
-            &mut self.sync_profiles,
-            &mut self.collections,
-            &mut self.file_templates,
-            &mut self.volumes,
-            file_work,
+            Shared {
+                profiles: &mut self.sync_profiles,
+                catalog: &mut self.collections,
+                templates: &mut self.file_templates,
+                volumes: &mut self.volumes,
+                rules: &mut self.folder_rules,
+                file_work,
+            },
         );
         #[cfg(not(target_os = "macos"))]
         let response = comparison.show(ctx);
@@ -285,6 +311,7 @@ impl PawCommander {
                 self.open_command_palette(ctx, focus, query);
             }
             ComparisonResponse::ApplySync(plan) => self.enqueue_folder_sync(plan, ctx),
+            ComparisonResponse::ApplyFolderRules(plan) => self.enqueue_folder_rules(*plan, ctx),
             ComparisonResponse::ApplyMerge(plan) => self.enqueue_folder_merge(plan, ctx),
             ComparisonResponse::ApplyMultiCopy(plan) => self.enqueue_multi_copy(*plan, ctx),
             ComparisonResponse::ApplyCompatibleNames(plan) => {

@@ -46,6 +46,8 @@ mod flat_files;
 #[cfg(target_os = "macos")]
 mod folder_merge;
 #[cfg(target_os = "macos")]
+mod folder_rules;
+#[cfg(target_os = "macos")]
 mod folder_sync;
 mod footer;
 #[cfg(target_os = "macos")]
@@ -58,6 +60,8 @@ mod keyboard;
 mod link_dialog;
 #[cfg(target_os = "macos")]
 mod linked_navigation;
+#[cfg(target_os = "macos")]
+mod monitor;
 #[cfg(target_os = "macos")]
 mod multi_copy;
 #[cfg(target_os = "macos")]
@@ -171,6 +175,8 @@ pub struct PawCommander {
     comparison: Option<ComparisonDialog>,
     #[cfg(target_os = "macos")]
     file_shelf: file_shelf::FileShelf,
+    #[cfg(target_os = "macos")]
+    folder_rules: folder_rules::FolderRules,
     #[cfg(target_os = "macos")]
     activity: activity::Feed,
     clipboard: Option<Clipboard>,
@@ -312,6 +318,8 @@ impl eframe::App for PawCommander {
         self.poll_smb(ctx);
         #[cfg(target_os = "macos")]
         self.poll_volumes(ctx);
+        #[cfg(target_os = "macos")]
+        self.poll_folder_rules(ctx);
         #[cfg(target_os = "macos")]
         self.poll_external_editors(ctx);
         #[cfg(target_os = "macos")]
@@ -893,6 +901,7 @@ impl eframe::App for PawCommander {
         {
             eframe::set_value(storage, Self::SYNC_PROFILES_KEY, &self.sync_profiles);
             eframe::set_value(storage, Self::COLLECTIONS_KEY, &self.collections);
+            eframe::set_value(storage, Self::FOLDER_RULES_KEY, &self.folder_rules.saved);
             eframe::set_value(storage, Self::FILE_TEMPLATES_KEY, &self.file_templates);
             if let Some(path) = self.last_linked_folder.as_deref() {
                 eframe::set_value(

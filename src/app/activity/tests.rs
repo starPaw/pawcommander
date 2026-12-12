@@ -291,3 +291,45 @@ fn explicit_browsing_is_recorded_once_and_refresh_or_failed_read_is_not() {
     eframe::App::save(&mut app, &mut store);
     assert_eq!(Feed::load(Some(&store)).snapshot().len(), 1);
 }
+
+#[test]
+fn folder_rules_activity_is_recorded_only_for_confirmed_moves() {
+    use crate::vfs::folder_rules::{self, Profile, Rule};
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().canonicalize().unwrap();
+    fs::write(path.join("one.txt"), b"one").unwrap();
+    fs::write(path.join("two.txt"), b"two").unwrap();
+    let profile = Profile {
+        path: path.clone(),
+        rules: vec![Rule {
+            folder: "Sorted".into(),
+            ..Rule::default()
+        }],
+    };
+    let mut feed = Feed::default();
+    feed.toggle();
+    let mut progress = Progress::default();
+    progress.activity = feed.writer();
+    let preview = folder_rules::preview(profile.clone(), None, &progress.cancellation()).unwrap();
+    assert_eq!(preview.rows.len(), 2);
+    let stale = preview.select(&[0, 1].into()).unwrap();
+    fs::write(path.join("two.txt"), b"changed").unwrap();
+    assert!(stale.execute(&mut progress, |_| {}).is_err());
+    assert!(feed.snapshot().is_empty());
+    let preview = folder_rules::preview(profile, None, &progress.cancellation()).unwrap();
+    let mut moved = None;
+    preview
+        .select(&[0].into())
+        .unwrap()
+        .execute(&mut progress, |source| moved = Some(source))
+        .unwrap();
+    let moved = moved.unwrap();
+    let entries = feed.snapshot();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].kind, Kind::Moved);
+    assert_eq!(entries[0].from.as_deref(), Some(moved.path()));
+    assert_eq!(
+        entries[0].path,
+        path.join("Sorted").join(moved.path().file_name().unwrap())
+    );
+}

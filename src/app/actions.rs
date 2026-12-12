@@ -226,6 +226,8 @@ pub(super) enum Action {
     #[cfg(target_os = "macos")]
     FolderSnapshots,
     #[cfg(target_os = "macos")]
+    FolderRules,
+    #[cfg(target_os = "macos")]
     Collections(Option<egui::Id>),
     #[cfg(target_os = "macos")]
     SyncFolders(Option<egui::Id>),
@@ -826,6 +828,8 @@ impl PawCommander {
             Action::OfflineCatalog => self.open_offline_catalog(ctx),
             #[cfg(target_os = "macos")]
             Action::FolderSnapshots => self.open_folder_snapshots(ctx),
+            #[cfg(target_os = "macos")]
+            Action::FolderRules => self.open_folder_rules(ctx),
             Action::Paste(move_here) if self.drop_enabled() => self.paste_files(move_here, ctx),
             Action::Transfer(kind) if !self.conflict_open() && self.settings.split => {
                 let sources = self.selected();

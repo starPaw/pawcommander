@@ -164,6 +164,10 @@ impl PawCommander {
                         if let Some(location) = tree.inner {
                             actions.push(Action::Navigate(self.active, location));
                         }
+                        #[cfg(target_os = "macos")]
+                        if place_button(ui, &self.folder_rules.caption(), false) {
+                            actions.push(Action::FolderRules);
+                        }
                         self.workspace_places(ui, actions);
                         ui.add_space(6.0);
                         egui::CollapsingHeader::new(crate::i18n::text!("Ваши файлы"))

@@ -395,6 +395,20 @@ Open the two folders side by side, focus the source and choose **Merge folders**
 
 Reading and hashing run in the background. Stop a scan or cancel a queued merge from the operation controls. The app checks both complete trees again before writing, so a change while reviewing or waiting in the queue requires another scan. Existing protection and version settings apply to replacements. Each new subtree or replacement is staged and verified before publication. Stopping keeps earlier completed groups. If the server cannot confirm publication, inspect the reported paths before trying again.
 
+## Folder rules on macOS
+
+Open a local folder in a pane. Choose **Folder rules** in the sidebar and select **Use current folder**. A rule set remains tied to that path when you change panes. Selecting a folder again loads its saved rules and discards unsaved edits. **Save rules** keeps the path, patterns, limits and destination names in local app preferences. **Forget rules** removes the saved settings for that folder. Existing files stay in place.
+
+For Downloads, open the exact folder you want to organize and choose **Add Downloads categories**. This appends rules for pictures, documents, archives, audio, videos and installers. Other extensions stay in place unless you add a matching rule. Category names use the interface language at creation. Edit any destination to choose a different direct subfolder.
+
+- **Add rule** accepts a case-insensitive name pattern. Use `*` for any number of characters and `?` for one character. Types are based on the last extension. Conditions on each rule must all match. First enabled match wins, including when its destination is blocked.
+- Enter optional inclusive bounds in bytes and full hours since modification. For example, set the pattern to `invoice-*.pdf`, minimum age to 24 and the subfolder to `Invoices`. A minimum age can help avoid unfinished downloads.
+- **Preview** reads only direct entry metadata. Folders, symlinks, multiply linked files, dot names, temporary download suffixes, names that cannot be displayed safely and future modification dates are excluded. Only local, writable folders without symlinks in their path are supported. Each set has up to 24 rules. You can save up to 32 sets. A scan exceeding 20,000 entries or 2,000 matches stops without offering a partial plan.
+- **Start watching** checks the chosen folder every five seconds while the app runs. Closing the dialog leaves watching active. The sidebar shows the number ready to move. Only one folder is watched at once. **Pause** freezes proposals for selection. **Resume watching** refreshes them. **Stop watching** enables editing and folder selection. Watching never moves files automatically or starts on launch.
+- In **Organizer plan**, inspect the selection and choose **Review moves…**, then **Queue moves**. The regular queue requests separate permission for protected paths. For new subfolders the protection prompt covers the entire new folder. Missing subfolders are created as needed. Files keep their names and never replace existing entries. Moves always go down one level, so another scan cannot process its own output.
+
+If a selected file, its parent, a condition or a destination changes, the batch stops. Preview again after a conflict. If the root was replaced, stop watching and explicitly select the current folder again. A cancelled or failed batch can leave earlier moves and newly created folders in place. Check **Session log** for the last 100 events and operation history for recorded per-file paths and outcomes. Session logs, previews, approvals and watch state are discarded on exit.
+
 ## Compare folders
 
 Open the folders in the two panes and choose **Compare folders** from the command palette or the Settings menu. The comparison looks at exact relative names throughout both folder trees, including hidden files. Results show items present on one side, different files and type conflicts. **Show matches** includes the matching files and links. Unreadable folders appear as one error row for the affected branch.
