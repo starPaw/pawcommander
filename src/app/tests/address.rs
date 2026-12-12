@@ -72,7 +72,15 @@ fn address_editor_submits_typed_paths_completes_folders_and_cancels() {
             },
             |ui| {
                 egui::CentralPanel::default().show(ui, |ui| {
-                    address_bar(ui, tab, 1, &mut actions, &mut DropTargets::default());
+                    address_bar(
+                        ui,
+                        tab,
+                        1,
+                        &mut actions,
+                        &mut DropTargets::default(),
+                        #[cfg(target_os = "macos")]
+                        None,
+                    );
                 });
             },
         );

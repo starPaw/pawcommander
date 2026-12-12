@@ -38,6 +38,8 @@ pub(super) struct Settings {
     pub(super) high_contrast: bool,
     pub(super) language: crate::i18n::Language,
     pub(super) sftp_profiles: Vec<Location>,
+    #[cfg(target_os = "macos")]
+    pub(super) sftp_environments: super::sftp_environments::Assignments,
     pub(super) shortcuts: Shortcuts,
 }
 
@@ -208,6 +210,8 @@ impl Default for Settings {
             high_contrast: false,
             language: crate::i18n::Language::default(),
             sftp_profiles: vec![],
+            #[cfg(target_os = "macos")]
+            sftp_environments: Default::default(),
             shortcuts: Shortcuts::default(),
         }
     }
