@@ -6,6 +6,10 @@
 
 Use one pane for browsing or enable **Dual pane** (`F3`) to keep two locations open. Each pane has its own tabs, history, filter, sort order, and list/grid view. Drag a tab to reorder it or move it to the other pane. Moving the last tab opens a home tab in its place.
 
+On macOS, right-click a tab and choose **Tab groups…**. You can also use the command palette (`Cmd+Shift+P`) or assign a shortcut in Settings. Create a group, name it, choose a color and check the tabs to include. **Save** applies all changes in that pane. Reopen the editor to rename a group, change its color or move tabs between groups. **Ungroup** keeps every tab open. Empty groups disappear when you save. Group names, colors, membership and collapsed state are restored with the session.
+
+Click a colored group header to collapse or expand it. The active tab stays visible. Pinned tabs remain first, so a group with both pinned and ordinary tabs has a header in each section. Both headers control the same group. Drop a tab on a group header or between two members to join the group. Drag a tab outside its group to leave it, or use **Remove tab from group**. Groups belong to one pane. When moving a tab to the other pane, drop it on a group there to join it.
+
 On macOS, open two local or SFTP folders, then select the chain button beside **Dual pane** or run **Link pane navigation** from the command palette. Those folders become the two starting points. Open a subfolder on either side to follow the same relative path on the other side. Back, Forward and Parent work in both panes. If the matching folder is missing, its pane shows the read error. Go back or up to return to a matching pair. Linking only changes what you browse and never creates folders or synchronizes files.
 
 Use the same button or command to unlink. Leaving either starting folder, opening an archive, switching to another tab or workspace, or hiding the second pane also ends the link. Links last only for the current session.

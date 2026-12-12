@@ -73,6 +73,8 @@ mod smb_connections;
 mod state;
 #[cfg(target_os = "macos")]
 mod sync_profiles;
+#[cfg(target_os = "macos")]
+mod tab_groups;
 mod tab_strip;
 mod tabs;
 mod toolbar;

@@ -13,6 +13,8 @@ pub enum Command {
     NewTab,
     CloseTab,
     TogglePinTab,
+    #[cfg(target_os = "macos")]
+    TabGroups,
     DuplicateTab,
     ReopenTab,
     Back,
@@ -84,13 +86,15 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 16 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 43 + 17 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
         Self::NewTab,
         Self::CloseTab,
         Self::TogglePinTab,
+        #[cfg(target_os = "macos")]
+        Self::TabGroups,
         Self::DuplicateTab,
         Self::ReopenTab,
         Self::Back,
@@ -170,6 +174,8 @@ impl Command {
             Self::NewTab => text!("Новая вкладка"),
             Self::CloseTab => text!("Закрыть вкладку"),
             Self::TogglePinTab => text!("Закрепить или открепить вкладку"),
+            #[cfg(target_os = "macos")]
+            Self::TabGroups => text!("Группы вкладок…"),
             Self::DuplicateTab => text!("Дублировать вкладку"),
             Self::ReopenTab => text!("Восстановить закрытую вкладку"),
             Self::Back => text!("Назад"),
@@ -318,7 +324,7 @@ impl Profile {
             #[cfg(target_os = "macos")]
             CustomActions | SyncFolders | CreateLink | FindDuplicates | DiskUsage | Collections
             | NewFile | PasteAsFile | CompatibleNames | MountedVolumes | Help | LinkNavigation
-            | FileShelf | AddToShelf => return None,
+            | FileShelf | AddToShelf | TabGroups => return None,
             Preview
             | EditInZed
             | OpenTerminal

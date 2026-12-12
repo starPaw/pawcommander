@@ -357,12 +357,18 @@ impl NamedWorkspace {
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct PaneSession {
+    #[cfg(target_os = "macos")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) groups: Vec<super::tab_groups::Group>,
     pub(super) tabs: Vec<TabSession>,
     pub(super) current: usize,
 }
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct TabSession {
+    #[cfg(target_os = "macos")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) group: Option<u64>,
     pub(super) path: SavedLocation,
     pub(super) pinned: bool,
     pub(super) history: Vec<SavedLocation>,

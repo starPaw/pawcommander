@@ -58,6 +58,19 @@ pub(super) fn tab_strip(
                     let dragging = egui::DragAndDrop::has_payload_of_type::<DragTab>(ui.ctx());
                     let group = ui.horizontal(|ui| {
                         for i in 0..pane.tabs.len() {
+                            #[cfg(target_os = "macos")]
+                            {
+                                let mut groups = super::tab_groups::Strip {
+                                    pane: index,
+                                    actions,
+                                    targets: tab_targets,
+                                    menu: &mut tab_context_menu,
+                                    dragging,
+                                };
+                                if !groups.visible(ui, pane, i) {
+                                    continue;
+                                }
+                            }
                             let tab = &pane.tabs[i];
                             let path = &tab.path;
                             let selected = pane.current == i;
@@ -98,6 +111,12 @@ pub(super) fn tab_strip(
                                 } else {
                                     name.clone()
                                 };
+                                #[cfg(target_os = "macos")]
+                                let label = if let Some(group) = pane.group(tab) {
+                                    group.label(label)
+                                } else {
+                                    label
+                                };
                                 egui::WidgetInfo::selected(
                                     egui::Role::Button,
                                     true,
@@ -122,6 +141,10 @@ pub(super) fn tab_strip(
                                     outline.min.x -= 1.0;
                                 }
                                 paint_tab(ui, outline, fill, border);
+                            }
+                            #[cfg(target_os = "macos")]
+                            if let Some(group) = pane.group(tab) {
+                                group.stripe(ui, rect, colors);
                             }
                             let icon = if path.remote() {
                                 Icon::Server
@@ -191,6 +214,31 @@ pub(super) fn tab_strip(
                             if !dragging {
                                 response.context_menu(|ui| {
                                     tab_context_menu = Some(response.id);
+                                    #[cfg(target_os = "macos")]
+                                    {
+                                        use super::tab_groups::Operation;
+                                        if ui.button(Command::TabGroups.label()).clicked() {
+                                            actions.push(Action::TabGroup(
+                                                index,
+                                                Operation::Edit(tab.id),
+                                            ));
+                                            ui.close();
+                                        }
+                                        if tab.group.is_some()
+                                            && ui
+                                                .button(crate::i18n::text!(
+                                                    "Убрать вкладку из группы"
+                                                ))
+                                                .clicked()
+                                        {
+                                            actions.push(Action::TabGroup(
+                                                index,
+                                                Operation::RemoveTab(tab.id),
+                                            ));
+                                            ui.close();
+                                        }
+                                        ui.separator();
+                                    }
                                     let pin = if tab.pinned {
                                         crate::i18n::text!("Открепить вкладку")
                                     } else {
