@@ -253,6 +253,7 @@ impl Branches {
             return ComparisonResponse::RefreshGit(refresh);
         }
         let mut close = false;
+        let mut browse = false;
         let modal = egui::Modal::new(egui::Id::unique("local-git-branches")).show(ctx, |ui| {
             ui.set_width((ctx.content_rect().width() - 56.).clamp(280., 640.));
             ui.heading(text!("Ветки Git"));
@@ -297,6 +298,7 @@ impl Branches {
                 return;
             }
             self.form(ui, file_work);
+            browse = ui.button(text!("Сравнить ветки Git")).clicked();
             ui.separator();
             ui.horizontal_wrapped(|ui| {
                 if ui.button(text!("Обновить")).clicked() {
@@ -305,6 +307,9 @@ impl Branches {
                 close = ui.button(text!("Закрыть")).clicked();
             });
         });
+        if browse {
+            return ComparisonResponse::BrowseGit(self.folder.clone());
+        }
         if close || (modal.should_close() && !self.changing() && self.confirm.take().is_none()) {
             ComparisonResponse::Close
         } else {

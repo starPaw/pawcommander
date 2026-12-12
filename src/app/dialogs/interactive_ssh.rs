@@ -350,9 +350,11 @@ mod tests {
         );
         assert!(enter.iter().any(|(label, _)| label == "Trust and connect"));
         assert!(matches!(job.prompt, Some(PendingPrompt::HostKey(_))));
+        // The worker can replace a shorter "Connecting" modal. egui centers
+        // the first frame using the previous size, then moves the button.
         click(
             &mut job,
-            trust
+            enter
                 .iter()
                 .find(|(label, _)| label == "Trust and connect")
                 .unwrap()

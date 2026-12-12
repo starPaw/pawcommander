@@ -77,6 +77,10 @@ pub(super) fn entry_widget(
     let application = entry.is_application();
     let path = entry.path.clone();
     #[cfg(target_os = "macos")]
+    let log_available = !is_dir && !entry.is_symlink && !path.is_archive();
+    #[cfg(target_os = "macos")]
+    let history_available = !is_dir && !entry.is_symlink && path.local().is_some();
+    #[cfg(target_os = "macos")]
     let git_status = tab.git_snapshot().and_then(|git| git.entry(&path));
     #[cfg(target_os = "macos")]
     let git_label = git_status.map(|status| status.label());
@@ -493,6 +497,16 @@ pub(super) fn entry_widget(
                     ui.close();
                 }
                 return;
+            }
+            #[cfg(target_os = "macos")]
+            if history_available && ui.button(crate::shortcuts::Command::GitFileHistory.label()).clicked() {
+                actions.push(Action::GitFileHistory(pane, path.clone(), row_focus));
+                ui.close();
+            }
+            #[cfg(target_os = "macos")]
+            if log_available && ui.button(crate::shortcuts::Command::FollowLog.label()).clicked() {
+                actions.push(Action::FollowLog(pane, path.clone(), row_focus));
+                ui.close();
             }
             if !is_dir && ui.add_enabled(zed_available, egui::Button::new(crate::i18n::text!("Открыть в Zed")))
                 .on_disabled_hover_text(crate::i18n::text!("Zed не найден. Установите редактор и выберите Настройки → Инструменты → Проверить снова."))

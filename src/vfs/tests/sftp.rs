@@ -1712,6 +1712,12 @@ fn openssh_round_trip_and_host_verification() {
         assert!(probe_sync_event(&remote_root.join("missing-event-folder")).is_err());
         sessions().lock().unwrap().remove(&endpoint);
         assert!(probe_sync_event(&remote_root).unwrap().is_none());
+        assert!(crate::live_log::read(
+            &remote_root.join("server.log"),
+            &crate::live_log::Cursor::default(),
+            &crate::operations::Cancellation::default(),
+        )
+        .is_err());
         assert!(!sessions().lock().unwrap().contains_key(&endpoint));
         let next = connect(&endpoint, "", "test-passphrase", &known).unwrap();
         sessions()
@@ -1755,6 +1761,8 @@ fn openssh_round_trip_and_host_verification() {
     check_sftp_access_errors(&remote_root);
     #[cfg(target_os = "macos")]
     check_sftp_preview_errors(&remote_root);
+    #[cfg(target_os = "macos")]
+    crate::vfs::offline_sftp::tests::openssh(&local_root, &remote_root);
     #[cfg(target_os = "macos")]
     check_sftp_editor(
         &local_root,
@@ -2428,6 +2436,7 @@ fn openssh_read_only_copy_and_resume() {
     for directory in [&input, &output, &local] {
         fs::create_dir(directory.path()).unwrap();
     }
+    super::super::server_compare::sftp_group(&input, &output);
     let original = input.join("original.bin");
     let bytes: Vec<_> = (0..1024 * 1024).map(|i| (i % 251) as u8).collect();
     fs::write(original.path(), &bytes).unwrap();
@@ -2546,6 +2555,30 @@ fn openssh_read_only_copy_and_resume() {
     }
     access.run(|| {
         assert_eq!(read_directory(&input, &|| false).unwrap().len(), 1);
+        {
+            // Write via the isolated fixture on disk. The SFTP session
+            // remains read-only throughout the simulated rotation.
+            let log = input.join("server.log");
+            let mut view = crate::live_log::Tail::default();
+            let mut refresh = || {
+                let update = crate::live_log::read(
+                    &log,
+                    &view.cursor,
+                    &crate::operations::Cancellation::default(),
+                )
+                .unwrap();
+                view.add(update);
+                view.lines()
+            };
+            fs::write(log.path(), b"first\n").unwrap();
+            assert_eq!(refresh(), ["first"]);
+            fs::write(log.path(), b"first\ncontinued\n").unwrap();
+            assert_eq!(refresh(), ["first", "continued"]);
+            fs::write(log.path(), b"second log, replaced\n").unwrap();
+            assert_eq!(refresh(), ["second log, replaced"]);
+            assert_eq!(view.rotations, 1);
+            fs::remove_file(log.path()).unwrap();
+        }
         assert_eq!(
             transfer(std::slice::from_ref(&original), &local, TransferKind::Copy).unwrap(),
             1

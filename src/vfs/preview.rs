@@ -34,6 +34,39 @@ fn preview_input(
 ) -> Result<(ssh2::FileStat, Option<ssh2::File>), TransferError> {
     let sftp = remote(location)
         .map_err(|error| AccessError::new(location, AccessAction::OpenFile, error))?;
+    checked_input(location, &sftp, None)
+}
+
+/// Background log polling must not start a sign-in or reopen a connection.
+#[cfg(target_os = "macos")]
+pub(crate) fn open_log_stream(
+    location: &Location,
+    cancel: &Cancellation,
+) -> Result<(ssh2::File, u64), TransferError> {
+    use super::sftp::{cached_channel, try_session};
+    let Location::Sftp { endpoint, .. } = location else {
+        return Err(std::io::Error::from(ErrorKind::InvalidInput).into());
+    };
+    let unavailable = || std::io::Error::from(ErrorKind::NotConnected);
+    cancel.check()?;
+    let session = try_session(endpoint)?.ok_or_else(unavailable)?;
+    cancel.check()?;
+    let channel = cached_channel(endpoint, &session)?
+        .ready()
+        .ok_or_else(unavailable)?;
+    let (stat, file) = checked_input(location, &channel, Some(cancel))?;
+    cancel.check()?;
+    let changed = || PreviewError::ChangedBeforeRead(location.clone());
+    Ok((file.ok_or_else(changed)?, stat.size.ok_or_else(changed)?))
+}
+
+fn checked_input(
+    location: &Location,
+    sftp: &ssh2::Sftp,
+    cancel: Option<&Cancellation>,
+) -> Result<(ssh2::FileStat, Option<ssh2::File>), TransferError> {
+    let check = || cancel.map_or(Ok(()), Cancellation::check);
+    check()?;
     let stat = sftp
         .lstat(location.path())
         .map_err(|error| AccessError::new(location, AccessAction::ReadMetadata, error))?;
@@ -43,9 +76,11 @@ fn preview_input(
     if !stat.is_file() {
         return Err(PreviewError::UnsupportedFile(location.clone()).into());
     }
+    check()?;
     let mut input = sftp
         .open(location.path())
         .map_err(|error| AccessError::new(location, AccessAction::OpenFile, error))?;
+    check()?;
     let opened = input
         .stat()
         .map_err(|error| AccessError::new(location, AccessAction::ReadOpenMetadata, error))?;

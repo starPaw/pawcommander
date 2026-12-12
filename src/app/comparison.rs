@@ -36,6 +36,8 @@ pub(super) enum ComparisonBody {
     #[cfg(target_os = "macos")]
     TimeMachine(Box<super::time_machine::Browser>),
     #[cfg(target_os = "macos")]
+    OfflineSftp(Box<super::offline_sftp::Browser>),
+    #[cfg(target_os = "macos")]
     SettingsTransfer(Box<super::settings_transfer::SettingsTransfer>),
     #[cfg(target_os = "macos")]
     ViewerExtensions(Box<super::extensions::ExtensionsDialog>),
@@ -52,11 +54,19 @@ pub(super) enum ComparisonBody {
     #[cfg(target_os = "macos")]
     PasteAsFile(Box<super::paste_file::PasteFileDialog>),
     #[cfg(target_os = "macos")]
+    FollowLog(Box<super::live_log::LogViewer>),
+    #[cfg(target_os = "macos")]
+    GitFileHistory(Box<super::git_history::FileHistory>),
+    #[cfg(target_os = "macos")]
+    CompareGit(Box<super::git_compare::BranchComparison>),
+    #[cfg(target_os = "macos")]
     CompatibleNames(Box<super::compatible_names::CompatibleNamesDialog>),
     #[cfg(target_os = "macos")]
     MultiCopy(Box<super::multi_copy::Dialog>),
     #[cfg(target_os = "macos")]
     Sync(Box<super::folder_sync::FolderSyncDialog>),
+    #[cfg(target_os = "macos")]
+    ServerGroup(Box<super::server_compare::ServerGroup>),
     #[cfg(target_os = "macos")]
     Merge(Box<super::folder_merge::FolderMerge>),
 }
@@ -66,6 +76,8 @@ pub(super) enum ComparisonResponse {
     Close,
     #[cfg(target_os = "macos")]
     OpenCommandPalette(String),
+    #[cfg(target_os = "macos")]
+    BrowseGit(std::path::PathBuf),
     #[cfg(target_os = "macos")]
     CreateProject(Box<crate::vfs::project_templates::Plan>),
     #[cfg(target_os = "macos")]
@@ -89,6 +101,8 @@ pub(super) enum ComparisonResponse {
     TrashProjectFolders(Box<crate::vfs::project_cleanup::Plan>),
     #[cfg(target_os = "macos")]
     RevealItem(Location),
+    #[cfg(target_os = "macos")]
+    OfflineSftp(Box<super::offline_sftp::Command>),
     #[cfg(target_os = "macos")]
     OpenVolume(std::path::PathBuf),
     #[cfg(target_os = "macos")]
@@ -179,6 +193,8 @@ impl ComparisonDialog {
             #[cfg(target_os = "macos")]
             ComparisonBody::TimeMachine(view) => view.poll(),
             #[cfg(target_os = "macos")]
+            ComparisonBody::OfflineSftp(view) => view.poll(),
+            #[cfg(target_os = "macos")]
             ComparisonBody::SettingsTransfer(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::ViewerExtensions(view) => view.poll(),
@@ -195,11 +211,19 @@ impl ComparisonDialog {
             #[cfg(target_os = "macos")]
             ComparisonBody::PasteAsFile(view) => view.poll(),
             #[cfg(target_os = "macos")]
+            ComparisonBody::FollowLog(view) => view.poll(),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::GitFileHistory(view) => view.poll(),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::CompareGit(view) => view.poll(),
+            #[cfg(target_os = "macos")]
             ComparisonBody::CompatibleNames(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::MultiCopy(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::Sync(view) => view.poll(),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::ServerGroup(view) => view.poll(),
             #[cfg(target_os = "macos")]
             ComparisonBody::Merge(view) => view.poll(),
         }
@@ -244,6 +268,8 @@ impl ComparisonDialog {
             #[cfg(target_os = "macos")]
             ComparisonBody::TimeMachine(view) => return view.show(ctx, file_work),
             #[cfg(target_os = "macos")]
+            ComparisonBody::OfflineSftp(view) => return view.show(ctx, file_work),
+            #[cfg(target_os = "macos")]
             ComparisonBody::SettingsTransfer(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::ViewerExtensions(view) => return view.show(ctx),
@@ -260,11 +286,19 @@ impl ComparisonDialog {
             #[cfg(target_os = "macos")]
             ComparisonBody::PasteAsFile(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
+            ComparisonBody::FollowLog(view) => return view.show(ctx),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::GitFileHistory(view) => return view.show(ctx, file_work),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::CompareGit(view) => return view.show(ctx),
+            #[cfg(target_os = "macos")]
             ComparisonBody::CompatibleNames(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::MultiCopy(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::Sync(view) => return view.show(ctx, profiles),
+            #[cfg(target_os = "macos")]
+            ComparisonBody::ServerGroup(view) => return view.show(ctx),
             #[cfg(target_os = "macos")]
             ComparisonBody::Merge(view) => return view.show(ctx),
         };
@@ -342,6 +376,7 @@ impl PawCommander {
         #[cfg(target_os = "macos")]
         match response {
             ComparisonResponse::CreateProject(plan) => self.enqueue_project(plan, ctx),
+            ComparisonResponse::BrowseGit(folder) => self.open_git_comparison_at(folder, ctx),
             ComparisonResponse::OpenCommandPalette(query) => {
                 let focus = self.palette_focus_to_restore.take();
                 Self::restore_focus(ctx, focus);
@@ -365,6 +400,7 @@ impl PawCommander {
                 self.enqueue_project_cleanup(*plan, ctx)
             }
             ComparisonResponse::RevealItem(path) => self.reveal_search_result(path, ctx),
+            ComparisonResponse::OfflineSftp(command) => self.offline_action(*command, ctx),
             ComparisonResponse::OpenVolume(path) => {
                 self.action(super::Action::Navigate(self.active, path.into()), ctx)
             }

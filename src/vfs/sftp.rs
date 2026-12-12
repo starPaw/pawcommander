@@ -21,6 +21,8 @@ use zeroize::Zeroizing;
 mod host_key;
 mod interactive;
 #[cfg(target_os = "macos")]
+pub(super) mod offline_session;
+#[cfg(target_os = "macos")]
 mod proxy_jump;
 #[cfg(test)]
 pub(crate) use host_key::HostKey;
@@ -641,6 +643,10 @@ pub(super) fn remote(location: &Location) -> Result<Sftp, TransferError> {
         }
         return Err(ConnectionError::ExpectedSftp(location.clone()).into());
     };
+    #[cfg(target_os = "macos")]
+    if let Some(result) = offline_session::channel(endpoint) {
+        return result;
+    }
     let previous_channel = match cached(endpoint)? {
         CachedChannel::Ready(channel) => return Ok(channel),
         CachedChannel::Missing => None,

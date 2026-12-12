@@ -49,6 +49,8 @@ mod read_scope;
 pub(crate) mod resume_copy;
 mod retry;
 pub(crate) mod search;
+#[cfg(target_os = "macos")]
+pub(crate) mod server_compare;
 mod sftp;
 #[cfg(target_os = "macos")]
 pub(crate) mod sftp_access;
@@ -80,7 +82,7 @@ pub(crate) use checksum::{
 };
 pub(crate) use compare::{compare_folders, Comparison, ComparisonMode, ComparisonStatus};
 #[cfg(target_os = "macos")]
-pub(crate) use external_editor::{RemoteEdit, SaveOutcome as RemoteEditSaveOutcome};
+pub(crate) use external_editor::{offline_sftp, RemoteEdit, SaveOutcome as RemoteEditSaveOutcome};
 pub(crate) use file_compare::{
     compare_files, DiffKind, DiffRow, FileComparison, FileDifference, TextDifference,
 };
@@ -95,10 +97,10 @@ pub use mutations::{create_directory, trash_entries_with_progress};
 #[cfg(test)]
 pub use mutations::{rename_entry, trash_entries};
 pub(crate) use permissions::{ModeRule, PermissionsPreview, PermissionsReport};
-#[cfg(target_os = "macos")]
-pub(crate) use preview::cache_media_preview;
 pub(crate) use preview::open_preview_stream;
 pub(crate) use preview::preview_data;
+#[cfg(target_os = "macos")]
+pub(crate) use preview::{cache_media_preview, open_log_stream};
 pub(crate) use retry::{
     InspectionBlocker, InspectionFinding, InspectionReport, InspectionRole, RetryTransfer,
 };

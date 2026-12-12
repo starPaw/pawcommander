@@ -18,9 +18,15 @@ mod file_clipboard;
 mod file_error;
 mod folder_jump;
 mod fs_ops;
+#[cfg(target_os = "macos")]
+mod git_compare;
+#[cfg(target_os = "macos")]
+mod git_history;
 mod i18n;
 mod icons;
 mod list_columns;
+#[cfg(target_os = "macos")]
+mod live_log;
 #[cfg(target_os = "macos")]
 mod macos_about;
 #[cfg(target_os = "macos")]

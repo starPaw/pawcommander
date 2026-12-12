@@ -176,6 +176,11 @@ impl PawCommander {
                         if place_button(ui, crate::i18n::text!("Макросы"), false) {
                             actions.push(Action::FileMacros);
                         }
+                        #[cfg(target_os = "macos")]
+                        if place_button(ui, crate::i18n::text!("Офлайн-копии SFTP"), false)
+                        {
+                            actions.push(Action::OfflineSftp);
+                        }
                         self.workspace_places(ui, actions);
                         ui.add_space(6.0);
                         egui::CollapsingHeader::new(crate::i18n::text!("Ваши файлы"))

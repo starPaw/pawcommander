@@ -110,6 +110,22 @@ impl PawCommander {
                 #[cfg(target_os = "macos")]
                 Command::NewFile | Command::PasteAsFile => self.can_create_file(),
                 #[cfg(target_os = "macos")]
+                Command::FollowLog => {
+                    has_selection
+                        && tab
+                            .selected_regular_file(self.folder_view(self.active))
+                            .is_some_and(|path| !path.is_archive())
+                }
+                #[cfg(target_os = "macos")]
+                Command::CompareGit => tab.path.local().is_some(),
+                #[cfg(target_os = "macos")]
+                Command::GitFileHistory => {
+                    has_selection
+                        && tab
+                            .selected_regular_file(self.folder_view(self.active))
+                            .is_some_and(|path| path.local().is_some())
+                }
+                #[cfg(target_os = "macos")]
                 Command::CompatibleNames => self.can_preview_compatible_names(),
                 #[cfg(target_os = "macos")]
                 Command::CopyToMany | Command::Distribute => self.can_copy_to_many(),
@@ -140,6 +156,8 @@ impl PawCommander {
                 Command::Help => idle,
                 #[cfg(target_os = "macos")]
                 Command::SyncFolders => self.can_open_folder_sync(),
+                #[cfg(target_os = "macos")]
+                Command::CompareServers => !self.conflict_open(),
                 #[cfg(target_os = "macos")]
                 Command::MergeFolders => self.can_compare_folders(),
                 Command::AddToArchive => {

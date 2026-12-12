@@ -164,6 +164,10 @@ pub(super) enum Action {
     Open(usize, Location),
     OpenInZed(usize, Location),
     #[cfg(target_os = "macos")]
+    FollowLog(usize, Location, egui::Id),
+    #[cfg(target_os = "macos")]
+    GitFileHistory(usize, Location, egui::Id),
+    #[cfg(target_os = "macos")]
     OpenLinkedZsh(usize),
     OpenTerminal(Location),
     OpenEmbeddedTerminal(Location),
@@ -182,6 +186,8 @@ pub(super) enum Action {
     OpenExternalEditor(Location),
     #[cfg(target_os = "macos")]
     ConfigureExternalEditors,
+    #[cfg(target_os = "macos")]
+    OfflineSftp,
     Back,
     Forward,
     History(usize, isize),
@@ -717,6 +723,14 @@ impl PawCommander {
                     self.workspaces.remove(index);
                 }
             }
+            #[cfg(target_os = "macos")]
+            Action::GitFileHistory(pane, path, focus) => {
+                self.open_git_history(pane, path, Some(focus), ctx)
+            }
+            #[cfg(target_os = "macos")]
+            Action::FollowLog(pane, path, focus) => {
+                self.open_live_log(pane, path, Some(focus), ctx)
+            }
             Action::OpenInZed(i, path) => {
                 self.active = i;
                 self.open_in_zed(path, false, ctx);
@@ -725,6 +739,8 @@ impl PawCommander {
             Action::OpenExternalEditor(path) => self.open_external_editor(path, ctx),
             #[cfg(target_os = "macos")]
             Action::ConfigureExternalEditors => self.configure_external_editors(ctx),
+            #[cfg(target_os = "macos")]
+            Action::OfflineSftp => self.open_offline_sftp(ctx),
             #[cfg(target_os = "macos")]
             Action::OpenLinkedZsh(pane) => self.open_linked_zsh(pane, ctx),
             Action::OpenTerminal(folder) => {

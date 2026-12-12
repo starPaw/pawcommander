@@ -346,6 +346,8 @@ impl PawCommander {
             last_linked_folder,
             #[cfg(target_os = "macos")]
             remote_editor: Default::default(),
+            #[cfg(target_os = "macos")]
+            offline_sftp: super::offline_sftp::Library::restore(cc.storage),
             tools: crate::tools::Tools::detect(),
             #[cfg(target_os = "macos")]
             flat_files: Default::default(),

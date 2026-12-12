@@ -53,6 +53,10 @@ mod folder_rules;
 mod folder_sync;
 mod footer;
 #[cfg(target_os = "macos")]
+mod git_compare;
+#[cfg(target_os = "macos")]
+mod git_history;
+#[cfg(target_os = "macos")]
 mod git_status;
 #[cfg(target_os = "macos")]
 mod help;
@@ -63,15 +67,21 @@ mod link_dialog;
 #[cfg(target_os = "macos")]
 mod linked_navigation;
 #[cfg(target_os = "macos")]
+mod live_log;
+#[cfg(target_os = "macos")]
 mod monitor;
 #[cfg(target_os = "macos")]
 mod multi_copy;
+#[cfg(target_os = "macos")]
+mod offline_sftp;
 #[cfg(target_os = "macos")]
 mod project_templates;
 #[cfg(target_os = "macos")]
 mod protection;
 #[cfg(target_os = "macos")]
 mod rename_table;
+#[cfg(target_os = "macos")]
+mod server_compare;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use linked_navigation::tests::exercise_navigation;
 mod pane_view;
@@ -241,6 +251,8 @@ pub struct PawCommander {
     last_linked_folder: Option<std::path::PathBuf>,
     #[cfg(target_os = "macos")]
     remote_editor: external_editors::Session,
+    #[cfg(target_os = "macos")]
+    offline_sftp: offline_sftp::Library,
     tools: crate::tools::Tools,
     #[cfg(target_os = "macos")]
     flat_files: flat_files::FlatFiles,
@@ -340,6 +352,8 @@ impl eframe::App for PawCommander {
         self.poll_sync_events(ctx);
         #[cfg(target_os = "macos")]
         self.poll_external_editors(ctx);
+        #[cfg(target_os = "macos")]
+        self.offline_sftp.poll();
         #[cfg(target_os = "macos")]
         if self
             .embedded_terminal
@@ -873,6 +887,8 @@ impl eframe::App for PawCommander {
         self.versions.save(storage);
         #[cfg(target_os = "macos")]
         sftp_access::save(storage, &self.settings.sftp_access);
+        #[cfg(target_os = "macos")]
+        self.offline_sftp.save(storage);
         // Leave readable paths for older builds and if the session cannot be decoded.
         let mut pinned_tab_counts = [0; 2];
         self.settings.locations = self

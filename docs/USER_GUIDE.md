@@ -447,6 +447,30 @@ Select regular files in one local pane. Open **Macros** in the sidebar and choos
 
 You can save 32 macros, with up to 12 actions each and 128 files per run. Use writable local folders. Links, multiply linked files, dot names, folders, archives as destinations and remote locations are excluded. Copy uses a staged, SHA-256-verified file and preserves basic permission bits and modification time. On macOS the copy also requests ACLs and extended attributes from the system. A reported metadata error prevents publication. Moves require one volume. A target must be free and unique even if an earlier action would vacate that name. Nothing is overwritten. A changed input, folder or intermediate output stops the sequence.
 
+## Work on SFTP files offline (macOS)
+
+1. Connect in an SFTP pane and select up to 16 regular files. In the sidebar, open **Offline SFTP files**, check **File paths** and choose **Download for offline use**. Each file gets a separate folder. If a batch stops, completed downloads stay in the list.
+2. Open **Offline SFTP files** again, even after restarting without a network connection. Select a row and choose **Show local copy** to reveal it in a pane. Use your usual local editor and save under the same name. The app never sends edits automatically.
+3. Reconnect in the active pane with the same account and server host key. Open the list, select your copy and choose **Compare with server**. SHA-256 compares the contents against the original download. If only your copy changed, confirm the destination and choose **Upload to server**. PawCommander checks both files again, respects read-only access and protected folders, and saves the previous server contents if file versions are enabled.
+4. If the server changed, choose **Keep both versions**. A new copy of the server version appears first in the list. The previous working copy and server file stay intact. Merge any local changes into the new copy yourself, then compare and confirm the upload. If the files already agree after an interrupted transfer, accept the matching contents as the new base.
+
+The copies are ordinary, unencrypted files in private folders under `~/Library/Application Support/PawCommander/Offline SFTP`. For an upload, allow space for one more local copy. PawCommander verifies a private temporary snapshot before sending any bytes. The profile keeps the server account, path, host fingerprint, a folder identifier and a content hash for up to 128 copies. Offline records do not store passwords, SSH keys, key paths or jump routes. File operations can also appear in history. **Remove from list** forgets the association only. Reveal or back up your files before removing a row. To remove the data, delete local files separately. The copies remain available on disk even if the app stops before saving its profile.
+
+When activity recording is enabled, each verified new working copy appears in the activity feed with its local path. The feed omits server addresses, remote paths and credentials.
+
+Missing files, links, an unexpected server key or a failed check block publication. If the server disconnects during a rename, keep the local copy, inspect any recovery locations in the result and compare again before retrying.
+
+
+## Compare servers on macOS
+
+1. Open the SFTP connections you want to check. Choose **Compare servers** in Settings or the command palette. Only existing authenticated sessions appear. **Refresh list** reloads them and clears the selection.
+2. Select two to six sessions. Enter an absolute path such as `/data/releases` for all servers. **Use tab paths** lets you edit one file or folder path per server, starting with the active or most visible matching tab. Remove trailing slashes except for `/`. Paths containing a parent link, dot component, backslash or control character are refused.
+3. Choose **Compare paths**. Each numbered server shows its own read status. The dot row is the selected item. Other rows are relative to that root. Compare folder contents on the individual child rows. File cells show byte counts and a short checksum. Hover for the full SHA-256 digest. Links are compared by their stored targets. **Differences only** lists changed items, different types and paths missing on some servers. **Change selection** lets you adjust the paths. **Compare again** uses the same sessions.
+
+A confirmed missing path counts as an answer. A lost session, unreadable subtree, unsupported item or detected change excludes that entire server. Two checked servers can still be compared if a third fails. Fewer than two answers leave the rows unverified. Reconnect separately and refresh the list to use a replacement session.
+
+This read-only operation downloads the contents of regular files for hashing. It does not store a report or use saved credentials. **Stop** and closing the window request cancellation between SFTP calls. A blocked request can take until the connection timeout. Per-server limits are 10,000 entries including the root, 48 nested levels, 4 MiB of relative names and link targets, and 2 GiB of file data. Entered paths may have up to 128 components and 4096 bytes. SFTP metadata checks cannot guarantee an atomic snapshot, especially during concurrent replacements. Compare trusted trees while no one is editing them.
+
 ## Compare folders
 
 Open the folders in the two panes and choose **Compare folders** from the command palette or the Settings menu. The comparison looks at exact relative names throughout both folder trees, including hidden files. Results show items present on one side, different files and type conflicts. **Show matches** includes the matching files and links. Unreadable folders appear as one error row for the affected branch.
@@ -648,6 +672,34 @@ Enter one exclusion per line. A name such as `*.tmp` or `.git` matches at any de
 The list supports up to 64 distinct rules within 8 KiB of text. The preview and profile editor show the line to fix when an exclusion is invalid or adds a rule beyond the count limit.
 
 Changing the exclusion rules starts a new comparison scope for two-way sync. The next verified save or successful application establishes the shared state for that scope.
+
+## Git file history on macOS
+
+Select a regular local file, then choose **Git file history** from its context menu or the command palette. The list starts at the current commit (HEAD). Select a commit to see the author, date, summary, full commit ID, path and changes against its first parent. A merge that took an unchanged version follows that parent. Renames with identical content are followed when unambiguous. For small changesets the reader can also recognize an edited rename using Git similarity detection.
+
+Choose **Extract a copy** to write the selected version beside the current file. Check the proposed name first. It includes a short commit ID and a number if needed. If another file takes that name, the original and the existing destination stay intact. Choose **Find another available name** and try again. Extraction uses the stored bytes of the Git blob. Line-ending conversions, external filters, Git LFS downloads and hooks are never run. A Git LFS pointer remains a pointer. The new copy is an ordinary untracked file.
+
+The reader uses local Git objects. It never switches branches, stages files or overwrites the working file. Uncommitted changes are outside the comparison. A file must have a regular version at the same path in HEAD. Symlinks and submodules are excluded. History is capped at 300 changes or 6,000 visited commits. The panel warns about incomplete history, including missing parents and large or ambiguous rename searches.
+
+Line comparisons are for UTF-8 text up to 512 KiB and 20,000 lines per side. The preview shows up to 1,500 lines, about 128 KiB of changes, with a limit on very long lines. A binary file or larger version still has size information. Copies are available for versions up to 32 MiB. Close the panel to stop browsing. A copy already submitted to the file queue continues there.
+
+## Compare Git branches on macOS
+
+In a local working tree, open **Compare Git branches** in the command palette or the **Git branches** window. The two read-only panes start at the repository root. The left side starts at HEAD. The right side opens a different local branch when available, otherwise the first parent or HEAD.
+
+Choose branches or tags from either menu or type an exact branch name, tag, HEAD or unique commit SHA (7–40 hexadecimal characters). Use a full name such as `refs/remotes/origin/main` to disambiguate. **Use commit IDs** fills both inputs with the current full hashes. Choose **Compare revisions** to apply both fields. Commit IDs stay fixed while you browse, even if a branch moves. Compare again to resolve the current names. **Swap sides** exchanges the pinned versions.
+
+Both panes follow the same relative folder. Rows align by exact name. Right-only entries follow the left list. Select a folder to descend, including a folder present only on one side. Select a file to compare its committed contents. On a file/folder conflict, choose the file side for a patch or the folder side to inspect its children. The panel displays link data without following it and shows submodule commit IDs without opening submodules. **Differences only** skips identical entries, including identical subtrees.
+
+A page displays up to 128 entries and scans up to 4,096 tree entries. Use **Next page** to continue if a block contains only filtered names. The picker offers up to 256 revisions. Text patches use the same limits as Git file history. Binary and large files retain their object IDs, modes and sizes. Close or stop the reader at any time. Pending edits, index conflicts and files outside the selected commits stay untouched. There is no checkout, network access, extraction or staging in this view.
+
+## Follow a log on macOS
+
+Select a regular local or SFTP file and choose **Follow log** from its context menu or the command palette. The viewer reads the tail about once a second. It keeps up to 256 KiB and 3,000 lines in memory. The first line can be partial. Invalid UTF-8 is displayed with replacement characters.
+
+**Pause reading** freezes the display. **Resume reading** catches up from the last displayed position within those limits. **Filter lines** narrows the view. **Errors only** shows lines containing error, fatal, panic, exception, ошиб or chyba, ignoring case. Search underlines matching rows. Previous and next jump between them and pause reading. Close the window to stop polling.
+
+The viewer detects truncation, a change to the last 128 previously read bytes and local file identity changes. SFTP cannot distinguish a replacement that retains the same overlap and is at least as large. A temporary outage keeps the last view. SFTP polling only uses an open session. Reconnect in the file manager to resume. Closing the viewer stops further reads after any pending system call returns. The viewer never writes to the log.
 
 ## Compare files
 

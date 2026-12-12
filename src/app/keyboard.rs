@@ -216,6 +216,8 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             Command::SyncFolders => Action::SyncFolders(None),
             #[cfg(target_os = "macos")]
+            Command::CompareServers => return self.open_server_comparison(ctx),
+            #[cfg(target_os = "macos")]
             Command::MergeFolders => Action::MergeFolders(None),
             Command::AddToArchive => Action::AddToArchive,
             Command::RemoveFromArchive => Action::RemoveFromArchive,
@@ -226,6 +228,12 @@ impl PawCommander {
             Command::ProjectTemplates => return self.open_project_templates(ctx),
             #[cfg(target_os = "macos")]
             Command::PasteAsFile => Action::PasteAsFile(None),
+            #[cfg(target_os = "macos")]
+            Command::FollowLog => return self.open_selected_log(ctx),
+            #[cfg(target_os = "macos")]
+            Command::GitFileHistory => return self.open_selected_history(ctx),
+            #[cfg(target_os = "macos")]
+            Command::CompareGit => return self.open_git_comparison(ctx),
             #[cfg(target_os = "macos")]
             Command::CreateLink => Action::CreateLink,
             Command::Trash => Action::Trash,

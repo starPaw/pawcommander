@@ -38,6 +38,12 @@ pub enum Command {
     AddToShelf,
     #[cfg(target_os = "macos")]
     PasteAsFile,
+    #[cfg(target_os = "macos")]
+    FollowLog,
+    #[cfg(target_os = "macos")]
+    GitFileHistory,
+    #[cfg(target_os = "macos")]
+    CompareGit,
     OtherPane,
     Preview,
     QuickLook,
@@ -74,6 +80,8 @@ pub enum Command {
     #[cfg(target_os = "macos")]
     SyncFolders,
     #[cfg(target_os = "macos")]
+    CompareServers,
+    #[cfg(target_os = "macos")]
     MergeFolders,
     AddToArchive,
     RemoveFromArchive,
@@ -102,7 +110,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 25 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 43 + 29 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
@@ -134,6 +142,12 @@ impl Command {
         Self::AddToShelf,
         #[cfg(target_os = "macos")]
         Self::PasteAsFile,
+        #[cfg(target_os = "macos")]
+        Self::FollowLog,
+        #[cfg(target_os = "macos")]
+        Self::GitFileHistory,
+        #[cfg(target_os = "macos")]
+        Self::CompareGit,
         Self::OtherPane,
         Self::Preview,
         Self::QuickLook,
@@ -171,6 +185,8 @@ impl Command {
         Self::Collections,
         #[cfg(target_os = "macos")]
         Self::SyncFolders,
+        #[cfg(target_os = "macos")]
+        Self::CompareServers,
         #[cfg(target_os = "macos")]
         Self::MergeFolders,
         Self::AddToArchive,
@@ -231,6 +247,12 @@ impl Command {
             Self::AddToShelf => text!("Добавить на полку"),
             #[cfg(target_os = "macos")]
             Self::PasteAsFile => text!("Вставить как файл"),
+            #[cfg(target_os = "macos")]
+            Self::FollowLog => text!("Живой просмотр журнала"),
+            #[cfg(target_os = "macos")]
+            Self::GitFileHistory => text!("История файла Git"),
+            #[cfg(target_os = "macos")]
+            Self::CompareGit => text!("Сравнить ветки Git"),
             Self::OtherPane => text!("Переключить панель"),
             Self::Preview => text!("Панель сведений"),
             Self::QuickLook => text!("Быстрый просмотр"),
@@ -266,6 +288,8 @@ impl Command {
             Self::Collections => text!("Теги и коллекции"),
             #[cfg(target_os = "macos")]
             Self::SyncFolders => text!("План синхронизации папок"),
+            #[cfg(target_os = "macos")]
+            Self::CompareServers => text!("Сравнить серверы"),
             #[cfg(target_os = "macos")]
             Self::MergeFolders => text!("Объединить папки"),
             Self::AddToArchive => text!("Добавить в архив"),
@@ -372,11 +396,11 @@ impl Profile {
             FlatFiles => return None,
             FolderJump => (CMD_SHIFT, Key::J),
             #[cfg(target_os = "macos")]
-            OpenLinkedZsh | CustomActions | SyncFolders | MergeFolders | CreateLink
-            | FindDuplicates | DiskUsage | ProjectCleanup | Collections | NewFile
-            | ProjectTemplates | PasteAsFile | CompatibleNames | CopyToMany | Distribute
-            | MountedVolumes | Help | LinkNavigation | FileShelf | Activity | AddToShelf
-            | TabGroups => return None,
+            OpenLinkedZsh | CustomActions | SyncFolders | CompareServers | MergeFolders
+            | CreateLink | FindDuplicates | DiskUsage | ProjectCleanup | Collections | NewFile
+            | ProjectTemplates | PasteAsFile | FollowLog | GitFileHistory | CompareGit
+            | CompatibleNames | CopyToMany | Distribute | MountedVolumes | Help
+            | LinkNavigation | FileShelf | Activity | AddToShelf | TabGroups => return None,
             Preview
             | EditInZed
             | OpenTerminal
