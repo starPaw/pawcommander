@@ -3,6 +3,7 @@ mod scan;
 mod storage;
 #[cfg(test)]
 mod tests;
+pub(crate) mod usage;
 
 use super::{Error, Progress, Revision, Store};
 use serde::{Deserialize, Serialize};
@@ -167,6 +168,7 @@ pub(crate) struct Report {
     pub(crate) current: Option<Folder>,
     pub(crate) rows: Vec<Row>,
     pub(crate) changes: Option<Changes>,
+    pub(crate) trend: Option<usage::Trend>,
 }
 
 pub(crate) enum Request {
@@ -174,6 +176,7 @@ pub(crate) enum Request {
     Save(Folder),
     Compare(Folder, Box<Row>),
     Delete(Box<Row>),
+    Usage(Box<Row>, usage::Period),
 }
 
 fn run_in(store: &Store, request: Request, progress: &Progress) -> Result<Report> {
@@ -205,6 +208,9 @@ fn run_in(store: &Store, request: Request, progress: &Progress) -> Result<Report
             let new = scan::read(&folder, store, progress)?;
             report.changes = Some(Changes::between(old, new, progress)?);
             report.current = Some(folder);
+        }
+        Request::Usage(row, period) => {
+            report.trend = Some(usage::read(store, &report.rows, row, period, progress)?);
         }
         Request::Delete(row) => {
             storage::remove(store, &row, progress)?;
