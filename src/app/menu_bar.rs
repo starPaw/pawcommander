@@ -118,7 +118,6 @@ impl MenuBar {
                 self.detach();
             }
             ui.ctx().request_repaint();
-            ui.close();
         }
     }
 }

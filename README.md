@@ -39,13 +39,13 @@ Visible local and connected SFTP folders refresh automatically. On macOS, drag l
 
 On macOS, open **Devices → Mounted volumes…** or search for **Mounted volumes** in the command palette. The list shows available space, capacity, filesystem and connection type. Select **Open** to browse a mount, or **Eject…** to confirm removal of an external disk or disk image. Wait for running and queued PawCommander file operations to finish before ejecting. Use **Refresh** to update the list after connecting a disk.
 
-On macOS, **Settings → Transfer settings…** lets you save appearance, keyboard shortcuts, and general copy preferences to a versioned JSON file. Pick an existing settings file to see the proposed changes, then select **Apply settings**. Connection profiles, private keys, passwords, bookmarks, history, and local commands stay on the original Mac.
+On macOS, **Settings → Advanced → Transfer settings…** lets you save appearance, keyboard shortcuts, and general copy preferences to a versioned JSON file. Pick an existing settings file to see the proposed changes, then select **Apply settings**. Connection profiles, private keys, passwords, bookmarks, history, and local commands stay on the original Mac.
 
-On macOS, right-click a local file and choose **Preview with an extension…** to run a compatible read-only viewer. The built-in line counter works on text, Markdown, logs and CSV. Install compatible WebAssembly viewers under **Settings → Viewer extensions…**. [Build a viewer extension](docs/viewer-extensions.md)
+On macOS, right-click a local file and choose **Preview with an extension…** to run a compatible read-only viewer. The built-in line counter works on text, Markdown, logs and CSV. Install compatible WebAssembly viewers under **Settings → Tools → Viewer extensions…**. [Build a viewer extension](docs/viewer-extensions.md)
 
-On macOS, **Settings → Diagnostic report…** prepares a local text report with the app version, macOS version, architecture and an error summary. Select **Add error details** to include recent messages. Review and edit the text before you save it to a file.
+On macOS, **Settings → Advanced → Diagnostic report…** prepares a local text report with the app version, macOS version, architecture and an error summary. Select **Add error details** to include recent messages. Review and edit the text before you save it to a file.
 
-On macOS, **Settings → Crash recovery** lists interrupted copies and copy-based moves of local and SFTP files and folders. PawCommander checks the source, destination and partial copy before continuing. For folders it keeps verified children and writes the remainder of incomplete files. **Check and resume move** verifies the full copy before removing the original. If an interruption leaves the intact original in a temporary folder, PawCommander checks it and finishes the move using the published copy. If verification fails, the files remain available for inspection.
+On macOS, **Settings → Transfers → Crash recovery** lists interrupted copies and copy-based moves of local and SFTP files and folders. PawCommander checks the source, destination and partial copy before continuing. For folders it keeps verified children and writes the remainder of incomplete files. **Check and resume move** verifies the full copy before removing the original. If an interruption leaves the intact original in a temporary folder, PawCommander checks it and finishes the move using the published copy. If verification fails, the files remain available for inspection.
 
 On macOS, a local Git working tree shows its branch beside the folder path. The current folder marks modified (`M`), untracked (`?`) and ignored (`!`) entries. Git status refreshes in the background without writing to the repository.
 
@@ -145,9 +145,9 @@ Drag `dist/PawCommander.app` into Applications if you want to keep it there. The
 
 ## A few shortcuts to settle in
 
-On macOS, open **Settings → Help…** to learn how to use both panes and search for actions with your current shortcuts. **Open Command Palette** carries your search over so you can run a command.
+On macOS, choose **Help…** from the toolbar gear menu to learn how to use both panes and search for actions with your current shortcuts. **Open Command Palette** carries your search over so you can run a command.
 
-These are the default bindings. Use **Settings → Keyboard Shortcuts** to customize them or select the Commander profile.
+Open the settings window with `Cmd/Ctrl+,` or choose **Settings…** from the toolbar gear menu. Use **General → Keyboard Shortcuts** to customize them or select the Commander profile.
 
 `Cmd/Ctrl` means Command on macOS and Control on Linux / Windows. Some Mac keyboards also require `Fn` for function keys.
 
@@ -170,7 +170,7 @@ See the [user guide](docs/USER_GUIDE.md) for SFTP setup, clipboard behavior, dra
 ## Know the edges
 
 - **Transfers are not backups.** Local copying does not preserve every OS-specific attribute, ACL, Finder tag, or hard-link relationship. SFTP copying supports regular files and folders, with more limited metadata preservation.
-- **Optional copy verification.** Enable **Settings → Verify copies (SHA-256)** to read back staged regular files before publication. It is off by default and captured per queued copy. Verification failure preserves the source and existing destination. Rename moves do not use this check.
+- **Optional copy verification.** Enable **Settings → Transfers → Verify copies (SHA-256)** to read back staged regular files before publication. It is off by default and captured per queued copy. Verification failure preserves the source and existing destination. Rename moves do not use this check.
 - **Remote deletion is permanent.** Local deletion uses the system trash; SFTP deletion requires a separate permanent-delete confirmation.
 - **Name search is local.** Folder search reads the filesystem directly. The optional `locate` mode uses an external index whose results can be stale.
 - **SFTP verifies server keys before authentication.** Load connection details from SSH config. On macOS, a single `ProxyJump` host can forward the connection to the target. Transfers require server free-space reporting.

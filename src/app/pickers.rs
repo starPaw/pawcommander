@@ -72,7 +72,10 @@ impl PawCommander {
                 _ if self.flat_active() => {
                     matches!(
                         command,
-                        Command::FlatFiles | Command::Refresh | Command::FileShelf
+                        Command::FlatFiles
+                            | Command::Refresh
+                            | Command::FileShelf
+                            | Command::Settings
                     ) || command == Command::OtherPane && self.settings.split
                 }
                 Command::Back => tab.history_index > 0,

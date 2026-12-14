@@ -67,6 +67,7 @@ mod recovery;
 mod search;
 mod selection;
 mod sessions;
+mod settings;
 mod sftp;
 mod tabs;
 mod undo;

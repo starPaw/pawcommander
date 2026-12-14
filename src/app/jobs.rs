@@ -1172,6 +1172,7 @@ impl PawCommander {
             && self.shortcut_editor.is_none()
             && self.command_palette.is_none()
             && self.folder_jump.is_none()
+            && !self.settings_window.open
             && !self.show_list_columns
             && !self.search.visible
     }

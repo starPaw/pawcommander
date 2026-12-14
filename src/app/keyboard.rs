@@ -34,6 +34,7 @@ impl PawCommander {
                 command,
                 Command::FlatFiles
                     | Command::Palette
+                    | Command::Settings
                     | Command::Refresh
                     | Command::OtherPane
                     | Command::FileShelf
@@ -48,6 +49,7 @@ impl PawCommander {
                 return;
             }
             Command::Search => return self.open_search(),
+            Command::Settings => return self.open_settings(ctx, ctx.memory(|m| m.focused())),
             Command::Palette => {
                 let previous_focus = ctx.memory(|memory| memory.focused());
                 return self.open_command_palette(ctx, previous_focus, String::new());
@@ -300,7 +302,7 @@ impl PawCommander {
             || self.command_palette.is_some()
             || self.quick_look.is_some()
             || self.folder_jump.is_some()
-            || self.show_accessibility
+            || self.settings_window.open
             || self.show_list_columns
             || self.native_drag.active()
             || self.search.visible

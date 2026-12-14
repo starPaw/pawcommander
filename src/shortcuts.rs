@@ -122,6 +122,7 @@ pub enum Command {
     Distribute,
     MoveToPane,
     FocusToolbar,
+    Settings,
     #[serde(rename = "CommandPalette")]
     Palette,
     #[cfg(target_os = "macos")]
@@ -130,7 +131,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 39 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 44 + 39 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
@@ -248,6 +249,7 @@ impl Command {
         Self::Distribute,
         Self::MoveToPane,
         Self::FocusToolbar,
+        Self::Settings,
         Self::Palette,
         #[cfg(target_os = "macos")]
         Self::Help,
@@ -371,6 +373,7 @@ impl Command {
             Self::Distribute => text!("Распределить по дискам…"),
             Self::MoveToPane => text!("Переместить в соседнюю панель"),
             Self::FocusToolbar => text!("Фокус на панели инструментов"),
+            Self::Settings => text!("Настройки…"),
             Self::Palette => text!("Палитра команд"),
             #[cfg(target_os = "macos")]
             Self::Help => text!("Справка…"),
@@ -394,6 +397,7 @@ impl Command {
                 | Self::Filter
                 | Self::Search
                 | Self::FocusToolbar
+                | Self::Settings
                 | Self::Palette
                 | Self::FolderJump
         ) && Profile::Default.chord(self) == Some(chord)
@@ -451,6 +455,7 @@ impl Profile {
             NewFolder => (CMD_SHIFT, Key::N),
             Trash => (Modifiers::NONE, Key::Delete),
             FocusToolbar => (Modifiers::NONE, Key::F10),
+            Settings => (Modifiers::COMMAND, Key::Comma),
             Palette => (CMD_SHIFT, Key::P),
             #[cfg(target_os = "macos")]
             ExportImages | PrivateImages => return None,
@@ -555,10 +560,11 @@ impl Shortcuts {
         Ok(())
     }
 
-    pub fn validate(&mut self) {
-        // Keep explicit bindings saved before these default shortcuts existed.
+    // Keep explicit bindings saved before these default shortcuts existed.
+    pub(crate) fn migrate_defaults(&mut self) {
         for command in [
             Command::FocusToolbar,
+            Command::Settings,
             Command::Palette,
             Command::FolderJump,
             Command::ReopenTab,
@@ -573,6 +579,10 @@ impl Shortcuts {
                 self.overrides.insert(command, None);
             }
         }
+    }
+
+    pub fn validate(&mut self) {
+        self.migrate_defaults();
         // Reject inconsistent saved overrides without discarding other app settings.
         for command in Command::ALL {
             if let Some(chord) = self.overrides.get(&command).copied().flatten()
@@ -594,7 +604,14 @@ impl Shortcuts {
         self.chord(command)
             .into_iter()
             .chain(self.alternate(command))
-            .map(|chord| ctx.format_shortcut(&chord))
+            .map(|chord| {
+                let formatted = ctx.format_shortcut(&chord);
+                if chord.logical_key == Key::Comma {
+                    formatted.replace("Comma", ",")
+                } else {
+                    formatted
+                }
+            })
             .collect::<Vec<_>>()
             .join(" / ")
     }
@@ -1025,6 +1042,7 @@ mod tests {
         let custom = chord(Key::F9, Modifiers::NONE);
         for profile in [Profile::Default, Profile::Commander] {
             for (default, command) in [
+                (chord(Key::Comma, Modifiers::COMMAND), Command::Settings),
                 (chord(Key::P, CMD_SHIFT), Command::Palette),
                 (chord(Key::J, CMD_SHIFT), Command::FolderJump),
                 (chord(Key::T, CMD_SHIFT), Command::ReopenTab),

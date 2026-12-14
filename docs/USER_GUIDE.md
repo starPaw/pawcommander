@@ -4,6 +4,8 @@
 
 ## Your workspace
 
+Choose **Settings…** from the toolbar gear menu or press `Cmd/Ctrl+,` to open the settings window. The gear menu also lets you toggle **Hidden files**, open the **Command Palette** for file actions, and access **Help…** on macOS. In the settings window, use **Tools** for editors and external tools. On macOS, **Advanced** lets you transfer settings and create a diagnostic report.
+
 Use one pane for browsing or enable **Dual pane** (`F3`) to keep two locations open. Each pane has its own tabs, history, filter, sort order, and list/grid view. Drag a tab to reorder it or move it to the other pane. Moving the last tab opens a home tab in its place.
 
 On macOS, right-click a tab and choose **Tab groups…**. You can also use the command palette (`Cmd+Shift+P`) or assign a shortcut in Settings. Create a group, name it, choose a color and check the tabs to include. **Save** applies all changes in that pane. Reopen the editor to rename a group, change its color or move tabs between groups. **Ungroup** keeps every tab open. Empty groups disappear when you save. Group names, colors, membership and collapsed state are restored with the session.
@@ -22,11 +24,11 @@ Use the same button or command to unlink. Leaving either starting folder, openin
 
 On macOS, type the first letters of a file or folder name in the active file pane to select it and scroll it into view. Continue typing to narrow the match, or pause for a second to start a new prefix. Matching ignores case and follows the displayed order. Press `Enter` to open the selected item.
 
-In **Settings**, choose **Side by side** or **Top and bottom** under **Pane layout**. Drag the divider to resize the panes. The **Sidebar** button on the toolbar hides or shows the sidebar. PawCommander remembers the layout, the divider position for each orientation, and sidebar visibility.
+In **Settings → Panes**, choose **Side by side** or **Top and bottom** under **Pane layout**. Drag the divider to resize the panes. The **Sidebar** button on the toolbar hides or shows the sidebar. PawCommander remembers the layout, the divider position for each orientation, and sidebar visibility.
 
-PawCommander remembers view changes for each folder. Use the pane controls to choose List or Grid and change sorting, and use **Settings** to set **Density** and show hidden files. Returning to a folder restores its saved choices, even from the other pane.
+PawCommander remembers view changes for each folder. Use the pane controls to choose List or Grid and change sorting. Open **Settings → Panes** to adjust density, sorting and hidden file visibility for the active folder. Returning to a folder restores its saved choices, even from the other pane.
 
-Open **Settings → List columns** to show or hide columns, set widths, and reorder optional columns. Name stays first. The list scrolls horizontally when the configured columns exceed the pane width. Permissions and numeric owner IDs are available for Unix and SFTP entries that supply them. Windows local entries show a dash for those fields. SFTP creation dates also appear as a dash.
+Open **Settings → Panes → List columns** to show or hide columns, set widths, and reorder optional columns. Name stays first. The list scrolls horizontally when the configured columns exceed the pane width. Permissions and numeric owner IDs are available for Unix and SFTP entries that supply them. Windows local entries show a dash for those fields. SFTP creation dates also appear as a dash.
 
 Open **Folder tree** in the sidebar to browse the active pane's filesystem or connected SFTP server. The tree highlights the current folder and reads subfolders as branches expand. Select a folder name to open it in the active pane. Use **Refresh** on the toolbar to reload expanded branches.
 
@@ -36,9 +38,9 @@ On macOS, `.app` bundles show their system icons in List, Grid, and Column view.
 
 Click a breadcrumb to navigate, or press `Cmd/Ctrl+L` to enter a path. The address editor offers folder completion. `Enter` opens the entered path; `Esc` returns to breadcrumbs. Use the sidebar for common folders and bookmarks.
 
-Choose a language under **Settings → Language**. PawCommander defaults to English and saves your selection. On macOS you can choose **English**, **Русский**, or **Čeština**. File lists and properties use the selected language for dates, numbers, and sizes. Enter search filter dates as `YYYY-MM-DD`.
+Choose a language under **Settings → General → Language**. PawCommander defaults to English and saves your selection. On macOS you can choose **English**, **Русский**, or **Čeština**. File lists and properties use the selected language for dates, numbers, and sizes. Enter search filter dates as `YYYY-MM-DD`.
 
-Choose Latte, Frappé, Macchiato, or Mocha under **Settings → Catppuccin**. System appearance switches between Latte and Frappé.
+Choose Latte, Frappé, Macchiato, or Mocha under **Settings → Appearance**. System appearance switches between Latte and Frappé.
 
 Opening a local or SFTP folder shows entries progressively while **Reading folder…** remains visible. File metadata is read in the background. Navigating away, refreshing, or closing the tab cancels the previous read between filesystem or SSH calls; an already blocked call must finish or time out first. If a read fails after showing entries, the partial listing stays visible with an error. Refreshing a previously complete listing replaces it as a whole. Large folders reuse the current filtered and sorted view between updates. The loaded listing stays in memory, so usage grows with the number of entries and the length of their names.
 
@@ -156,7 +158,7 @@ Edits rebuild and check a temporary archive before replacing the original. **Sto
 
 Click a row or tile to select it, use `Cmd/Ctrl` for individual additions and `Shift` for a range, or use the selection checkboxes. File commands apply to the active pane.
 
-To hide the checkboxes in List view, turn off **Show selection checkboxes** under **Settings → List columns**.
+To hide the checkboxes in List view, turn off **Show selection checkboxes** under **Settings → Panes → List columns**.
 
 Use the command palette to select by mask or extension, invert the selection, or restore the previous selection. A mask matches the whole name and supports `*` for any number of characters and `?` for one character. Extension matching uses the final extension. Matching ignores case. These commands work on visible entries in the active tab. You can restore the previous selection once after applying a rule, inverting, selecting all, or clearing with Esc. Restore uses available metadata to keep matching entries in the current folder. On macOS it also checks the filesystem identifier of regular local files.
 
@@ -172,19 +174,19 @@ Drag a selection onto a folder, pane, tab, or breadcrumb. Internal drops copy by
 
 Incoming drops from a system file manager always copy. To drag local files into another application, drag the selection across the window edge. Outgoing native drags offer copy on macOS, Windows, Linux X11 and Wayland; the receiving app may copy, open or attach the files. Shift does not authorize an external move. Press Esc to cancel. Returning an outgoing Windows/Linux drag to PawCommander cancels that handoff; start a new internal drag to transfer between panes. The receiving app handles its own conflicts and copy progress for local items.
 
-On macOS, drag SFTP files and folders to Finder or another app that accepts file promises. PawCommander starts downloading when the destination accepts the drop and requests the item. Use the operation panel to pause or stop the download and check **Result history** for errors. PawCommander leaves existing files in the destination in place and publishes each new item when its download is complete. Recoverable downloads appear in **Settings → Crash recovery**.
+On macOS, drag SFTP files and folders to Finder or another app that accepts file promises. PawCommander starts downloading when the destination accepts the drop and requests the item. Use the operation panel to pause or stop the download and check **Result history** for errors. PawCommander leaves existing files in the destination in place and publishes each new item when its download is complete. Recoverable downloads appear in **Settings → Transfers → Crash recovery**.
 
 Wayland outgoing drag uses the window's active pointer press and requires `wl_data_device_manager` version 3. It does not require the clipboard's data-control extension. Wayland clipboard copy/cut/paste separately needs `ext-data-control` or `wlr-data-control` as described above.
 
 ## Paste as file on macOS
 
-Choose **Paste as file** from the command palette or Settings to capture one clipboard item in the active local or SFTP folder. Save plain text up to 4 MiB as a UTF-8 TXT or Markdown file. PNG, TIFF and JPEG clipboard images become PNG files. Image limits are 128 MiB of input, 16,384 pixels per side, 32 megapixels and 32 MiB for the resulting PNG.
+Choose **Paste as file** from the command palette to capture one clipboard item in the active local or SFTP folder. Save plain text up to 4 MiB as a UTF-8 TXT or Markdown file. PNG, TIFF and JPEG clipboard images become PNG files. Image limits are 128 MiB of input, 16,384 pixels per side, 32 megapixels and 32 MiB for the resulting PNG.
 
 Check the destination and file name, then select **Create**. An occupied name keeps the draft for another attempt. The dialog keeps its original snapshot if the clipboard changes later. Use regular Paste for files copied in Finder.
 
 ## Menu bar access on macOS
 
-In **Settings**, enable **PawCommander in the menu bar**, or run **Toggle menu bar icon** from the Command Palette. A paw icon appears while PawCommander is running. The number beside it counts active and queued transfers. **Show PawCommander window** brings the main window back even if it is minimized or hidden.
+In **Settings → General**, enable **PawCommander in the menu bar**, or run **Toggle menu bar icon** from the Command Palette. A paw icon appears while PawCommander is running. The number beside it counts active and queued transfers. **Show PawCommander window** brings the main window back even if it is minimized or hidden.
 
 - **Favorites** opens a saved folder. **Show all favorites** reveals the full section in the sidebar.
 - **Recent files** shows successful local file opens recorded while the Activity feed is enabled. Choose a file to select it in its folder. This never launches the file. Turning recording off hides this list. Older activity entries that did not distinguish file opens from folder visits remain available in the Activity feed.
@@ -205,13 +207,13 @@ The local app profile holds up to 200 events with timestamps, action types and f
 
 ## File shelf on macOS
 
-Select local or SFTP files and folders and choose **Add to shelf** from the context menu or command palette. Repeat in other folders. **Settings → File shelf** hides or shows the list for this session. Removing a reference or clearing the shelf leaves the originals in place. If names overlap or the list contains a folder and its descendants, remove conflicting entries first.
+Select local or SFTP files and folders and choose **Add to shelf** from the context menu or command palette. Repeat in other folders. Choose **File shelf** in the command palette to hide or show the list for this session. Removing a reference or clearing the shelf leaves the originals in place. If names overlap or the list contains a folder and its descendants, remove conflicting entries first.
 
 Navigate to the destination and choose **Copy here**, **Move here…** followed by **Confirm move**, or **Create archive…**. The shelf stores paths and reads the files when the job runs. Existing transfer rules apply. Successfully moved items leave the shelf. Skipped and failed items stay on it. Copying or archiving retains the references.
 
 ## Project templates on macOS
 
-In a local folder, choose **Project templates** in Settings or the Command Palette. Enter the project name. The starter tree includes a source folder, a README and a dated note. Select a folder and choose **Add folder** or **Add text file**. Selecting a file adds a sibling. Edit a folder name to rename its entire branch. **Remove from tree** asks before removing a branch from the draft.
+In a local folder, choose **Project templates** in the Command Palette. Enter the project name. The starter tree includes a source folder, a README and a dated note. Select a folder and choose **Add folder** or **Add text file**. Selecting a file adds a sibling. Edit a folder name to rename its entire branch. **Remove from tree** asks before removing a branch from the draft.
 
 Use `{name}` for the project name and `{date}` for the displayed local date in YYYY-MM-DD format. Both work in the root name, every child name and UTF-8 file contents. Write `{{name}}` or `{{date}}` to keep a literal placeholder. Use a single component per name. Paths, dot components and names that collide after expansion, case folding or Unicode normalization are rejected.
 
@@ -241,7 +243,7 @@ Hover over a field to see its source line. **Select complete suggestions** picks
 
 ## Memory card import on macOS
 
-Open the card or its `DCIM` folder in the active pane. Open the root of your photo library in the other pane. Choose **Import from memory card…** in Settings or the Command Palette, enter an event name, then click **Review import**. Both folders must be local and neither can contain the other.
+Open the card or its `DCIM` folder in the active pane. Open the root of your photo library in the other pane. Choose **Import from memory card…** in the Command Palette, enter an event name, then click **Review import**. Both folders must be local and neither can contain the other.
 
 The preview groups RAW, JPEG and XMP files by photo set and shows **event / shooting date / camera / original name**. For example, `Camp/2024-06-18/Nikon Z 6/DSC_0312.NEF`. The app reads up to 8 MiB from the JPEG header and then the RAW header if needed. Missing EXIF fields use the original file's local modification day and the folder `Unknown camera`. The preview identifies these fallbacks.
 
@@ -251,7 +253,7 @@ A SHA-256 comparison checks images against regular files of matching sizes in th
 
 ## Photo sets on macOS
 
-Open a local folder and choose **Photo sets…** in Settings or the Command Palette. Files in the current folder with the same base name appear together. For example, `DSC_0312.NEF`, `DSC_0312.JPG`, `DSC_0312.xmp` and `DSC_0312.NEF.xmp` form one set. Selecting any member in the pane preselects the whole available set for review. A standalone RAW or JPEG is allowed. Links, orphan sidecars, hidden files and ambiguous matches are excluded.
+Open a local folder and choose **Photo sets…** in the Command Palette. Files in the current folder with the same base name appear together. For example, `DSC_0312.NEF`, `DSC_0312.JPG`, `DSC_0312.xmp` and `DSC_0312.NEF.xmp` form one set. Selecting any member in the pane preselects the whole available set for review. A standalone RAW or JPEG is allowed. Links, orphan sidecars, hidden files and ambiguous matches are excluded.
 
 Choose **Copy to other pane** for a different local folder, or **Rename in place** for the originals. Edit one shared name per set. Original extensions, including double sidecar suffixes, retain their spelling. **Review photo sets** shows each old and new filename. Resolve all conflicts before confirming. An existing set with the same base name blocks a merge even when its extensions differ. Names cannot be swapped or changed only in case. A single plan accepts up to 4,096 sets from a folder with at most 100,000 entries.
 
@@ -289,7 +291,7 @@ The operation panel shows the current item, elapsed time, and, when available, c
 
 Choose **Pause** during a local or SFTP copy or move. The footer shows **Pausing transfer…** until the worker reaches a safe point, then **Transfer paused** with the current item and byte count. An in-flight I/O call or final publication can finish first. **Resume** continues from the current position within the same session. **Stop** or `Shift+Esc` also works while paused and cleans up the unfinished temporary copy. The paused transfer keeps its active slot.
 
-Open **Settings → Transfer speed…** or choose **Speed…** in the active operation panel. Enter a global limit and optional limits for individual SFTP connections in KiB/s. Use `0` for unlimited. **Save** updates running transfers from their next block and applies to later transfers. The worker uses the lowest applicable limit. SFTP limits apply to the server, port and user. Copying within one SFTP connection uses its budget in both directions. A remote copy verification read uses the destination's limit and the global limit.
+Open **Settings → Transfers → Transfer speed…** or choose **Speed…** in the active operation panel. Enter a global limit and optional limits for individual SFTP connections in KiB/s. Use `0` for unlimited. **Save** updates running transfers from their next block and applies to later transfers. The worker uses the lowest applicable limit. SFTP limits apply to the server, port and user. Copying within one SFTP connection uses its budget in both directions. A remote copy verification read uses the destination's limit and the global limit.
 
 Jobs keep the source paths, destination, and action captured when submitted. Changing tabs or clipboard contents does not retarget them. Paths and conflicts are checked when each job starts, so a preceding job can create a destination or cause a later source to disappear. Queued work is not a snapshot or a reservation against other applications. Writes to overlapping paths wait for each other. See [parallel transfers on macOS](#parallel-transfers-on-macos) for details. Dragging files to another application remains unavailable during file operations.
 
@@ -305,11 +307,11 @@ A stopped transfer reports completed, skipped, and remaining top-level items, wi
 
 Copying stages data at the destination before publishing each top-level item by rename. Free-space checks run before copying; space is estimated rather than reserved. The source is checked for observable metadata changes before publication. These checks are not a snapshot: concurrent changes can still escape detection, particularly with coarse SFTP timestamps. Stop writes to a source when you need a consistent copy.
 
-Enable **Settings → Verify copies (SHA-256)** for an optional content check, off by default. Each newly submitted copy captures the setting, including queued copies, clipboard paste, and incoming drops. PawCommander hashes the source bytes while copying each regular file, then independently reads back its staged copy before publication. The footer shows **SHA-256 verification** and bytes read separately from bytes written. This adds a full destination read, including SFTP traffic for remote destinations. A mismatch or verification read error fails the selected item; Stop during verification cancels it. Its source and existing destination remain intact, and unpublished staging is cleaned up or reported for recovery. Earlier items already published remain completed in result history. Local symlinks are copied as links and have no file-content hash. Verification checks the bytes read during the copy, not a filesystem snapshot or future durability.
+Enable **Settings → Transfers → Verify copies (SHA-256)** for an optional content check, off by default. Each newly submitted copy captures the setting, including queued copies, clipboard paste, and incoming drops. PawCommander hashes the source bytes while copying each regular file, then independently reads back its staged copy before publication. The footer shows **SHA-256 verification** and bytes read separately from bytes written. This adds a full destination read, including SFTP traffic for remote destinations. A mismatch or verification read error fails the selected item; Stop during verification cancels it. Its source and existing destination remain intact, and unpublished staging is cleaned up or reported for recovery. Earlier items already published remain completed in result history. Local symlinks are copied as links and have no file-content hash. Verification checks the bytes read during the copy, not a filesystem snapshot or future durability.
 
 Moves within one local filesystem or SFTP connection use rename. Moves between local volumes, between local and SFTP locations, or between different connections use a verified copy followed by source removal. SHA-256 verification is mandatory for these moves, even when the copy setting is off. After publication, the source is checked again and moved into a private folder beside its original location. Files are compared with the published copy before individual removal; directories are removed only when empty. Local symlinks are compared without following them. Special objects and SFTP symlinks are refused. Windows reparse points and volumes without usable identity may remain unsupported; a failed native rename is never treated as permission to delete. Moves between filesystems within a single SFTP connection still depend on the server's rename support.
 
-**Проверка копий:** включите **Настройки → Проверять копии (SHA-256)**; по умолчанию проверка выключена. Настройка запоминается при добавлении каждого задания копирования в очередь. Для обычного файла вычисляется хеш прочитанных исходных байтов, затем временная копия независимо читается и проверяется до публикации. Чтение для проверки отображается отдельно от записанных байтов и добавляет трафик при назначении SFTP. Несовпадение или ошибка чтения означает сбой, а остановка во время проверки — отмену: источник и прежнее назначение сохраняются, временная копия удаляется либо показывается путь восстановления. Уже опубликованные объекты остаются завершёнными в журнале. Локальные символические ссылки копируются как ссылки без хеша содержимого. Это не снимок файловой системы и не гарантия будущей сохранности. Перенос внутри одной файловой системы использует переименование. Между локальными дисками, локальной папкой и SFTP либо разными соединениями проверка копии обязательна независимо от настройки. Исходник удаляется поэлементно только после публикации и повторной сверки; при ошибке остаток сохраняется, а журнал показывает «Копия создана, перенос не завершён».
+Чтобы включить проверку копий, откройте **Настройки → Передачи → Проверять копии (SHA-256)**. По умолчанию проверка выключена. Настройка запоминается при добавлении каждого задания копирования в очередь. Для обычного файла вычисляется хеш прочитанных исходных байтов, затем временная копия независимо читается и проверяется до публикации. Чтение для проверки отображается отдельно от записанных байтов и добавляет трафик при назначении SFTP. Несовпадение или ошибка чтения означает сбой, а остановка во время проверки — отмену: источник и прежнее назначение сохраняются, временная копия удаляется либо показывается путь восстановления. Уже опубликованные объекты остаются завершёнными в журнале. Локальные символические ссылки копируются как ссылки без хеша содержимого. Это не снимок файловой системы и не гарантия будущей сохранности. Перенос внутри одной файловой системы использует переименование. Между локальными дисками, локальной папкой и SFTP либо разными соединениями проверка копии обязательна независимо от настройки. Исходник удаляется поэлементно только после публикации и повторной сверки; при ошибке остаток сохраняется, а журнал показывает «Копия создана, перенос не завершён».
 
 If a batch fails, earlier completed items remain. PawCommander attempts to remove incomplete staging data and restore a replaced file on failure; if cleanup or restoration fails, the error identifies the remaining path. Review that path before retrying. A replacement path can briefly be absent during publication. There is no automatic resume or rollback of the whole batch. For a copy-and-delete move, an error or Stop after publication leaves the verified destination in place. The remaining source is restored to its original name when possible. If that name is occupied or restoration fails, the message names the private folder retaining the remainder. Inspect both locations before continuing; neither automatic Retry nor rename-only Undo is offered for this partial result. Only fully removed roots consume the cut selection or count as completed moves.
 
@@ -319,7 +321,7 @@ Local delete sends items to the OS trash after confirmation. Restore them using 
 
 ### Crash recovery
 
-Before a job starts, PawCommander saves a small description in `PawCommander/recovery` under the local application-data directory. If this record cannot be saved, the job does not run. After a process crash or forced termination, the next launch reports jobs without confirmed completion. Open **Settings → Crash recovery** to view that startup report again. Close the report before continuing; any dialog already open remains pending.
+Before a job starts, PawCommander saves a small description in `PawCommander/recovery` under the local application-data directory. If this record cannot be saved, the job does not run. After a process crash or forced termination, the next launch reports jobs without confirmed completion. Open **Settings → Transfers → Crash recovery** to view that startup report again. Close the report before continuing; any dialog already open remains pending.
 
 A report does not prove that every source is unchanged or that nothing reached the destination. Inspect both folders and **Result history** before repeating an operation. Live jobs in another running instance are omitted. Normal completion clears the marker after the result-history save is acknowledged; a caught worker panic or failed history save retains it. Corrupt or unreadable records are reported and preserved.
 
@@ -327,7 +329,7 @@ The report lists temporary-copy locations recorded by the interrupted job. A **p
 
 ### Saved transfer queue on macOS
 
-In **Settings → Crash recovery**, enable **Save queued copies and moves on this Mac** before submitting transfers. The option starts off. New ordinary copies and moves create records on a background worker under `PawCommander/recovery/queue-v1`. **Saving queue…** indicates that records are still being prepared or cleared. Only a fully saved record can survive interruption. Protected folder approvals, clipboard cuts, requests from other apps, undo, retries, sync jobs, passwords and private keys are excluded.
+In **Settings → Transfers → Crash recovery**, enable **Save queued copies and moves on this Mac** before submitting transfers. The option starts off. New ordinary copies and moves create records on a background worker under `PawCommander/recovery/queue-v1`. **Saving queue…** indicates that records are still being prepared or cleared. Only a fully saved record can survive interruption. Protected folder approvals, clipboard cuts, requests from other apps, undo, retries, sync jobs, passwords and private keys are excluded.
 
 To keep a waiting job across a normal restart, expand **Queued** and choose **Defer until restart** after the entry is saved. The job leaves the live queue. Finish or stop running jobs before quitting.
 
@@ -535,7 +537,7 @@ An error mark and tooltip identify a symbolic link with a missing, unavailable o
 
 ## Merge folders on macOS
 
-Open the two folders side by side, focus the source and choose **Merge folders** in the Settings menu or Command Palette. The destination is the opposite pane. Local folders and connected SFTP locations work on either side. **Reverse and rescan** exchanges their roles and resets the selection. A read-only SFTP destination can still be inspected.
+Open the two folders side by side, focus the source and choose **Merge folders** in the Command Palette. The destination is the opposite pane. Local folders and connected SFTP locations work on either side. **Reverse and rescan** exchanges their roles and resets the selection. A read-only SFTP destination can still be inspected.
 
 1. Expand or collapse folders in **Full tree**, or choose **Conflicts only**. Files are compared by SHA-256. The short hashes and sizes read from source to destination. Hover for the full relative path and hashes.
 2. Select individual **Add** or **Replace** rows. **Select all new** selects every missing file and empty folder, including those outside the current filter. It never authorizes a replacement. **Clear selection** clears both kinds of choice. Only the parents needed by selected children are created. Links and file-versus-folder conflicts, including their descendants, stay untouched.
@@ -584,7 +586,7 @@ Missing files, links, an unexpected server key or a failed check block publicati
 
 ## Compare servers on macOS
 
-1. Open the SFTP connections you want to check. Choose **Compare servers** in Settings or the command palette. Only existing authenticated sessions appear. **Refresh list** reloads them and clears the selection.
+1. Open the SFTP connections you want to check. Choose **Compare servers** in the command palette. Only existing authenticated sessions appear. **Refresh list** reloads them and clears the selection.
 2. Select two to six sessions. Enter an absolute path such as `/data/releases` for all servers. **Use tab paths** lets you edit one file or folder path per server, starting with the active or most visible matching tab. Remove trailing slashes except for `/`. Paths containing a parent link, dot component, backslash or control character are refused.
 3. Choose **Compare paths**. Each numbered server shows its own read status. The dot row is the selected item. Other rows are relative to that root. Compare folder contents on the individual child rows. File cells show byte counts and a short checksum. Hover for the full SHA-256 digest. Links are compared by their stored targets. **Differences only** lists changed items, different types and paths missing on some servers. **Change selection** lets you adjust the paths. **Compare again** uses the same sessions.
 
@@ -608,7 +610,7 @@ Images are oriented and scaled to at most 4096 pixels on the longer side. Review
 
 ## Compare folders
 
-Open the folders in the two panes and choose **Compare folders** from the command palette or the Settings menu. The comparison looks at exact relative names throughout both folder trees, including hidden files. Results show items present on one side, different files and type conflicts. **Show matches** includes the matching files and links. Unreadable folders appear as one error row for the affected branch.
+Open the folders in the two panes and choose **Compare folders** from the command palette. The comparison looks at exact relative names throughout both folder trees, including hidden files. Results show items present on one side, different files and type conflicts. **Show matches** includes the matching files and links. Unreadable folders appear as one error row for the affected branch.
 
 **Size and modified time** compares file sizes and modification times. Comparisons involving SFTP use whole seconds. **By contents** compares the SHA-256 hashes of equal-length files. The comparison treats each symbolic link as a single entry and compares its target path. Comparing is read-only. Use **Stop** to end the scan. The scanner supports up to 100,000 entries across both folders, 32 MiB of path data and 128 directory levels.
 
@@ -616,7 +618,7 @@ On macOS, a comparison stops if a saved SMB volume disconnects or changes. The e
 
 ## Find duplicates on macOS
 
-Open a local folder and choose **Find duplicates** from Settings or the command palette. Start the scan to search that folder and its subfolders. Equal file sizes select candidates for SHA-256 hashing. Equal hashes are then checked byte for byte. The search compares the data fork of regular files. It skips symbolic links and PawCommander staging folders. Hard links to one inode count as one file. The scan supports 100,000 entries, 32 MiB of path data and 128 directory levels and reports changed or unreadable entries.
+Open a local folder and choose **Find duplicates** from the command palette. Start the scan to search that folder and its subfolders. Equal file sizes select candidates for SHA-256 hashing. Equal hashes are then checked byte for byte. The search compares the data fork of regular files. It skips symbolic links and PawCommander staging folders. Hard links to one inode count as one file. The scan supports 100,000 entries, 32 MiB of path data and 128 directory levels and reports changed or unreadable entries.
 
 Each group starts with one file marked **Keep**. Select a different one if desired. Manually mark the other files you want to move to Trash, choose **Review selected**, then confirm. PawCommander checks the versions and contents again before moving a marked file to the system Trash. If anything changed, inspect the reported path and run a fresh search. To restore a file from Trash, drag it back to its original folder shown in Result history.
 
@@ -666,7 +668,7 @@ Supported sources are dated files in a local `Backups.backupdb/<computer>/<date>
 
 ## Analyze disk usage on macOS
 
-Open a local folder and choose **Analyze disk usage** from Settings or the command palette. **Size tree** shows each folder's total and lets you expand its children. **Largest files** ranks regular files by allocated space and shows exact allocated bytes and file length in the tooltip. **Disk map** uses area to show relative sizes. Select a folder tile to inspect that branch, or use **Parent folder** to return. The map groups smaller entries under **Other entries**.
+Open a local folder and choose **Analyze disk usage** from the command palette. **Size tree** shows each folder's total and lets you expand its children. **Largest files** ranks regular files by allocated space and shows exact allocated bytes and file length in the tooltip. **Disk map** uses area to show relative sizes. Select a folder tile to inspect that branch, or use **Parent folder** to return. The map groups smaller entries under **Other entries**.
 
 The scan counts allocated blocks reported by macOS for files and folders, skips symbolic-link targets and counts hard links once, under the first path in name order. APFS clones can share blocks, so the values are estimates of space attributed to the scanned entries. **Stop** keeps the sizes already counted. Incomplete folder sizes are marked as partial, and folders the scan could not measure show **No data**. Expand **Items with scan errors** for the full paths and causes of up to four affected items. When the scan stops at a limit, it displays the limit and the path where it stopped. The scan supports 100,000 entries, 32 MiB of paths and 128 folder levels.
 
@@ -674,7 +676,7 @@ In an SMB share connected through PawCommander, the scan uses only the selected 
 
 ## Clean up projects on macOS
 
-Open a local project or a folder of projects and choose **Project cleanup** from Settings or the command palette. Select **Scan projects**. The scan looks for Node.js dependencies in `node_modules`, Cargo output in `target`, Python environments in `.venv` and Xcode build output under `DerivedData`. It checks project and build markers before listing a folder. A shared Xcode cache lists matching project folders individually.
+Open a local project or a folder of projects and choose **Project cleanup** from the command palette. Select **Scan projects**. The scan looks for Node.js dependencies in `node_modules`, Cargo output in `target`, Python environments in `.venv` and Xcode build output under `DerivedData`. It checks project and build markers before listing a folder. A shared Xcode cache lists matching project folders individually.
 
 Review the paths and estimated allocated sizes. No folders are selected initially. The estimate excludes files with multiple hard links, and APFS clones may share blocks. Symbolic links inside a selected folder move with it. The scan does not follow them or cross onto another volume. It skips unverified trees, including nested repositories, and stops at 100,000 entries, 128 levels or 32 MiB of paths.
 
@@ -682,7 +684,7 @@ Stop active builds before proceeding. Mark the folders you intend to move, choos
 
 ## File versions on macOS
 
-Open **Settings → File versions**, turn on **Save files before replacement**, select 7, 30 or 90 days and choose **Save version settings**. This option starts off. It stores file contents, names, original paths and timestamps locally on this Mac, including contents from SFTP. Copies have no additional encryption. The store is in `~/Library/Application Support/PawCommander/recovery/versions-v1`.
+Open **Settings → Transfers → File versions**, turn on **Save files before replacement**, select 7, 30 or 90 days and choose **Save version settings**. This option starts off. It stores file contents, names, original paths and timestamps locally on this Mac, including contents from SFTP. Copies have no additional encryption. The store is in `~/Library/Application Support/PawCommander/recovery/versions-v1`.
 
 PawCommander saves the previous contents before replacing a regular file during a copy, move, resumed transfer, synchronization, archive update or extraction, or an SFTP editor upload. If the private copy cannot be written and verified with SHA-256, replacement stops. Completed items in a batch stay complete. A later cancellation or error can leave a verified version in the list. With versioning enabled, a sync replacement of an existing folder or symbolic link stops because it cannot be saved as a single regular file.
 
@@ -704,7 +706,7 @@ Each job checks its destination and space again, including before each root. If 
 
 ## Copy to multiple folders on macOS
 
-Select files or folders in a local or SFTP pane. Open **Settings → Copy to multiple folders…** or find the same command in the command palette. Select from open tabs, bookmarks and SFTP profiles. **Add folder from disk…** opens the macOS picker for a folder on a local disk or mounted volume. Open a specific SFTP folder in a tab before selecting it as a destination.
+Select files or folders in a local or SFTP pane. Choose **Copy to multiple folders…** from the command palette. Select from open tabs, bookmarks and SFTP profiles. **Add folder from disk…** opens the macOS picker for a folder on a local disk or mounted volume. Open a specific SFTP folder in a tab before selecting it as a destination.
 
 Choose 2 to 16 separate folders and select **Check destinations**. This reads the selected paths, including SFTP metadata. A missing, nested, duplicate or read-only destination prevents the plan from starting. A selection change requires another check. There can be at most 100,000 selected items across all jobs. Choose **Copy and verify** to submit one job per destination. A full queue rejects the group before submission.
 
@@ -724,7 +726,7 @@ For servers reachable under different names or mounts, select sequential transfe
 
 ## Protected folders on macOS
 
-Open a local or SFTP folder, choose **Settings → Protected folders** and press **Protect current folder**. The list belongs to this application profile and stays on this Mac when portable preferences are transferred. Wait for the operation queue to finish before changing the list. Removing a rule requires a separate confirmation.
+Open a local or SFTP folder, choose **Settings → Transfers → Protected folders** and press **Protect current folder**. The list belongs to this application profile and stays on this Mac when portable preferences are transferred. Wait for the operation queue to finish before changing the list. Removing a rule requires a separate confirmation.
 
 PawCommander asks for a one-time approval before a built-in operation deletes, moves, renames or replaces an item in a protected folder. The same applies to moving an item into that folder and to deleting or moving its parent. Read the affected paths, mark **I reviewed the protected paths**, then select **Allow once**. Use **Cancel** or Escape to decline. An ordinary name conflict never grants this permission. A retry or an undo asks again. Archive edits affect the containing archive file. Extraction checks each approved replacement before changing it. Cancelling leaves any earlier completed entries intact.
 
@@ -734,7 +736,7 @@ A Git branch switch can replace or remove tracked files. PawCommander checks the
 
 ## Tags and collections on macOS
 
-Select local files or folders and open **Tags and collections** from Settings or the command palette. Create or choose a collection, then click **Add selection**. Enter comma-separated PawCommander tags when adding several objects. Select an existing row to edit its tags, use **Filter by tag** to find tagged items, or choose **Show in pane** to select the item at its current location. Removing an item or a collection removes its saved references. The files and folders stay where they are.
+Select local files or folders and open **Tags and collections** from the command palette. Create or choose a collection, then click **Add selection**. Enter comma-separated PawCommander tags when adding several objects. Select an existing row to edit its tags, use **Filter by tag** to find tagged items, or choose **Show in pane** to select the item at its current location. Removing an item or a collection removes its saved references. The files and folders stay where they are.
 
 To edit the system tags of one local file or folder, right-click the item and choose **Finder tags…**, or select it and use **Finder tags for selection…** in **Tags and collections**. Choose a color, enter a name and click **Add tag**. Select an existing tag to change its name or color with **Update tag**, or choose **Remove tag**. Review the before and after lists and click **Apply Finder tags**. Cancel discards the draft.
 
@@ -754,7 +756,7 @@ Portable collections also work on SMB shares. If a PawCommander connection drops
 
 ## Document checklists on macOS
 
-Open a local folder and choose **Document checklist…** in Settings or the Command Palette. Enter a template name and one requirement per line. A label before the vertical bar is optional. For example
+Open a local folder and choose **Document checklist…** in the Command Palette. Enter a template name and one requirement per line. A label before the vertical bar is optional. For example
 
     Passport | ID-?.jpg
     Invoice | bills/invoice*.pdf
@@ -768,7 +770,7 @@ Use relative paths, with literal folder names. In the filename, `*` matches any 
 
 ## Create files from templates on macOS
 
-Open a local or SFTP folder and choose **New file** from Settings or the command palette. Choose blank text, Markdown, JSON, CSV or a saved template and enter the file name. Built-in templates let you edit their contents and select UTF-8, UTF-8 with BOM, UTF-16 LE or BE with BOM, Windows-1251 or Windows-1252. If the text contains characters that the chosen encoding cannot represent, the dialog asks you to change the encoding.
+Open a local or SFTP folder and choose **New file** from the command palette. Choose blank text, Markdown, JSON, CSV or a saved template and enter the file name. Built-in templates let you edit their contents and select UTF-8, UTF-8 with BOM, UTF-16 LE or BE with BOM, Windows-1251 or Windows-1252. If the text contains characters that the chosen encoding cannot represent, the dialog asks you to change the encoding.
 
 To reuse a file, select it in the pane before opening **New file** and choose **Selected file** as the template. **Save as template** stores a copy in PawCommander's settings for later use. You can also save an edited built-in template. File-based templates preserve the original bytes and accept files up to 4 MiB. After a name conflict, the form keeps your draft so you can enter a different name. PawCommander creates the file without replacing any existing item and selects the new file in the pane.
 
@@ -776,7 +778,7 @@ The library supports up to 64 templates and 16 MiB of saved template data. If sa
 
 ## Transfer with compatible names on macOS
 
-Open two local folders, select regular files or folders in the source pane, and choose **Transfer with compatible names** from Settings or the command palette. Select **Copy** or **Move**, then choose **Preview names**. The preview lists each proposed path and the reason for the change, including changes within selected folders. Choose **Copy with these names** or **Move with these names** to apply the reviewed plan.
+Open two local folders, select regular files or folders in the source pane, and choose **Transfer with compatible names** from the command palette. Select **Copy** or **Move**, then choose **Preview names**. The preview lists each proposed path and the reason for the change, including changes within selected folders. Choose **Copy with these names** or **Move with these names** to apply the reviewed plan.
 
 The preview replaces Windows and FAT forbidden characters, prefixes reserved device names, trims trailing dots and spaces, and composes Unicode as NFC. It shortens names for the destination's length limits and uses numbered suffixes for case or Unicode collisions. Compatible names already in the selection keep priority over rewritten variants. The operation checks the source tree and the destination names again before applying the plan. [Windows file naming](https://learn.microsoft.com/en-gb/windows/win32/fileio/naming-a-file), [exFAT filename rules](https://learn.microsoft.com/en-us/windows/win32/fileio/exfat-specification), [Unicode normalization](https://www.unicode.org/reports/tr15/).
 
@@ -798,7 +800,7 @@ Choose **Preview profile…** to build the standard plan with the saved pair, di
 
 ## One-way folder synchronization on macOS
 
-Open the two folders and choose **Folder sync preview** from Settings or the command palette. Select the source direction and choose **Build plan**. The preview lists each planned copy, replacement and deletion by relative path. It compares regular files by SHA-256 and symbolic links by their target paths.
+Open the two folders and choose **Folder sync preview** from the command palette. Select the source direction and choose **Build plan**. The preview lists each planned copy, replacement and deletion by relative path. It compares regular files by SHA-256 and symbolic links by their target paths.
 
 Enable **Remove destination-only items** to include extra files and folders from the destination. When a file replaces a folder, the preview lists the affected descendants as deletions. **Check plan** reads both folders again and identifies the changed path. Build the plan again after editing either folder. If a read fails or an entry changes during planning, the preview shows which folder was being read, the path and the cause. Overlapping folders, name collisions and unreadable entries prevent a complete plan.
 
@@ -860,7 +862,7 @@ The viewer detects truncation, a change to the last 128 previously read bytes an
 
 ## Compare files
 
-Select one regular file in each pane and choose **Compare files** from the command palette or Settings. Local and SFTP files can be compared. The result shows both sizes and the first differing byte. For text, the dialog shows additions, removals and neighboring lines with their original line numbers. **Show matches** expands the rest of the text. Byte differences remain visible when decoded lines match across encodings or line endings.
+Select one regular file in each pane and choose **Compare files** from the command palette. Local and SFTP files can be compared. The result shows both sizes and the first differing byte. For text, the dialog shows additions, removals and neighboring lines with their original line numbers. **Show matches** expands the rest of the text. Byte differences remain visible when decoded lines match across encodings or line endings.
 
 The built-in comparison also works with files on SMB shares in macOS. If a saved volume disconnects or changes, the window reports the affected pane, file and share.
 
@@ -878,7 +880,7 @@ On macOS, manifests can also be created and verified on SMB shares. Creation use
 
 ## Flat file view on macOS
 
-In a local or connected SFTP folder, choose **Flat file view** in Settings or the command palette. One pane lists regular files throughout that folder, including hidden files. The other pane stays available for choosing a destination. Entering this view ends linked navigation. While the flat list is active, use its own selection and actions. Switch to the ordinary pane to work with the shelf. Select **Name** or **Full path** to sort, then select the same heading again to reverse the order. Hover over a shortened path to read it in full.
+In a local or connected SFTP folder, choose **Flat file view** in the command palette. One pane lists regular files throughout that folder, including hidden files. The other pane stays available for choosing a destination. Entering this view ends linked navigation. While the flat list is active, use its own selection and actions. Switch to the ordinary pane to work with the shelf. Select **Name** or **Full path** to sort, then select the same heading again to reverse the order. Hover over a shortened path to read it in full.
 
 Click either column to add or remove a file from the selection. Narrow panes use ↗ to reveal and → or ← to copy. Double-click a row or choose **Show in folder** to return to the original folder with that file selected. **Copy to the other pane** sends up to 1,000 files to the displayed destination through the usual copy queue. Files are copied by name into a single folder. Copy files with matching names separately. **Refresh** starts a fresh scan and clears the selection. **Stop** cancels the scan or preflight check. **Close** or Esc returns to the normal pane.
 
@@ -934,21 +936,21 @@ Turn the checkbox off to browse independently and cancel a pending change. Turni
 
 ## Accessibility
 
-On macOS, enable **Quick Look in the main window** here to keep the preview, OCR and local summary controls in the main accessibility tree. Press Space on a file to open the viewer and Escape to close it. The setting is specific to this Mac. By default Quick Look opens a separate window.
+On macOS, enable **Quick Look in the main window** under **Settings → General** to keep the preview, OCR and local summary controls in the main accessibility tree. Press Space on a file to open the viewer and Escape to close it. The setting is specific to this Mac. By default Quick Look opens a separate window.
 
-Open **Settings → Accessibility** to choose an interface scale from 90% to 150% or enable high contrast. Both choices are saved. `Cmd/Ctrl+=` and `Cmd/Ctrl+-` change the scale, and `Cmd/Ctrl+0` resets it to 100%.
+Open **Settings → Appearance** to choose an interface scale from 90% to 150% or enable high contrast. Both choices are saved. `Cmd/Ctrl+=` and `Cmd/Ctrl+-` change the scale, and `Cmd/Ctrl+0` resets it to 100%.
 
-Press `F10` to focus Settings on the toolbar. `Tab` and `Shift+Tab` move between controls, and `Enter` or `Space` activates the focused button. In the file area, Up/Down selects and focuses files, and `Shift` with Up/Down extends the selection. `Shift+Space` toggles selection of the focused row, and `Enter` opens it. The default `Tab` binding switches panes from the file area when both panes are visible.
+Press `F10` to focus the Settings gear on the toolbar. `Tab` and `Shift+Tab` move between controls, and `Enter` or `Space` activates the focused button. In the file area, Up/Down selects and focuses files, and `Shift` with Up/Down extends the selection. `Shift+Space` toggles selection of the focused row, and `Enter` opens it. The default `Tab` binding switches panes from the file area when both panes are visible.
 
 List rows and grid tiles expose their full names, types, and selection states to screen readers. Screen reader activation toggles a file's selection. Keyboard focus can move to a file without changing the selection.
 
 ## Keyboard shortcuts
 
-On macOS, open **Settings → Help…** for a quick orientation and a searchable command reference. Search by words in the command name to see its current binding, including changes you saved in Keyboard Shortcuts. Use **Open Command Palette** to keep your search and run an available command.
+On macOS, choose **Help…** from the gear menu for a quick orientation and a searchable command reference. Search by words in the command name to see its current binding, including changes you saved in Keyboard Shortcuts. Use **Open Command Palette** to keep your search and run an available command.
 
-Open **Settings → Command Palette** or press `Cmd/Ctrl+Shift+P`. Type words from a command name to filter the list, use `↑` or `↓` to select an available command, and press `Enter` to run it. Press `Esc` to return to the previous control. The list shows the shortcuts from your active profile, including custom bindings. You can run a command from the palette even if it has no shortcut.
+Choose **Command Palette** from the gear menu or press `Cmd/Ctrl+Shift+P`. Type words from a command name to filter the list, use `↑` or `↓` to select an available command, and press `Enter` to run it. Press `Esc` to return to the previous control. The list shows the shortcuts from your active profile, including custom bindings. You can run a command from the palette even if it has no shortcut.
 
-Open **Settings → Keyboard Shortcuts** to view and change bindings. Click a binding and press the new shortcut. If it is already assigned, PawCommander shows which action uses it. Clear that action's binding first if you want to reassign the key. Press `Esc` to stop recording. Use **Save** to apply and remember your changes, or **Cancel** to discard them.
+Open **Settings → General → Keyboard Shortcuts** to view and change bindings. Click a binding and press the new shortcut. If it is already assigned, PawCommander shows which action uses it. Clear that action's binding first if you want to reassign the key. Press `Esc` to stop recording. Use **Save** to apply and remember your changes, or **Cancel** to discard them.
 
 The **Commander** profile changes the function row. `F3` toggles the details panel, `F4` opens the selected file in Zed when available, `F5` copies to the other pane, `F6` moves to the other pane, `F7` creates a folder, and `F8` opens the deletion confirmation. Refresh moves to `Cmd/Ctrl+R` and the dual-pane toggle moves to `Cmd/Ctrl+Shift+D`. Copying and moving between panes require both panes to be visible.
 
@@ -961,6 +963,7 @@ Choosing another profile replaces custom bindings in the editor. **Reset to defa
 | Show / hide the second pane | `F3` |
 | Switch panes | `Tab` (from the file area) |
 | Focus toolbar | `F10` |
+| Open Settings | `Cmd/Ctrl+,` |
 | New / close tab | `Cmd/Ctrl+T` / `Cmd/Ctrl+W` |
 | Back / forward | `Alt+Left` / `Alt+Right` |
 | Parent folder | `Alt+Up` |

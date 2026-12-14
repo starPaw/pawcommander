@@ -131,7 +131,8 @@ impl Preferences {
         if header.version != VERSION {
             return Err(ReadError::Version(header.version));
         }
-        let document: Document = serde_json::from_slice(bytes).map_err(ReadError::Json)?;
+        let mut document: Document = serde_json::from_slice(bytes).map_err(ReadError::Json)?;
+        document.preferences.shortcuts.migrate_defaults();
         document
             .preferences
             .validate()
@@ -234,6 +235,24 @@ mod tests {
         } if source.raw_os_error() == Some(libc::EEXIST)));
         assert_eq!(fs::read_to_string(&target.path).unwrap(), encoded);
         assert_eq!(dir.path().read_dir().unwrap().count(), 1);
+    }
+
+    #[test]
+    fn settings_import_preserves_an_existing_command_comma_binding() {
+        let mut document = sample_document();
+        let chord = KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
+        document["preferences"]["shortcuts"]["overrides"]["Refresh"] = json!(chord);
+        let prefs = Preferences::decode(document.to_string().as_bytes()).unwrap();
+        assert_eq!(
+            prefs.shortcuts.command(chord),
+            Some(crate::shortcuts::Command::Refresh)
+        );
+
+        document["preferences"]["shortcuts"]["overrides"]["Settings"] = json!(chord);
+        assert!(matches!(
+            Preferences::decode(document.to_string().as_bytes()),
+            Err(ReadError::InvalidPreferences(InvalidPreferences::Shortcuts))
+        ));
     }
 
     #[test]

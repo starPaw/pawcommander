@@ -2,7 +2,7 @@
 
 Right-click a local file and choose **Preview with an extension…**. Each compatible viewer shows its file access before **Run viewer**. PawCommander includes a line counter for TXT, Markdown, log and CSV files. It counts newline-delimited lines in the preview, including an unterminated final line.
 
-Use **Settings → Viewer extensions… → Add extension…** to install a package. The same menu lists installed viewers and lets you remove them. Installing a package validates its module and registers it. A viewer runs when you select it for a file.
+Use **Settings → Tools → Viewer extensions… → Add extension…** to install a package. The same window lists installed viewers and lets you remove them. Installing a package validates its module and registers it. A viewer runs when you select it for a file.
 
 ## Package format
 

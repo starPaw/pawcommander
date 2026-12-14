@@ -117,6 +117,7 @@ mod search;
 mod selection;
 #[cfg(target_os = "macos")]
 mod settings_transfer;
+mod settings_window;
 #[cfg(target_os = "macos")]
 mod sftp_access;
 #[cfg(target_os = "macos")]
@@ -251,8 +252,7 @@ pub struct PawCommander {
     tab_held: bool,
     pane_key_presses: Vec<(usize, egui::Event)>,
     focus_toolbar: bool,
-    show_accessibility: bool,
-    accessibility_focus: bool,
+    settings_window: settings_window::SettingsWindow,
     show_list_columns: bool,
     list_columns_focus: bool,
     sftp_form: Option<SftpForm>,
@@ -356,6 +356,7 @@ impl eframe::App for PawCommander {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // eframe also runs logic while hidden. Drain workers and advance the
         // queue without requiring a visible frame or painting any widgets.
+        self.poll_tool_check();
         self.history.poll();
         self.recovery.poll(ctx);
         if let Some(comparison) = &mut self.comparison {
@@ -468,8 +469,7 @@ impl eframe::App for PawCommander {
                 terminal.capture(ctx, &mut input.events, |key, modifiers| {
                     let chord = shortcuts::chord(key, modifiers);
                     modifiers.mac_cmd
-                        && Command::Palette.works_in_text_field(chord)
-                        && self.settings.shortcuts.command(chord) == Some(Command::Palette)
+                        && matches!(self.settings.shortcuts.command(chord), Some(command @ (Command::Palette | Command::Settings)) if command.works_in_text_field(chord))
                 })
             })
         {
@@ -753,7 +753,7 @@ impl eframe::App for PawCommander {
             && self.command_palette.is_none()
             && self.quick_look.is_none()
             && self.folder_jump.is_none()
-            && !self.show_accessibility
+            && !self.settings_window.open
             && !self.show_list_columns
             && !self.search.visible
         {
@@ -840,7 +840,7 @@ impl eframe::App for PawCommander {
         } else {
             self.show_folder_jump(ctx, &picker_keys);
         }
-        self.accessibility_dialog(ctx);
+        self.show_settings(ctx);
         if self.show_list_columns
             && self
                 .settings
@@ -848,7 +848,7 @@ impl eframe::App for PawCommander {
                 .dialog(ctx, &mut self.list_columns_focus)
         {
             self.show_list_columns = false;
-            self.focus_toolbar = true;
+            self.focus_toolbar = !self.settings_window.open;
             ctx.request_repaint();
         }
         self.dialogs(ctx);
