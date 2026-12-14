@@ -99,5 +99,21 @@ fn main() {
         ] {
             println!("cargo:rustc-link-lib=framework={framework}");
         }
+
+        // Objective-C @available checks can call __isPlatformVersionAtLeast
+        // when targeting older macOS versions. Rust links with -nodefaultlibs,
+        // so ask the active compiler for the runtime it would normally add.
+        let runtime = cc::Build::new()
+            .get_compiler()
+            .to_command()
+            .arg("-print-file-name=libclang_rt.osx.a")
+            .output()
+            .expect("locate the macOS Clang runtime");
+        let path = std::path::PathBuf::from(String::from_utf8_lossy(&runtime.stdout).trim());
+        assert!(
+            runtime.status.success() && path.is_absolute() && path.is_file(),
+            "Cannot locate libclang_rt.osx.a in the active macOS toolchain"
+        );
+        println!("cargo:rustc-link-arg={}", path.display());
     }
 }
