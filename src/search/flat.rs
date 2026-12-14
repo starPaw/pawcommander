@@ -180,7 +180,8 @@ pub(crate) fn check(
         let regular = match (&remote, path.local()) {
             (Some(connection), _) => connection
                 .regular_at_canonical_path(path)
-                .map_err(|error| crate::i18n::file_error(&error))?,
+                .map_err(|error| crate::i18n::file_error(&error))?
+                .is_some(),
             (None, Some(local)) => {
                 local.symlink_metadata().is_ok_and(|meta| meta.is_file())
                     && local.canonicalize().is_ok_and(|resolved| resolved == local)

@@ -177,6 +177,7 @@ impl Search {
                 }
             }
         }
+        self.focus = true;
         self.start(cli, ctx);
     }
 
@@ -242,7 +243,7 @@ impl Search {
         }
     }
 
-    pub(super) fn show_saved(&mut self, ui: &mut egui::Ui, cli: Option<&Path>) {
+    pub(super) fn save_button(&mut self, ui: &mut egui::Ui) {
         if self.saved_edit.is_none() && ui.button(text!("Сохранить поиск…")).clicked()
         {
             match self.saved_candidate() {
@@ -257,6 +258,9 @@ impl Search {
                 Err(error) => self.error = Some(error),
             }
         }
+    }
+
+    pub(super) fn show_saved(&mut self, ui: &mut egui::Ui, cli: Option<&Path>) {
         if self.saved_edit.is_some() || self.saved.is_empty() {
             self.close_saved_popup(ui.ctx());
         }
@@ -619,7 +623,7 @@ mod tests {
                 ..Default::default()
             };
             ctx.run_test_ui(input, |ui| {
-                search.show(ui.ctx(), Some(Path::new("/usr/bin/locate")));
+                search.show(ui.ctx(), Some(Path::new("/usr/bin/locate")), false);
             });
             ctx.memory(|memory| memory.area_rect(egui::Id::unique("file_search")))
                 .unwrap()
@@ -666,7 +670,7 @@ mod tests {
             };
             ctx.run_test_ui(input, |root_ui| {
                 let ctx = &root_ui.ctx().clone();
-                search.show(ctx, None);
+                search.show(ctx, None, false);
             })
         };
         let _ = draw(&mut search, vec![]);

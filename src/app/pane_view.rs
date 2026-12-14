@@ -29,7 +29,7 @@ pub(super) struct PaneOptions<'a> {
 }
 
 pub(super) fn workspace_border(colors: Palette) -> Color32 {
-    colors.line.lerp_to_gamma(colors.muted, 0.35)
+    colors.line.lerp_to_gamma(colors.muted, 0.12)
 }
 
 pub(super) fn workspace_card(colors: Palette) -> egui::Frame {
@@ -92,7 +92,8 @@ pub(super) fn list_header(
     let (header, _) = ui.allocate_exact_size(Vec2::new(layout.width, height), Sense::hover());
     let band = header.expand2(Vec2::new(padding, 0.0));
     let colors = Palette::from_ctx(ui.ctx());
-    ui.painter().rect_filled(band, 0, colors.raised);
+    ui.painter()
+        .rect_filled(band, 0, colors.bg.lerp_to_gamma(colors.surface, 0.75));
     for y in [band.top(), band.bottom()] {
         ui.painter().hline(
             band.x_range(),
@@ -129,7 +130,9 @@ pub(super) fn list_header(
             egui::Align2::LEFT_CENTER,
             label,
             FontId::proportional(13.0),
-            if response.is_some_and(|response| response.hovered()) {
+            if sort == Some(order.key) {
+                colors.blue
+            } else if response.is_some_and(|response| response.hovered()) {
                 colors.ink
             } else {
                 colors.muted
@@ -145,7 +148,7 @@ pub(super) fn list_header(
                     egui::pos2(x + 4.0, y - 2.0 * direction),
                     egui::pos2(x + 8.0, y + 2.0 * direction),
                 ],
-                Stroke::new(1.2, colors.muted),
+                Stroke::new(1.4, colors.blue),
             ));
         }
     }
@@ -195,6 +198,10 @@ pub(super) fn list_notice(ui: &mut egui::Ui, tab: &Tab, empty: bool, compact: bo
     }
 }
 
+pub(super) fn filter_id(tab: u64) -> egui::Id {
+    egui::Id::unique(("pane_name_filter", tab))
+}
+
 pub(super) fn render_pane(
     ui: &mut egui::Ui,
     pane: &mut Pane,
@@ -223,11 +230,11 @@ pub(super) fn render_pane(
         let border = workspace_border(colors);
         const PANE_PADDING: i8 = 10;
         let outline = if active {
-            border.lerp_to_gamma(colors.mauve, 0.3)
+            border.lerp_to_gamma(colors.blue, 0.82)
         } else {
             border
         };
-        let outline = Stroke::new(1.0, outline);
+        let outline = Stroke::new(if active { 1.5 } else { 1.0 }, outline);
         #[cfg(target_os = "macos")]
         let environment = settings.sftp_environments.get(&pane.tab().path);
         #[cfg(target_os = "macos")]
@@ -290,14 +297,44 @@ pub(super) fn render_pane(
                     let show_sort = compact || columns_mode;
                     let controls = (3.0 + if show_sort { 1.0 } else { 0.0 })
                         * (icons::COMPACT_SIZE + ui.spacing().item_spacing.x);
-                    let filter_width = (ui.available_width() - controls).max(12.0);
-                    let response = ui.add_sized(
+                    let available = ui.available_width() - controls;
+                    let step = icons::COMPACT_SIZE + ui.spacing().item_spacing.x;
+                    let clear = !tab.filter.is_empty() && available >= step + 48.0;
+                    let expand = clear && !tab.path.is_archive() && available >= 2.0 * step + 64.0;
+                    let filter_width =
+                        (available - step * (u8::from(clear) + u8::from(expand)) as f32).max(12.0);
+                    let mut response = ui.add_sized(
                         [filter_width, icons::COMPACT_SIZE],
                         egui::TextEdit::singleline(&mut tab.filter)
+                            .id(filter_id(tab.id))
                             .align(egui::Align2::LEFT_CENTER)
                             .margin(egui::Margin::symmetric(5, 0))
                             .hint_text(crate::i18n::text!("Фильтр по имени…")),
                     );
+                    if clear
+                        && icons::compact_button(
+                            ui,
+                            icons::Icon::Close,
+                            crate::i18n::text!("Очистить фильтр"),
+                            false,
+                        )
+                        .clicked()
+                    {
+                        tab.filter.clear();
+                        response.mark_changed();
+                        response.request_focus();
+                    }
+                    if expand
+                        && icons::compact_button(
+                            ui,
+                            icons::Icon::Search,
+                            crate::i18n::text!("Искать в подпапках"),
+                            false,
+                        )
+                        .clicked()
+                    {
+                        actions.push(Action::SearchFilter(pane_index));
+                    }
                     for choice in [FolderMode::Grid, FolderMode::List, FolderMode::Columns] {
                         if icons::compact_button(ui, choice.icon(), choice.label(), mode == choice)
                             .clicked()
@@ -330,6 +367,9 @@ pub(super) fn render_pane(
             ui.ctx().accesskit_node_builder(response.id, |node| {
                 node.set_label(crate::i18n::text!("Фильтр по имени"));
             });
+            if std::mem::take(&mut tab.search_filter) {
+                actions.push(Action::SearchFilter(pane_index));
+            }
             if tab.focus_filter {
                 response.request_focus();
                 tab.focus_filter = false;
@@ -396,6 +436,22 @@ pub(super) fn render_pane(
                     );
                     ui.scope_builder(egui::UiBuilder::new().max_rect(notice_rect), |ui| {
                         list_notice(ui, tab, visible.is_empty(), compact);
+                        if !compact
+                            && !tab.blocking_load()
+                            && tab.error.is_none()
+                            && !tab.filter.trim().is_empty()
+                            && !tab.path.is_archive()
+                        {
+                            ui.vertical_centered(|ui| {
+                                let label = crate::i18n::text!("Искать в подпапках");
+                                let icon = egui::Atom::paint(Vec2::splat(18.0), |ui, args| {
+                                    icons::paint(ui, args.rect, icons::Icon::Search, colors.blue);
+                                });
+                                if ui.button((icon, label)).clicked() {
+                                    actions.push(Action::SearchFilter(pane_index));
+                                }
+                            });
+                        }
                     });
                 }
                 let row_height = if compact_rows {
@@ -596,8 +652,12 @@ pub(super) fn render_pane(
                                 "Selected: {}",
                                 crate::i18n::display::integer(tab.selected.len())
                             ))
-                            .size(11.0)
-                            .color(colors.muted),
+                            .size(12.0)
+                            .color(if tab.selected.is_empty() {
+                                colors.muted
+                            } else {
+                                colors.blue
+                            }),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.label(
@@ -605,7 +665,7 @@ pub(super) fn render_pane(
                                     "{} items",
                                     crate::i18n::display::integer(visible_count)
                                 ))
-                                .size(11.0)
+                                .size(12.0)
                                 .color(colors.muted),
                             );
                         });
@@ -635,6 +695,13 @@ pub(super) fn render_pane(
             colors.bg,
             outline,
         );
+        if active && let Some(tab) = active_tab.filter(|tab| tab.width() > 28.0) {
+            let stripe = egui::Rect::from_min_size(
+                tab.left_top() + Vec2::new(12.0, 0.0),
+                Vec2::new(tab.width() - 24.0, 3.0),
+            );
+            ui.painter().rect_filled(stripe, 2, outline.color);
+        }
         tab_targets.set_pane_rect(ui, pane_index, frame.response.rect);
     });
 }

@@ -146,111 +146,147 @@ impl FilterInput {
         })
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, target: FolderTarget, expand: bool) -> (bool, bool) {
-        let active = self.active(target);
-        let heading = if active {
-            text!("Фильтры (активны)")
-        } else {
-            text!("Фильтры")
-        };
-        egui::CollapsingHeader::new(heading)
-            .id_salt("local_search_filters")
-            .open(expand.then_some(true))
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        target: FolderTarget,
+        exclusions: &mut String,
+    ) -> (bool, bool) {
+        let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
+        let excluded = ui.add(
+            egui::TextEdit::singleline(exclusions)
+                .hint_text(text!(
+                    "Исключить имена через запятую, например .git, target, *.tmp"
+                ))
+                .desired_width(ui.available_width()),
+        );
+        ui.ctx().accesskit_node_builder(excluded.id, |node| {
+            node.set_label(text!("Исключения поиска"));
+        });
+        let mut changed = excluded.changed();
+        let mut submit = excluded.lost_focus() && enter;
+        let wide = ui.available_width() >= 700.0;
+        egui::Grid::new(("local_search_filter_fields", wide))
+            .num_columns(if wide { 4 } else { 2 })
             .show(ui, |ui| {
-                let mut changed = false;
-                let mut submit = false;
-                let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
-                egui::Grid::new("local_search_filter_fields")
-                    .num_columns(2)
-                    .show(ui, |ui| {
-                        let type_label = text!("Тип объекта");
-                        ui.label(type_label);
-                        if target == FolderTarget::Name {
-                            let selected = self.entry_type;
-                            let response = egui::ComboBox::from_id_salt("search_entry_type")
-                                .selected_text(selected.label())
-                                .show_ui(ui, |ui| {
-                                    for entry_type in [
-                                        EntryType::Any,
-                                        EntryType::File,
-                                        EntryType::Directory,
-                                        EntryType::Other,
-                                    ] {
-                                        ui.selectable_value(
-                                            &mut self.entry_type,
-                                            entry_type,
-                                            entry_type.label(),
-                                        );
-                                    }
-                                })
-                                .response;
-                            ui.ctx().accesskit_node_builder(response.id, |node| {
-                                node.set_label(type_label);
-                            });
-                            changed |= selected != self.entry_type;
-                        } else {
-                            ui.label(EntryType::File.label());
-                        }
-                        ui.end_row();
-
-                        for (label, input, hint, width) in [
-                            (crate::i18n::key!("Расширение"), &mut self.extension, text!("например txt"), 135.0),
-                            (crate::i18n::key!("Минимальный размер"), &mut self.minimum_size, "", 135.0),
-                            (crate::i18n::key!("Максимальный размер"), &mut self.maximum_size, "", 135.0),
-                            (crate::i18n::key!("Изменено с"), &mut self.modified_from, "YYYY-MM-DD", 135.0),
-                            (crate::i18n::key!("Изменено по"), &mut self.modified_through, "YYYY-MM-DD", 135.0),
-                            (
-                                crate::i18n::key!("Максимальная глубина"),
-                                &mut self.depth,
-                                text!("1 = прямые потомки"),
-                                150.0,
-                            ),
-                        ] {
-                            ui.label(text(label));
-                            let response = ui.add(
-                                egui::TextEdit::singleline(input)
-                                    .id_salt(label)
-                                    .hint_text(hint)
-                                    .desired_width(width),
-                            );
-                            ui.ctx().accesskit_node_builder(response.id, |node| {
-                                node.set_label(text(label));
-                            });
-                            changed |= response.changed();
-                            submit |= response.lost_focus() && enter;
-                            ui.end_row();
-                        }
-                        let unit_label = text!("Единица размера");
-                        ui.label(unit_label);
-                        let unit = self.size_unit;
-                        let response = egui::ComboBox::from_id_salt("search_size_unit")
-                            .selected_text(unit.label())
-                            .show_ui(ui, |ui| {
-                                for unit in [
-                                    SizeUnit::Bytes,
-                                    SizeUnit::KiB,
-                                    SizeUnit::MiB,
-                                    SizeUnit::GiB,
-                                ] {
-                                    ui.selectable_value(&mut self.size_unit, unit, unit.label());
-                                }
-                            })
-                            .response;
-                        ui.ctx().accesskit_node_builder(response.id, |node| {
-                            node.set_label(unit_label);
-                        });
-                        changed |= unit != self.size_unit;
-                        ui.end_row();
+                let type_label = text!("Тип объекта");
+                ui.label(type_label);
+                if target == FolderTarget::Name {
+                    let selected = self.entry_type;
+                    let response = egui::ComboBox::from_id_salt("search_entry_type")
+                        .selected_text(selected.label())
+                        .show_ui(ui, |ui| {
+                            for entry_type in [
+                                EntryType::Any,
+                                EntryType::File,
+                                EntryType::Directory,
+                                EntryType::Other,
+                            ] {
+                                ui.selectable_value(
+                                    &mut self.entry_type,
+                                    entry_type,
+                                    entry_type.label(),
+                                );
+                            }
+                        })
+                        .response;
+                    ui.ctx().accesskit_node_builder(response.id, |node| {
+                        node.set_label(type_label);
                     });
-                ui.small(text!("Размер и расширение относятся к обычным файлам. Границы включены. Даты местные."));
-                if ui.button(text!("Сбросить фильтры")).clicked() {
-                    *self = Self::default();
-                    changed = true;
+                    changed |= selected != self.entry_type;
+                } else {
+                    ui.label(EntryType::File.label());
                 }
-                (changed, submit)
-            })
-            .body_returned
-            .unwrap_or_default()
+                if !wide {
+                    ui.end_row();
+                }
+                for (index, (label, input, hint, width)) in [
+                    (
+                        crate::i18n::key!("Расширение"),
+                        &mut self.extension,
+                        text!("например txt"),
+                        135.0,
+                    ),
+                    (
+                        crate::i18n::key!("Минимальный размер"),
+                        &mut self.minimum_size,
+                        "",
+                        135.0,
+                    ),
+                    (
+                        crate::i18n::key!("Максимальный размер"),
+                        &mut self.maximum_size,
+                        "",
+                        135.0,
+                    ),
+                    (
+                        crate::i18n::key!("Изменено с"),
+                        &mut self.modified_from,
+                        "YYYY-MM-DD",
+                        135.0,
+                    ),
+                    (
+                        crate::i18n::key!("Изменено по"),
+                        &mut self.modified_through,
+                        "YYYY-MM-DD",
+                        135.0,
+                    ),
+                    (
+                        crate::i18n::key!("Максимальная глубина"),
+                        &mut self.depth,
+                        text!("1 = прямые потомки"),
+                        168.0,
+                    ),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    ui.label(text(label));
+                    let response = ui.add(
+                        egui::TextEdit::singleline(input)
+                            .id_salt(label)
+                            .hint_text(hint)
+                            .desired_width(width),
+                    );
+                    ui.ctx().accesskit_node_builder(response.id, |node| {
+                        node.set_label(text(label));
+                    });
+                    changed |= response.changed();
+                    submit |= response.lost_focus() && enter;
+                    if !wide || index % 2 == 0 {
+                        ui.end_row();
+                    }
+                }
+                let unit_label = text!("Единица размера");
+                ui.label(unit_label);
+                let unit = self.size_unit;
+                let response = egui::ComboBox::from_id_salt("search_size_unit")
+                    .selected_text(unit.label())
+                    .show_ui(ui, |ui| {
+                        for unit in [SizeUnit::Bytes, SizeUnit::KiB, SizeUnit::MiB, SizeUnit::GiB] {
+                            ui.selectable_value(&mut self.size_unit, unit, unit.label());
+                        }
+                    })
+                    .response;
+                ui.ctx().accesskit_node_builder(response.id, |node| {
+                    node.set_label(unit_label);
+                });
+                changed |= unit != self.size_unit;
+                ui.end_row();
+            });
+        ui.label(
+            egui::RichText::new(text!(
+                "Размер и расширение относятся к обычным файлам. Границы включены. Даты местные."
+            ))
+            .size(12.0)
+            .color(crate::theme::Palette::from_ctx(ui.ctx()).muted),
+        );
+        if ui.button(text!("Сбросить фильтры")).clicked() {
+            *self = Self::default();
+            exclusions.clear();
+            changed = true;
+        }
+        (changed, submit)
     }
 }
 

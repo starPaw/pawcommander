@@ -7,6 +7,16 @@ use crate::vfs::Location;
 use eframe::egui;
 
 impl PawCommander {
+    pub(super) fn search_from_filter(&mut self, ctx: &egui::Context) {
+        let tab = self.panes[self.active].tab();
+        if tab.filter.trim().is_empty() || tab.path.is_archive() {
+            self.open_search();
+        } else {
+            self.search
+                .open_name_query(&tab.path, tab.filter.clone(), ctx);
+        }
+    }
+
     pub(super) fn open_search(&mut self) {
         #[cfg(target_os = "macos")]
         if self.tab().path.is_archive() {
@@ -48,9 +58,13 @@ impl PawCommander {
             .filter(|path| !path.is_archive());
         let enabled = !self.keyboard_blocked(ctx);
         let can_copy = !self.conflict_open();
-        self.search
+        if let Some(list) = self
+            .search
             .panel
-            .show(ui, target, destination, enabled, can_copy);
+            .show(ui, target, destination, enabled, can_copy)
+        {
+            self.open_search_preview(list, ctx);
+        }
     }
 
     pub(super) fn search_target_is_current(

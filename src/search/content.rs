@@ -1,4 +1,5 @@
 use regex::{Regex, RegexBuilder};
+use std::ops::Range;
 use std::{
     fs::{File, Metadata},
     io::{self, Read},
@@ -13,6 +14,7 @@ const BEFORE_MATCH_BYTES: usize = 60;
 pub(super) struct LineMatch {
     pub line: usize,
     pub excerpt: String,
+    pub highlight: Range<usize>,
 }
 
 pub(super) enum Scan {
@@ -110,18 +112,20 @@ impl<'a> Scanner<'a> {
             }
             super::check_cancelled(cancelled)?;
             let found = match &self.pattern {
-                Pattern::Text(query) => line.find(query),
+                Pattern::Text(query) => line.find(query).map(|start| start..start + query.len()),
                 // A regex call cannot be interrupted mid-line.
                 Pattern::Regex(_) if line.len() > MAX_REGEX_LINE_BYTES => {
                     long_lines += 1;
                     continue;
                 }
-                Pattern::Regex(regex) => regex.find(line).map(|found| found.start()),
+                Pattern::Regex(regex) => regex.find(line).map(|found| found.range()),
             };
             if let Some(found) = found {
+                let (excerpt, highlight) = excerpt(line, found);
                 matches.push(LineMatch {
                     line: index + 1,
-                    excerpt: excerpt(line, found),
+                    excerpt,
+                    highlight,
                 });
             }
         }
@@ -132,8 +136,8 @@ impl<'a> Scanner<'a> {
     }
 }
 
-fn excerpt(line: &str, match_start: usize) -> String {
-    let mut start = match_start.saturating_sub(BEFORE_MATCH_BYTES);
+fn excerpt(line: &str, found: Range<usize>) -> (String, Range<usize>) {
+    let mut start = found.start.saturating_sub(BEFORE_MATCH_BYTES);
     while !line.is_char_boundary(start) {
         start += 1;
     }
@@ -143,7 +147,11 @@ fn excerpt(line: &str, match_start: usize) -> String {
     }
     let prefix = if start > 0 { "…" } else { "" };
     let suffix = if end < line.len() { "…" } else { "" };
-    format!("{prefix}{}{suffix}", &line[start..end])
+    let within = |offset: usize| prefix.len() + offset.min(end) - start;
+    (
+        format!("{prefix}{}{suffix}", &line[start..end]),
+        within(found.start)..within(found.end),
+    )
 }
 
 #[cfg(test)]
@@ -194,12 +202,17 @@ mod tests {
     fn excerpt_keeps_the_match_start_and_respects_unicode_boundaries() {
         let line = format!("{}{}", "я🙂".repeat(200), "é🙂".repeat(100));
         let start = line.find('é').unwrap();
-        let snippet = excerpt(&line, start);
+        let (snippet, highlight) = excerpt(&line, start..start + "é🙂".len());
+        assert_eq!(&snippet[highlight], "é🙂");
         assert!(snippet.starts_with('…'));
         assert!(snippet.contains("é🙂"));
         assert!(snippet.ends_with('…'));
         assert!(snippet.len() <= EXCERPT_BYTES + 2 * '…'.len_utf8());
-        assert!(excerpt(&line, line.len()).ends_with('🙂'));
+        let (last, empty) = excerpt(&line, line.len()..line.len());
+        assert!(last.ends_with('🙂'));
+        assert!(empty.is_empty());
+        let (clipped, highlight) = excerpt(&line, start..line.len());
+        assert!(clipped[highlight].starts_with("é🙂"));
     }
 
     #[test]

@@ -1,8 +1,8 @@
 # Install PawCommander on macOS
 
-The 0.3.0 preview is for Apple Silicon (M-series Macs). It targets macOS 11 or later and has been tested on macOS 27.0.1.
+The 0.4.0 preview is for Apple Silicon (M-series Macs). It targets macOS 11 or later and has been tested on macOS 27.0.1.
 
-1. Download `PawCommander-0.3.0-macOS-arm64.zip`, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` into the same folder. Verify the download as described below. [Official release](https://github.com/starPaw/pawcommander/releases/tag/v0.3.0)
+1. Download `PawCommander-0.4.0-macOS-arm64.zip`, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` into the same folder. Verify the download as described below. [Official release](https://github.com/starPaw/pawcommander/releases/tag/v0.4.0)
 2. Double-click the ZIP to extract it.
 3. Drag **PawCommander.app** into **Applications** and open it.
 
@@ -16,15 +16,15 @@ If you trust the official download, first attempt to open the app, then choose *
 
 ## Verify the download
 
-PawCommander signs the checksum with an Ed25519 release key. Its SHA-256 fingerprint is `SHA256:YT6I9NljjE+IWKMBYtYyN9eNC9mtUDjgJyqSPeFSONc`. Authenticate the key using a previously trusted fingerprint or the project's Git signing identity. For example, if you already trust the Git signer of `v0.2.0`, run `git verify-tag v0.3.0` in a project checkout and confirm the same signer. The signed tag contains both the release key and the verification script.
+PawCommander signs the checksum with an Ed25519 release key. Its SHA-256 fingerprint is `SHA256:YT6I9NljjE+IWKMBYtYyN9eNC9mtUDjgJyqSPeFSONc`. Authenticate the key using a previously trusted fingerprint or the project's Git signing identity. For example, if you already trust the Git signer of `v0.3.0`, run `git verify-tag v0.4.0` in a project checkout and confirm the same signer. The signed tag contains both the release key and the verification script.
 
 From that trusted checkout, verify the original ZIP beside its two checksum files. Adjust the download path to match your Mac.
 
 ```sh
-git show v0.3.0:docs/keys/macos-release-ed25519.pub > macos-release-ed25519.pub
-git show v0.3.0:scripts/verify-macos-release.sh > verify-release.sh
+git show v0.4.0:docs/keys/macos-release-ed25519.pub > macos-release-ed25519.pub
+git show v0.4.0:scripts/verify-macos-release.sh > verify-release.sh
 ssh-keygen -E sha256 -lf macos-release-ed25519.pub
-bash verify-release.sh macos-release-ed25519.pub ~/Downloads/PawCommander-0.3.0-macOS-arm64.zip
+bash verify-release.sh macos-release-ed25519.pub ~/Downloads/PawCommander-0.4.0-macOS-arm64.zip
 ```
 
 Proceed after `Verified release archive` appears. This authenticates the package with the PawCommander release key. macOS evaluates the app's code signature and notarization separately on launch.
@@ -55,4 +55,4 @@ backup=/Applications/.pawcommander-previous-EXAMPLE/PawCommander.app
 
 Keep the backup in the original installation folder until you have checked that the updated app opens. The same restore command also works if the installed app has been removed. If another item appears at the missing app's path during recovery, restore stops and preserves that item. The backup remains available for another attempt. A forcibly stopped command may leave a private `.pawcommander-update-*` working folder beside the app. After confirming the installed version and backup, you can remove that folder.
 
-Version 0.3.0 keeps the application and credential-store identifiers from the 0.1.0 and 0.2.0 public previews. Replacing the app preserves settings and saved connections from those releases.
+Version 0.4.0 keeps the application and credential-store identifiers from the 0.1.0, 0.2.0 and 0.3.0 public previews. Replacing the app preserves settings and saved connections from those releases.

@@ -148,6 +148,7 @@ pub(super) enum Action {
         right: bool,
     },
     Focus(usize),
+    SearchFilter(usize),
     FolderView {
         pane: usize,
         tab: u64,
@@ -693,6 +694,10 @@ impl PawCommander {
                 self.sftp_form = Some(form);
             }
             Action::Focus(i) => self.active = i,
+            Action::SearchFilter(i) => {
+                self.active = i;
+                self.search_from_filter(ctx);
+            }
             Action::Navigate(i, p) => {
                 self.active = i;
                 self.panes[i].tab_mut().navigate(p, ctx);

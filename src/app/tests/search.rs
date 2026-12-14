@@ -182,7 +182,7 @@ fn flat_files_select_in_the_pane_copy_to_the_peer_and_reveal_the_original() {
         }
     };
     click(&mut app, "report.txt");
-    click(&mut app, crate::i18n::text!("Полный путь"));
+    click(&mut app, crate::i18n::text!("Папка"));
     let frame = draw(&mut app, vec![]);
     let rendered = operation_footer_text(&frame);
     assert!(rendered.contains(file.to_str().unwrap()), "{rendered}");
@@ -210,4 +210,88 @@ fn flat_files_select_in_the_pane_copy_to_the_peer_and_reveal_the_original() {
     app.tab_mut().navigate(source.into(), &ctx);
     app.poll_flat_files(&ctx);
     assert!(!app.flat_active());
+}
+
+#[test]
+fn search_shortcut_carries_the_active_filter_and_reveals_nested_hit() {
+    use egui::{Event, Key, Modifiers};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("nested");
+    std::fs::create_dir(&folder).unwrap();
+    let file = folder.join("report.txt");
+    std::fs::write(&file, "fixture").unwrap();
+    std::fs::write(root.path().join("other.txt"), "not a match").unwrap();
+
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let mut frame = eframe::Frame::_new_kittest();
+    let mut app = PawCommander::new(&cc, Some(root.path().into()));
+    let mut draw = |app: &mut PawCommander, events| {
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(960., 600.),
+            )),
+            events,
+            ..Default::default()
+        };
+        eframe::App::raw_input_hook(app, &ctx, &mut input);
+        ctx.run_test_ui(input, |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut frame);
+            eframe::App::ui(app, ui, &mut frame);
+        })
+    };
+    let keys = |key, modifiers| {
+        [true, false]
+            .map(|pressed| Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed,
+                repeat: false,
+                modifiers,
+            })
+            .to_vec()
+    };
+    draw(&mut app, keys(Key::F, Modifiers::COMMAND));
+    draw(&mut app, vec![Event::Text("repor".into())]);
+    let mut batch = vec![Event::Text("t".into())];
+    batch.extend(keys(Key::F, Modifiers::COMMAND | Modifiers::SHIFT));
+    draw(&mut app, batch);
+    assert_eq!(app.tab().filter, "report");
+    assert!(app.search.visible);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let output = draw(&mut app, vec![]);
+        if output
+            .platform_output
+            .accesskit_update
+            .unwrap()
+            .nodes
+            .into_iter()
+            .any(|(_, node)| {
+                node.label()
+                    .is_some_and(|label| label.ends_with("report.txt"))
+            })
+        {
+            break;
+        }
+        assert!(Instant::now() < deadline, "missing nested search result");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    draw(&mut app, keys(Key::ArrowDown, Modifiers::NONE));
+    draw(&mut app, keys(Key::Y, Modifiers::COMMAND));
+    assert!(app.quick_look.is_some());
+    draw(&mut app, vec![]);
+    draw(&mut app, keys(Key::Escape, Modifiers::NONE));
+    assert!(app.quick_look.is_none());
+    assert!(app.search.visible);
+    assert_eq!(app.tab().filter, "report");
+    draw(&mut app, vec![]);
+    draw(&mut app, keys(Key::Enter, Modifiers::NONE));
+    assert!(!app.search.visible);
+    assert_eq!(app.tab().path.local(), Some(folder.as_path()));
+    assert!(app.tab().filter.is_empty());
+    wait_for_directory(app.tab_mut());
+    assert_eq!(app.selected(), vec![Location::Local(file)]);
 }

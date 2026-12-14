@@ -45,6 +45,16 @@ pub(crate) fn check_sftp_search(remote_root: &Location) {
         assert_eq!(files.paths.len(), 5);
         let path = canonical.join("nested/needle-nested.txt");
         assert!(files.paths.iter().any(|entry| entry == path.path()));
+        let connection = SftpSearchConnection::open(&canonical).unwrap();
+        let metadata = connection
+            .regular_at_canonical_path(&path)
+            .unwrap()
+            .unwrap();
+        assert_eq!(metadata.size, Some(7));
+        assert!(connection
+            .regular_at_canonical_path(&canonical.join("link"))
+            .unwrap()
+            .is_none());
         let target = TabTarget {
             pane: 0,
             tab: 1,

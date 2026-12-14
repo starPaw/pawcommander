@@ -11,7 +11,9 @@ pub(crate) mod flat;
 mod index;
 pub(crate) mod panel;
 mod remote;
+mod row;
 mod saved;
+mod window;
 
 #[cfg(all(test, unix))]
 pub(crate) use remote::check_sftp_search;
@@ -202,13 +204,42 @@ enum FolderTarget {
     Regex,
 }
 
+/// Preserve the displayed order without stepping through every matching
+/// line in the same file. Search snapshots are bounded to 1,000 matches.
+pub(crate) struct PreviewList {
+    pub(crate) files: Vec<Location>,
+    pub(crate) position: usize,
+}
+
+impl Results {
+    fn preview_list(&self, selected: &Location) -> Option<PreviewList> {
+        let mut seen = std::collections::BTreeSet::new();
+        let files: Vec<_> = self
+            .matches
+            .iter()
+            .filter(|hit| seen.insert(&hit.path))
+            .map(|hit| hit.path.clone())
+            .collect();
+        let position = files.iter().position(|file| file == selected)?;
+        Some(PreviewList { files, position })
+    }
+}
+
+fn preview_shortcut() -> egui::KeyboardShortcut {
+    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Y)
+}
+
 #[derive(Default)]
 pub struct Search {
+    pub(crate) preview_requested: Option<PreviewList>,
     pub visible: bool,
     #[cfg(target_os = "macos")]
     pub(crate) archive_requested: Option<Location>,
     pub(crate) panel: panel::Panel,
     focus: bool,
+    live_names: bool,
+    filters_open: bool,
+    pending_query: Option<Instant>,
     mode: Mode,
     folder_target: FolderTarget,
     folder: Option<Location>,
@@ -260,11 +291,16 @@ impl Search {
     ) {
         self.mode = Mode::Folder;
         self.open(Some(folder));
+        self.clear();
         self.folder_target = FolderTarget::Name;
         self.query = query;
         self.exclusions.clear();
         self.filters = FilterInput::default();
-        self.start(None, ctx);
+        if self.job().is_some() {
+            self.pending_query = Some(Instant::now());
+        } else {
+            self.start(None, ctx);
+        }
     }
 
     fn clear(&mut self) {
@@ -276,6 +312,7 @@ impl Search {
     }
 
     fn cancel_work(&mut self) {
+        self.pending_query = None;
         for job in self.jobs.iter().flatten() {
             job.cancel();
         }
@@ -588,7 +625,20 @@ impl Search {
             .is_some_and(|check| check.path.is_some())
     }
 
-    pub fn show(&mut self, ctx: &egui::Context, cli: Option<&Path>) -> Option<Location> {
+    pub(crate) fn resume_after_preview(&mut self) {
+        if self.visible {
+            self.focus = true;
+        } else {
+            self.panel.resume_after_preview();
+        }
+    }
+
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        cli: Option<&Path>,
+        preview_open: bool,
+    ) -> Option<Location> {
         let waiting_for_results = self.results.is_none();
         self.poll();
         self.poll_index_inspection(ctx);
@@ -602,22 +652,31 @@ impl Search {
         let mut dock_results = false;
         // egui closes an open popup while drawing it, leaving Escape unconsumed.
         let popup_was_open = egui::Popup::is_any_open(ctx);
+        let screen = ctx.content_rect();
+        let size = egui::vec2(
+            (screen.width() - 32.0).clamp(280.0, 770.0),
+            (screen.height() - 52.0).clamp(296.0, 594.0),
+        );
         let window = egui::Window::new(crate::i18n::text!("Поиск файлов"))
-            .id(egui::Id::unique("file_search"));
-        #[cfg(target_os = "macos")]
-        let window = window.default_height((ctx.content_rect().height() - 84.).clamp(200., 650.));
-        let window = window
+            .id(egui::Id::unique("file_search"))
+            .enabled(!preview_open)
             .open(&mut visible)
-            .default_width(720.0)
-            .vscroll(true)
-            .drag_to_scroll(egui::scroll_area::DragScroll::Never)
+            .collapsible(false)
+            .default_size(size)
+            .default_pos(screen.center() - size * 0.5)
+            .min_size(egui::vec2(370.0, 300.0))
+            .frame(egui::Frame::window(&ctx.global_style()).inner_margin(14))
             .show(ctx, |ui| {
                 #[cfg(not(target_os = "macos"))]
                 let expand_filters = false;
                 #[cfg(target_os = "macos")]
                 let expand_filters = if let Some(editor) = &mut self.phrase {
                     use filters::phrase::Response;
-                    match editor.show(ui) {
+                    match egui::ScrollArea::vertical()
+                        .id_salt("phrase")
+                        .show(ui, |ui| editor.show(ui))
+                        .inner
+                    {
                         Response::Editing => return,
                         Response::Cancel => {
                             self.phrase = None;
@@ -639,253 +698,21 @@ impl Search {
                 } else {
                     false
                 };
-                let previous_mode = self.mode;
-                ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(&mut self.mode, Mode::Folder, crate::i18n::text!("В папке и подпапках"));
-                    ui.selectable_value(&mut self.mode, Mode::Index, crate::i18n::text!("Индекс locate"));
-                    #[cfg(target_os = "macos")]
-                    if self.mode == Mode::Folder && matches!(self.folder, Some(Location::Local(_)))
-                        && self.job().is_none() && self.saved_edit.is_none()
-                        && ui.button(crate::i18n::text!("Поиск обычной фразой")).clicked()
-                    {
-                        self.phrase = Some(filters::phrase::Draft::default());
-                        ctx.request_repaint();
-                    }
-                    #[cfg(target_os = "macos")]
-                    if self.folder.as_ref().is_some_and(|p|p.local().is_some())
-                        && ui.button(crate::i18n::text!("Поиск в архивах")).clicked()
-                    {
-                        self.archive_requested = self.folder.clone();
-                    }
-                });
-                if self.mode != previous_mode {
-                    self.clear();
-                    self.focus = true;
-                }
-                let mut submit = false;
-                let hint = match self.mode {
-                    Mode::Folder => {
-                        if let Some(folder) = &self.folder {
-                            let path = folder.display();
-                            let label = crate::tr_format!("Search folder: {path}", path = path);
-                            ui.add(egui::Label::new(&label).truncate()).on_hover_text(label);
-                            let exclusions = ui.add(
-                                egui::TextEdit::singleline(&mut self.exclusions)
-                                    .hint_text(crate::i18n::text!("Исключить имена через запятую, например .git, target, *.tmp"))
-                                    .desired_width(ui.available_width()),
-                            );
-                            ctx.accesskit_node_builder(exclusions.id, |node| {
-                                node.set_label(crate::i18n::text!("Исключения поиска"));
-                            });
-                            if exclusions.changed() {
-                                self.clear();
-                            }
-                            submit = exclusions.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                        } else {
-                            ui.label(crate::i18n::text!("Откройте локальную папку или папку SFTP для поиска."));
-                        }
-                        if self.sftp_scope() {
-                            let mut seconds = self.remote_time_limit();
-                            ui.horizontal(|ui| {
-                                let label = ui.label(crate::i18n::text!("Время поиска по SFTP, с"));
-                                ui.add(egui::DragValue::new(&mut seconds).range(1..=remote::MAX_SECONDS)).labelled_by(label.id);
-                                let depth = remote::DEFAULT_DEPTH;
-                                ui.small(crate::tr_format!("Default depth is {depth}. Change it in Filters.", depth = depth));
-                            });
-                            if seconds != self.remote_time_limit() {
-                                self.remote_seconds = Some(seconds);
-                                self.clear();
-                            }
-                        } else {
-                            let previous_target = self.folder_target;
-                            ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.folder_target, FolderTarget::Name, crate::i18n::text!("Имя файла"));
-                                ui.selectable_value(&mut self.folder_target, FolderTarget::Text, crate::i18n::text!("Текст файла"));
-                                ui.selectable_value(&mut self.folder_target, FolderTarget::Regex, crate::i18n::text!("Регулярное выражение"));
-                            });
-                            if self.folder_target != previous_target {
-                                self.clear();
-                                self.focus = true;
-                            }
-                        }
-                        let target = self.target();
-                        if target != FolderTarget::Name {
-                            ui.small(crate::i18n::text!("Поиск по строкам в файлах UTF-8 до 1 МиБ, с учётом регистра по умолчанию."));
-                        }
-                        if target == FolderTarget::Regex {
-                            ui.small(crate::i18n::text!("При поиске по выражению строки больше 64 КиБ пропускаются."));
-                        }
-                        match target {
-                            FolderTarget::Name if self.filters.active(target) => {
-                                crate::i18n::text!("Имя необязательно при заданных фильтрах")
-                            }
-                            FolderTarget::Name => crate::i18n::text!("Часть имени или маска: отчёт, *.rs, фото?.jpg"),
-                            FolderTarget::Text => crate::i18n::text!("Текст для поиска, например TODO"),
-                            FolderTarget::Regex => crate::i18n::text!("Регулярное выражение, например TODO\\s*:"),
-                        }
-                    }
-                    Mode::Index => {
-                        ui.label(crate::i18n::text!("Поиск по полному пути в локальном индексе, без учёта регистра."));
-                        ui.label(crate::i18n::text!("База может отставать от файловой системы; SFTP не индексируется."));
-                        if let Some(cli) = cli {
-                            ui.small(format!("locate: {}", cli.display()));
-                        } else {
-                            ui.colored_label(ui.visuals().error_fg_color, crate::i18n::text!("locate не найден"));
-                            ui.label(crate::i18n::text!("На Linux установите locate/plocate; на macOS используется /usr/bin/locate. Затем: Настройки → Инструменты → Проверить снова."));
-                        }
-                        crate::i18n::text!("Часть пути или маска: Cargo, *.rs, */Documents/*")
-                    }
-                };
-                ui.horizontal(|ui| {
-                    let response = ui.add(
-                        egui::TextEdit::singleline(&mut self.query)
-                            .hint_text(hint)
-                            .desired_width((ui.available_width() - 175.0).max(120.0)),
-                    );
-                    ctx.accesskit_node_builder(response.id, |node| {
-                        node.set_label(crate::i18n::text!("Запрос поиска"));
-                    });
-                    if self.focus {
-                        response.request_focus();
-                        self.focus = false;
-                    }
-                    if response.changed() {
-                        self.clear();
-                    }
-                    submit |= response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    submit |= ui.add_enabled(
-                        self.can_start(cli),
-                        egui::Button::new(crate::i18n::text!("Найти")),
-                    ).clicked();
-                    if let Some(job) = self.job() {
-                        ui.spinner();
-                        if job.cancelled() {
-                            ui.label(crate::i18n::text!("Остановка поиска…"));
-                        } else if ui.button(crate::i18n::text!("Отмена")).clicked() {
-                            self.cancel_work();
-                            self.error = Some(crate::i18n::text!("Поиск отменён").into());
-                        }
-                    }
-                });
-                if self.mode == Mode::Folder && self.job().is_some_and(|job| !job.cancelled())
-                    && self.remote_deadline.is_some_and(|deadline| Instant::now() >= deadline)
-                {
-                    ui.small(crate::i18n::text!("Лимит времени достигнут. Завершается текущий запрос SFTP…"));
-                }
-                if self.mode == Mode::Folder && self.folder.is_some() {
-                    let target = self.target();
-                    let (changed, filter_submit) = self.filters.show(ui, target, expand_filters);
-                    if changed {
-                        self.clear();
-                    }
-                    submit |= filter_submit;
-                }
-                if submit && !expand_filters {
-                    self.start(cli, ctx);
-                }
-                self.show_saved(ui, cli);
-                if let Some(error) = &self.error {
-                    ui.colored_label(ui.visuals().error_fg_color, error);
-                }
-                if self.mode == Mode::Index {
-                    if let Some(status) = &self.index_status {
-                        let info = status.info.borrow();
-                        ui.small(&info.source);
-                        ui.small(&info.freshness);
-                    }
-                    ui.small(crate::i18n::text!("Если база отсутствует или устарела, обновите её средствами ОС (locate.updatedb / updatedb)."));
-                }
-                if let Some(results) = &self.results {
-                    ui.separator();
-                    let has_context = self.mode == Mode::Folder && self.target() != FolderTarget::Name;
-                    let count = results.matches.len();
-                    let limit = if results.limited { crate::i18n::text!("+ · Уточните запрос, показаны первые 1000") } else { "" };
-                    let heading = ui.label(if has_context {
-                        crate::tr_format!("Matching lines: {count}{limit}", count = crate::i18n::display::integer(count), limit = limit)
-                    } else {
-                        crate::tr_format!("Found: {count}{limit}", count = crate::i18n::display::integer(count), limit = limit)
-                    });
-                    if cfg!(target_os = "macos") && waiting_for_results && count > 0 {
-                        // Expanded filters can fill the window. Reveal the count
-                        // and the first result once, preserving later user scroll.
-                        ui.scroll_to_rect(heading.rect.expand2(egui::vec2(0., 114.)), None);
-                    }
-                    let warning = results.warning();
-                    if !warning.is_empty() {
-                        ui.colored_label(ui.visuals().warn_fg_color, warning.as_ref());
-                    }
-                    if results.matches.is_empty() && self.error.is_none() {
-                        ui.label(match self.mode {
-                            Mode::Folder if has_context => crate::i18n::text!("В просмотренных файлах совпадений нет."),
-                            Mode::Folder => crate::i18n::text!("В просмотренных папках совпадений нет."),
-                            Mode::Index => crate::i18n::text!("Совпадений в индексе нет. Проверьте запрос и актуальность базы locate."),
-                        });
-                    }
-                    let excerpt_height = ui.text_style_height(&egui::TextStyle::Body);
-                    let button_height = 28.0_f32.max(excerpt_height);
-                    let can_reveal = !self.checking_index_reveal();
-                    let dock = ui.add_enabled(
-                        can_reveal,
-                        egui::Button::new(crate::i18n::text!("Показать результаты отдельной панелью")),
-                    );
-                    if dock.clicked() {
-                        dock.surrender_focus();
-                        dock_results = true;
-                    }
-                    let row_height = if has_context {
-                        button_height + excerpt_height + ui.spacing().item_spacing.y
-                    } else {
-                        button_height
-                    };
-                    egui::ScrollArea::vertical()
-                        .id_salt("search_results")
-                        .max_height((ctx.content_rect().height() * 0.45).min(340.0))
-                        .show_rows(ui, row_height, results.matches.len(), |ui, rows| {
-                            for index in rows {
-                                let hit = &results.matches[index];
-                                let line = hit.context.as_ref().map(|context| context.line);
-                                let (label, tooltip) = hit.labels();
-                                ui.push_id((&hit.path, line), |ui| {
-                                    let response = ui.add(
-                                        egui::Button::new(&label)
-                                            .small()
-                                            .selected(self.selected == Some(index))
-                                            .truncate()
-                                            .min_size(egui::vec2(ui.available_width(), button_height)),
-                                    ).on_hover_text(tooltip);
-                                    if response.clicked() {
-                                        self.selected = Some(index);
-                                    }
-                                    if response.double_clicked() && can_reveal {
-                                        reveal = Some(hit.path.clone());
-                                    }
-                                    if let Some(context) = &hit.context {
-                                        ui.add(
-                                            egui::Label::new(&context.excerpt)
-                                                .truncate()
-                                                .selectable(false),
-                                        ).on_hover_text(&context.excerpt);
-                                    }
-                                });
-                            }
-                        });
-                    if ui.add_enabled(self.selected.is_some() && can_reveal, egui::Button::new(crate::i18n::text!("Показать в панели"))).clicked() {
-                        reveal = self.selected.map(|index| results.matches[index].path.clone());
-                    }
-                    if !can_reveal {
-                        ui.horizontal(|ui| {
-                            ui.spinner();
-                            ui.label(crate::i18n::text!("Проверка пути из индекса…"));
-                        });
-                    }
-                    ui.small(crate::i18n::text!("Двойной щелчок — перейти к результату в активной панели."));
-                }
+                (reveal, dock_results) = self.window_contents(
+                    ui,
+                    cli,
+                    expand_filters,
+                    waiting_for_results,
+                    popup_was_open,
+                );
             });
         #[cfg(target_os = "macos")]
         if self.archive_requested.is_some() {
             visible = false;
         }
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        if !preview_open
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
             #[cfg(target_os = "macos")]
             if self.phrase.take().is_some() {
                 self.focus = true;
@@ -1384,7 +1211,7 @@ mod tests {
             };
             ctx.run_test_ui(input, |root_ui| {
                 let ctx = &root_ui.ctx().clone();
-                search.show(ctx, None);
+                search.show(ctx, None, false);
             })
         };
         let click = |output: egui::FullOutput, label| {
@@ -1439,7 +1266,7 @@ mod tests {
         search.open(None);
         let _ = ctx.run_test_ui(egui::RawInput::default(), |root_ui| {
             let ctx = &root_ui.ctx().clone();
-            search.show(ctx, None);
+            search.show(ctx, None, false);
         });
         assert!(search.visible);
         assert!(!search.can_start(None));
@@ -1461,7 +1288,7 @@ mod tests {
         };
         let _ = ctx.run_test_ui(input, |root_ui| {
             let ctx = &root_ui.ctx().clone();
-            search.show(ctx, None);
+            search.show(ctx, None, false);
         });
         assert!(!search.visible);
         assert!(cancel.load(Ordering::Relaxed));

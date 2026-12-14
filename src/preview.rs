@@ -20,6 +20,7 @@ mod pdf;
 #[cfg(target_os = "macos")]
 pub(crate) mod pdf_builder;
 mod read_worker;
+mod results;
 mod source;
 #[cfg(target_os = "macos")]
 pub(crate) mod summary;
@@ -149,6 +150,7 @@ impl From<&vfs::FileEntry> for Fingerprint {
 /// A read-only preview with one background reader and a bounded image decoder.
 pub struct Preview {
     reader: Option<PreviewReader>,
+    result_check: Option<Box<results::Check>>,
     quick_look: bool,
     target: Option<Target>,
     generation: u64,
@@ -234,6 +236,7 @@ impl Preview {
     fn with_quick_look(quick_look: bool) -> Self {
         Self {
             reader: None,
+            result_check: None,
             quick_look,
             target: None,
             generation: 0,
@@ -518,6 +521,7 @@ impl Preview {
 
     pub fn clear(&mut self, ctx: &egui::Context) {
         self.hex_mode = false;
+        self.result_check = None;
         self.update(ctx, None, None);
     }
 

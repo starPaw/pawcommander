@@ -48,6 +48,13 @@ impl PawCommander {
                 self.tab_mut().focus_filter = true;
                 return;
             }
+            Command::Search
+                if ctx.memory(|m| m.has_focus(super::pane_view::filter_id(self.tab().id))) =>
+            {
+                // Let the filter apply any text from this same input batch first.
+                self.tab_mut().search_filter = true;
+                return;
+            }
             Command::Search => return self.open_search(),
             Command::Settings => return self.open_settings(ctx, ctx.memory(|m| m.focused())),
             Command::Palette => {
@@ -321,6 +328,10 @@ impl PawCommander {
         if self.keyboard_blocked(ctx) {
             #[cfg(target_os = "macos")]
             self.tab_mut().reset_type_select();
+            return None;
+        }
+        if let Some(list) = self.search.panel.preview_key(ctx) {
+            self.open_search_preview(list, ctx);
             return None;
         }
         #[cfg(target_os = "macos")]

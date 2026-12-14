@@ -8,7 +8,6 @@ use crate::{
     file_error::{AccessAction, AccessError, MutationError},
     i18n::text,
     operations::TransferError,
-    theme::paint_focus,
     vfs::{search::SftpSearchConnection, Location},
 };
 use eframe::egui;
@@ -188,6 +187,8 @@ struct Snapshot {
     query: String,
     index_status: Option<Rc<IndexStatus>>,
     scroll_to_top: bool,
+    focused_row: Option<egui::Id>,
+    restore_row_focus: bool,
     selected: BTreeSet<Location>,
 }
 
@@ -226,6 +227,8 @@ impl Panel {
             query,
             index_status,
             scroll_to_top: true,
+            focused_row: None,
+            restore_row_focus: false,
             selected: BTreeSet::new(),
         });
     }
@@ -456,6 +459,29 @@ impl Panel {
         }
     }
 
+    pub(super) fn resume_after_preview(&mut self) {
+        if let Some(snapshot) = &mut self.snapshot {
+            snapshot.restore_row_focus = snapshot.focused_row.is_some();
+        }
+    }
+
+    pub(crate) fn preview_key(&self, ctx: &egui::Context) -> Option<super::PreviewList> {
+        let snapshot = self.snapshot.as_ref()?;
+        let row = snapshot.focused_row?;
+        if self.check.is_some() || snapshot.selected.len() != 1 || !ctx.memory(|m| m.has_focus(row))
+        {
+            return None;
+        }
+        let pressed = ctx.input_mut(|i| {
+            i.consume_key(egui::Modifiers::NONE, egui::Key::Space)
+                || i.consume_shortcut(&super::preview_shortcut())
+        });
+        if !pressed {
+            return None;
+        }
+        snapshot.results.preview_list(snapshot.selected.first()?)
+    }
+
     pub(crate) fn show(
         &mut self,
         root_ui: &mut egui::Ui,
@@ -463,10 +489,9 @@ impl Panel {
         destination: Option<Location>,
         enabled: bool,
         can_copy: bool,
-    ) {
-        let Some(snapshot) = &mut self.snapshot else {
-            return;
-        };
+    ) -> Option<super::PreviewList> {
+        let snapshot = self.snapshot.as_mut()?;
+        let mut preview = None;
         let ctx = &root_ui.ctx().clone();
         let max_height = (ctx.content_rect().height() * 0.44).max(150.0);
         let action_enabled = enabled && self.check.is_none();
@@ -480,25 +505,7 @@ impl Panel {
                 ui.add_enabled_ui(enabled, |ui| {
                     ui.horizontal(|ui| {
                         ui.strong(text!("Результаты поиска"));
-                        let count = snapshot.results.matches.len();
-                        let limit = if snapshot.results.limited {
-                            text!("+ · Уточните запрос, показаны первые 1000")
-                        } else {
-                            ""
-                        };
-                        ui.label(if snapshot.matching_lines {
-                            crate::tr_format!(
-                                "Matching lines: {count}{limit}",
-                                count = crate::i18n::display::integer(count),
-                                limit = limit
-                            )
-                        } else {
-                            crate::tr_format!(
-                                "Found: {count}{limit}",
-                                count = crate::i18n::display::integer(count),
-                                limit = limit
-                            )
-                        });
+                        ui.label(snapshot.results.count_label(snapshot.matching_lines));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let button = ui.button(text!("Закрыть результаты поиска"));
                             if button.clicked() {
@@ -526,6 +533,20 @@ impl Panel {
                         let single = (snapshot.selected.len() == 1)
                             .then(|| snapshot.selected.first())
                             .flatten();
+                        if ui
+                            .add_enabled(
+                                action_enabled && single.is_some(),
+                                egui::Button::new(text!("Быстрый просмотр")),
+                            )
+                            .on_hover_text(ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
+                                egui::Modifiers::NONE,
+                                egui::Key::Space,
+                            )))
+                            .clicked()
+                            && let Some(path) = single
+                        {
+                            preview = snapshot.results.preview_list(path);
+                        }
                         if ui
                             .add_enabled(
                                 action_enabled && single.is_some() && self.launch.is_none(),
@@ -624,6 +645,14 @@ impl Panel {
                             .on_hover_text(warning.as_ref());
                         }
                     }
+                    if snapshot.restore_row_focus
+                        && ui.memory(|m| m.is_above_modal_layer(ui.layer_id()))
+                    {
+                        snapshot.restore_row_focus = false;
+                        if let Some(row) = snapshot.focused_row {
+                            ui.memory_mut(|m| m.request_focus(row));
+                        }
+                    }
                     snapshot.rows(ui);
                 });
             });
@@ -632,7 +661,10 @@ impl Panel {
             ctx.request_repaint();
         } else if let Some(action) = action {
             self.start(action, ctx);
+        } else {
+            return preview;
         }
+        None
     }
 }
 
@@ -659,51 +691,27 @@ impl Snapshot {
         scroll.show_rows(ui, row_height, self.results.matches.len(), |ui, rows| {
             for index in rows {
                 let hit = &self.results.matches[index];
-                let line = hit.context.as_ref().map(|context| context.line);
-                let (label, tooltip) = hit.labels();
-                ui.push_id((&hit.path, line), |ui| {
-                    let selected = self.selected.contains(&hit.path);
-                    let response = ui
-                        .add(
-                            egui::Button::new(&label)
-                                .small()
-                                .selected(selected)
-                                .truncate()
-                                .min_size(egui::vec2(
-                                    ui.available_width(),
-                                    28.0_f32.max(excerpt_height),
-                                )),
-                        )
-                        .on_hover_text(tooltip);
-                    if response.clicked() {
-                        response.request_focus();
-                        if selected {
-                            self.selected.remove(&hit.path);
-                        } else {
-                            self.selected.insert(hit.path.clone());
-                        }
-                        ui.ctx().request_repaint();
+                let (_, rect) = ui.allocate_space(egui::vec2(ui.available_width(), row_height));
+                let selected = self.selected.contains(&hit.path);
+                let response = hit.row(ui, rect, selected);
+                if response.clicked() {
+                    response.request_focus();
+                    if selected {
+                        self.selected.remove(&hit.path);
+                    } else {
+                        self.selected.insert(hit.path.clone());
                     }
-                    ui.ctx().accesskit_node_builder(response.id, |node| {
-                        node.set_label(label);
-                        node.set_toggled(if self.selected.contains(&hit.path) {
-                            egui::accesskit::Toggled::True
-                        } else {
-                            egui::accesskit::Toggled::False
-                        });
+                    ui.ctx().request_repaint();
+                }
+                if response.has_focus() || response.clicked() {
+                    self.focused_row = self.selected.contains(&hit.path).then_some(response.id);
+                }
+                ui.ctx().accesskit_node_builder(response.id, |node| {
+                    node.set_toggled(if self.selected.contains(&hit.path) {
+                        egui::accesskit::Toggled::True
+                    } else {
+                        egui::accesskit::Toggled::False
                     });
-                    if response.gained_focus() {
-                        response.scroll_to_me(None);
-                    }
-                    paint_focus(ui, &response, 5);
-                    if let Some(context) = &hit.context {
-                        ui.add(
-                            egui::Label::new(&context.excerpt)
-                                .truncate()
-                                .selectable(false),
-                        )
-                        .on_hover_text(&context.excerpt);
-                    }
                 });
             }
         });
@@ -727,6 +735,7 @@ mod tests {
                     context: Some(LineMatch {
                         line: line + 1,
                         excerpt: "match".into(),
+                        highlight: 0..5,
                     }),
                 })
                 .collect(),
@@ -1003,6 +1012,22 @@ mod tests {
         assert!(error.contains("active launcher failure"));
         #[cfg(target_os = "macos")]
         assert!(error.contains(path.to_str().unwrap()));
+    }
+
+    #[test]
+    fn preview_groups_line_hits_by_path_in_first_match_order() {
+        let a = Path::new("one/file.txt");
+        let b = Path::new("two/file.txt");
+        let hits = results(&[b, b, a, b]);
+        let selection = hits.preview_list(&Location::Local(a.into())).unwrap();
+        assert_eq!(
+            selection.files,
+            [Location::Local(b.into()), Location::Local(a.into())]
+        );
+        assert_eq!(selection.position, 1);
+        assert!(hits
+            .preview_list(&Location::Local("other".into()))
+            .is_none());
     }
 
     #[test]

@@ -35,6 +35,16 @@ pub(super) fn place_button(ui: &mut egui::Ui, label: &str, selected: bool) -> bo
         (key!("Каталог дисков"), Icon::Drive),
         (key!("Снимки папок"), Icon::Folder),
         (key!("Носители"), Icon::Drive),
+        #[cfg(target_os = "macos")]
+        (key!("Поиск в архивах"), Icon::Archive),
+        #[cfg(target_os = "macos")]
+        (key!("Макросы"), Icon::Code),
+        #[cfg(target_os = "macos")]
+        (key!("Офлайн-копии SFTP"), Icon::Server),
+        #[cfg(target_os = "macos")]
+        (key!("SMB · Подключиться"), Icon::Server),
+        #[cfg(target_os = "macos")]
+        (key!("WebDAV · Просмотр"), Icon::Server),
     ]
     .into_iter()
     .find_map(|(name, icon)| name.matches(label).then_some(icon))
@@ -74,12 +84,18 @@ pub(super) fn place_button(ui: &mut egui::Ui, label: &str, selected: bool) -> bo
         icon,
         icons::tint(icon, colors),
     );
-    let text_rect = rect.shrink2(Vec2::new(8.0, 0.0));
-    ui.painter().with_clip_rect(text_rect).text(
-        rect.left_center() + Vec2::new(40.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        label,
+    let mut job = egui::text::LayoutJob::simple(
+        label.to_owned(),
         FontId::proportional(14.0),
+        colors.ink,
+        (rect.width() - 42.0).max(0.0),
+    );
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    let galley = ui.painter().layout_job(job);
+    ui.painter().galley(
+        rect.left_center() + Vec2::new(36.0, -galley.size().y / 2.0),
+        galley,
         colors.ink,
     );
     if response.gained_focus() {
@@ -101,17 +117,14 @@ impl PawCommander {
         }
         let colors = Palette::from_ctx(ctx);
         egui::Panel::left("places")
-            .exact_size(if ctx.content_rect().width() < 900.0 {
-                148.0
-            } else {
-                204.0
-            })
-            .resizable(false)
+            .default_size(210.0)
+            .size_range(148.0..=(ctx.content_rect().width() * 0.21).clamp(148.0, 340.0))
+            .resizable(true)
             .show_separator_line(false)
             .frame(egui::Frame::new().fill(colors.surface))
             .show(ui, |panel_ui| {
                 let mut card = workspace_card(colors)
-                    .inner_margin(egui::Margin::symmetric(12, 14))
+                    .inner_margin(egui::Margin::symmetric(9, 12))
                     .outer_margin(egui::Margin {
                         left: 8,
                         right: 0,
@@ -128,9 +141,19 @@ impl PawCommander {
                     .max_height(places_height)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 3.0;
+                        let jump_icon = egui::Atom::paint(Vec2::splat(18.0), move |ui, args| {
+                            icons::paint(ui, args.rect, Icon::Folder, colors.blue);
+                        });
                         let jump = ui.add_enabled(
                             !self.keyboard_blocked(ctx),
-                            egui::Button::new(crate::i18n::text!("К папке…")),
+                            egui::Button::new((
+                                jump_icon,
+                                crate::i18n::text!("К папке…"),
+                                egui::Atom::grow(),
+                            ))
+                            .min_size(Vec2::new(ui.available_width(), 32.0))
+                            .truncate(),
                         );
                         paint_focus(ui, &jump, 5);
                         if jump
@@ -164,30 +187,6 @@ impl PawCommander {
                         if let Some(location) = tree.inner {
                             actions.push(Action::Navigate(self.active, location));
                         }
-                        #[cfg(target_os = "macos")]
-                        if place_button(ui, &self.folder_rules.caption(), false) {
-                            actions.push(Action::FolderRules);
-                        }
-                        #[cfg(target_os = "macos")]
-                        if place_button(ui, &self.sync_events.caption(), false) {
-                            actions.push(Action::SyncEvents);
-                        }
-                        #[cfg(target_os = "macos")]
-                        if place_button(ui, crate::i18n::text!("Макросы"), false) {
-                            actions.push(Action::FileMacros);
-                        }
-                        #[cfg(target_os = "macos")]
-                        if place_button(ui, crate::i18n::text!("Офлайн-копии SFTP"), false)
-                        {
-                            actions.push(Action::OfflineSftp);
-                        }
-                        #[cfg(target_os = "macos")]
-                        if current.sftp_endpoint().is_none()
-                            && place_button(ui, crate::i18n::text!("Поиск в архивах"), false)
-                        {
-                            actions.push(Action::SearchArchives);
-                        }
-                        self.workspace_places(ui, actions);
                         ui.add_space(6.0);
                         egui::CollapsingHeader::new(crate::i18n::text!("Ваши файлы"))
                             .id_salt("places_group")
@@ -212,35 +211,6 @@ impl PawCommander {
                                     {
                                         actions.push(Action::Navigate(self.active, path.into()));
                                     }
-                                }
-                            });
-                        ui.add_space(6.0);
-                        egui::CollapsingHeader::new(crate::i18n::text!("Подключения"))
-                            .id_salt("remote_group")
-                            .default_open(true)
-                            .show_unindented(ui, |ui| {
-                                if place_button(
-                                    ui,
-                                    crate::i18n::text!("SFTP · Подключиться"),
-                                    current.remote(),
-                                ) {
-                                    actions.push(Action::ConnectSftp);
-                                }
-                                for profile in &self.settings.sftp_profiles {
-                                    let label = profile.name();
-                                    #[cfg(target_os = "macos")]
-                                    let label = profile.with_sftp_route_label(label);
-                                    if place_button(ui, &label, current == *profile) {
-                                        actions
-                                            .push(Action::Navigate(self.active, profile.clone()));
-                                    }
-                                }
-                                #[cfg(target_os = "macos")]
-                                self.smb_sidebar(ui, &current, actions);
-                                #[cfg(target_os = "macos")]
-                                if place_button(ui, crate::i18n::text!("WebDAV · Просмотр"), false)
-                                {
-                                    actions.push(Action::BrowseWebDav);
                                 }
                             });
                         ui.add_space(6.0);
@@ -468,6 +438,65 @@ impl PawCommander {
                                 }
                             });
                         ui.add_space(6.0);
+                        egui::CollapsingHeader::new(crate::i18n::text!("Подключения"))
+                            .id_salt("remote_group")
+                            .default_open(true)
+                            .show_unindented(ui, |ui| {
+                                if place_button(
+                                    ui,
+                                    crate::i18n::text!("SFTP · Подключиться"),
+                                    current.remote(),
+                                ) {
+                                    actions.push(Action::ConnectSftp);
+                                }
+                                for profile in &self.settings.sftp_profiles {
+                                    let label = profile.name();
+                                    #[cfg(target_os = "macos")]
+                                    let label = profile.with_sftp_route_label(label);
+                                    if place_button(ui, &label, current == *profile) {
+                                        actions
+                                            .push(Action::Navigate(self.active, profile.clone()));
+                                    }
+                                }
+                                #[cfg(target_os = "macos")]
+                                self.smb_sidebar(ui, &current, actions);
+                                #[cfg(target_os = "macos")]
+                                if place_button(ui, crate::i18n::text!("WebDAV · Просмотр"), false)
+                                {
+                                    actions.push(Action::BrowseWebDav);
+                                }
+                            });
+                        ui.add_space(6.0);
+                        self.workspace_places(ui, actions);
+                        #[cfg(target_os = "macos")]
+                        egui::CollapsingHeader::new(crate::i18n::text!("Инструменты"))
+                            .id_salt("sidebar_tools")
+                            .default_open(true)
+                            .show_unindented(ui, |ui| {
+                                if place_button(ui, &self.folder_rules.caption(), false) {
+                                    actions.push(Action::FolderRules);
+                                }
+                                if place_button(ui, &self.sync_events.caption(), false) {
+                                    actions.push(Action::SyncEvents);
+                                }
+                                if place_button(ui, crate::i18n::text!("Макросы"), false) {
+                                    actions.push(Action::FileMacros);
+                                }
+                                if place_button(ui, crate::i18n::text!("Офлайн-копии SFTP"), false)
+                                {
+                                    actions.push(Action::OfflineSftp);
+                                }
+                                if current.sftp_endpoint().is_none()
+                                    && place_button(
+                                        ui,
+                                        crate::i18n::text!("Поиск в архивах"),
+                                        false,
+                                    )
+                                {
+                                    actions.push(Action::SearchArchives);
+                                }
+                            });
+                        ui.add_space(6.0);
                         egui::CollapsingHeader::new(crate::i18n::text!("Устройства"))
                             .id_salt("devices_group")
                             .default_open(true)
@@ -570,7 +599,7 @@ impl PawCommander {
     pub(super) fn workspace_places(&self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
         egui::CollapsingHeader::new(crate::i18n::text!("Пространства"))
             .id_salt("workspaces_group")
-            .default_open(true)
+            .default_open(!self.workspaces.is_empty())
             .show_unindented(ui, |ui| {
                 ui.add_enabled_ui(self.drop_enabled(), |ui| {
                     #[cfg(target_os = "macos")]

@@ -10,7 +10,15 @@ use crate::{
 };
 use eframe::egui::{self, Key, Modifiers};
 
+enum List {
+    Pane,
+    Search(Vec<Location>),
+    #[cfg(target_os = "macos")]
+    Flat,
+}
+
 pub(super) struct QuickLook {
+    list: List,
     origin: TabTarget,
     original_file: Location,
     file: Location,
@@ -117,7 +125,7 @@ impl QuickLook {
         &mut self,
         ctx: &egui::Context,
         preview: &mut Preview,
-        entry: &FileEntry,
+        entry: Option<&FileEntry>,
         has_previous: bool,
         has_next: bool,
     ) -> Option<Action> {
@@ -131,7 +139,7 @@ impl QuickLook {
                 ui.set_width(size.x.min(760.0));
                 ui.set_height(size.y.min(540.0));
                 ui.heading(text!("Быстрый просмотр"));
-                Self::show_content(ui, preview, entry, has_previous, has_next)
+                self.show_content(ui, preview, entry, has_previous, has_next)
             });
             let action = if modal.backdrop_response.clicked() {
                 Some(Action::Close)
@@ -156,7 +164,7 @@ impl QuickLook {
                 );
                 let buttons = egui::CentralPanel::default()
                     .show(ui, |ui| {
-                        Self::show_content(ui, preview, entry, has_previous, has_next)
+                        self.show_content(ui, preview, entry, has_previous, has_next)
                     })
                     .inner;
                 let action = if viewport_ctx.input(|input| input.viewport().close_requested()) {
@@ -195,9 +203,10 @@ impl QuickLook {
     }
 
     fn show_content(
+        &self,
         ui: &mut egui::Ui,
         preview: &mut Preview,
-        entry: &FileEntry,
+        entry: Option<&FileEntry>,
         has_previous: bool,
         has_next: bool,
     ) -> Option<Action> {
@@ -242,7 +251,11 @@ impl QuickLook {
             })
             .inner;
         ui.separator();
-        preview.show_quick_look(ui, &entry.path, Fingerprint::from(entry));
+        if let Some(entry) = entry {
+            preview.show_quick_look(ui, &entry.path, Fingerprint::from(entry));
+        } else {
+            preview.show_result(ui, &self.file);
+        }
         action
     }
 }
@@ -275,22 +288,52 @@ impl PawCommander {
         if ctx.input(focus_lost) {
             return;
         }
-        let tab = self.tab();
         let focused = self
             .file_row_focus(ctx)
             .filter(|(pane, _)| *pane == self.active);
         let Some(entry) = self.quick_look_entry(focused.map(|(_, path)| path)) else {
             return;
         };
+        self.start_quick_look(entry.path.clone(), 0, List::Pane, ctx);
+    }
+
+    pub(super) fn open_search_preview(
+        &mut self,
+        list: crate::search::PreviewList,
+        ctx: &egui::Context,
+    ) {
+        let file = list.files[list.position].clone();
+        self.start_quick_look(file, list.position, List::Search(list.files), ctx);
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn open_result_preview(&mut self, file: Location, ctx: &egui::Context) {
+        if let Some(position) = self.flat_files.preview_position(&file) {
+            self.start_quick_look(file, position, List::Flat, ctx);
+        }
+    }
+
+    fn start_quick_look(
+        &mut self,
+        file: Location,
+        position: usize,
+        list: List,
+        ctx: &egui::Context,
+    ) {
+        if self.quick_look.is_some() {
+            return;
+        }
+        let tab = self.tab();
         self.quick_look = Some(QuickLook {
+            list,
             origin: TabTarget {
                 pane: self.active,
                 tab: tab.id,
                 location: tab.path.clone(),
             },
-            original_file: entry.path.clone(),
-            file: entry.path.clone(),
-            position: 0,
+            original_file: file.clone(),
+            file,
+            position,
             #[cfg(target_os = "macos")]
             in_main_window: self.settings.inline_quick_look,
             #[cfg(not(target_os = "macos"))]
@@ -315,43 +358,71 @@ impl PawCommander {
         }
         let mut closed_window = false;
         if !cancelled_open && self.quick_look_origin_visible(&quick_look.origin) {
-            let pane = quick_look.origin.pane;
-            let tab = self.panes[pane].tab();
-            let visible = tab.visible(self.folder_view(pane));
-            let entry_at = |position: usize| &tab.entries[visible[position]];
-            let is_current = |&index: &usize| {
-                let entry = &tab.entries[index];
-                !entry.is_dir && entry.path == quick_look.file
+            let position = quick_look.position;
+            let file_at = |row: usize| match &quick_look.list {
+                List::Pane => None,
+                List::Search(files) => files.get(row).cloned(),
+                #[cfg(target_os = "macos")]
+                List::Flat => self.flat_files.preview_file(row),
             };
-            let position = if visible.get(quick_look.position).is_some_and(is_current) {
-                Some(quick_look.position)
+            let current = if matches!(quick_look.list, List::Pane) {
+                let pane = quick_look.origin.pane;
+                let tab = self.panes[pane].tab();
+                let visible = tab.visible(self.folder_view(pane));
+                let entry_at = |row: usize| {
+                    visible
+                        .get(row)
+                        .map(|&i| &tab.entries[i])
+                        .filter(|entry| !entry.is_dir)
+                };
+                let is_current = |&index: &usize| {
+                    let entry = &tab.entries[index];
+                    !entry.is_dir && entry.path == quick_look.file
+                };
+                // A background refresh can reorder a regular tab while the viewer is open.
+                let current = if visible.get(position).is_some_and(is_current) {
+                    Some(position)
+                } else {
+                    visible.iter().position(is_current)
+                };
+                current.map(|row| {
+                    quick_look.position = row;
+                    (
+                        entry_at(row),
+                        row.checked_sub(1)
+                            .and_then(entry_at)
+                            .map(|e| e.path.clone()),
+                        entry_at(row + 1).map(|e| e.path.clone()),
+                    )
+                })
             } else {
-                visible.iter().position(is_current)
+                file_at(position)
+                    .filter(|path| *path == quick_look.file)
+                    .map(|_| {
+                        (
+                            None,
+                            position.checked_sub(1).and_then(file_at),
+                            file_at(position + 1),
+                        )
+                    })
             };
-            if let Some(position) = position {
-                quick_look.position = position;
-                // DirectoryView always orders directories before files.
-                let previous = position.checked_sub(1).filter(|&row| !entry_at(row).is_dir);
-                let next = (position + 1 < visible.len()).then_some(position + 1);
+            if let Some((entry, previous, next)) = current {
                 let preview = self
                     .quick_look_preview
                     .get_or_insert_with(Preview::new_quick_look);
-                let action = quick_look.show(
-                    ctx,
-                    preview,
-                    entry_at(position),
-                    previous.is_some(),
-                    next.is_some(),
-                );
+                let action =
+                    quick_look.show(ctx, preview, entry, previous.is_some(), next.is_some());
                 if action != Some(Action::Close) {
                     let target = match action {
-                        Some(Action::Previous) => previous,
-                        Some(Action::Next) => next,
+                        Some(Action::Previous) => {
+                            previous.map(|file| (file, quick_look.position - 1))
+                        }
+                        Some(Action::Next) => next.map(|file| (file, quick_look.position + 1)),
                         _ => None,
                     };
-                    if let Some(target) = target {
-                        quick_look.file = entry_at(target).path.clone();
-                        quick_look.position = target;
+                    if let Some((file, row)) = target {
+                        quick_look.file = file;
+                        quick_look.position = row;
                         ctx.request_repaint();
                     }
                     self.quick_look = Some(quick_look);
@@ -370,7 +441,15 @@ impl PawCommander {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
         ctx.request_repaint();
-        self.restore_quick_look_cursor(&quick_look)
+        match quick_look.list {
+            List::Pane => self.restore_quick_look_cursor(&quick_look),
+            List::Search(_) => {
+                self.search.resume_after_preview();
+                None
+            }
+            #[cfg(target_os = "macos")]
+            List::Flat => None,
+        }
     }
 
     fn quick_look_origin_visible(&self, origin: &TabTarget) -> bool {
@@ -454,6 +533,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let location = Location::from(directory.path().to_path_buf());
         let mut quick_look = QuickLook {
+            list: List::Pane,
             origin: TabTarget {
                 pane: 0,
                 tab: 0,
