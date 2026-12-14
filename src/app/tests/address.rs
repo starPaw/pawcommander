@@ -80,6 +80,8 @@ fn address_editor_submits_typed_paths_completes_folders_and_cancels() {
                         &mut DropTargets::default(),
                         #[cfg(target_os = "macos")]
                         None,
+                        #[cfg(target_os = "macos")]
+                        &Default::default(),
                     );
                 });
             },

@@ -86,6 +86,7 @@ pub(crate) enum Source {
     },
     File(Location),
     Clipboard(Arc<[u8]>),
+    GitRevision(crate::git_history::Extraction),
     Stored {
         title: String,
         payload: Arc<str>,
@@ -99,6 +100,14 @@ impl Source {
             Self::Text { value, encoding } => encoding.bytes(&value),
             Self::File(source) => read_source(&source, progress),
             Self::Clipboard(bytes) => Ok(bytes.to_vec()),
+            Self::GitRevision(revision) => revision.read(&|| progress.check_cancelled().is_err()).map_err(|error| {
+                match error {
+                    crate::git_history::Error::Cancelled => TransferError::Cancelled,
+                    _ => TransferError::from(crate::i18n::text!(
+                        "Не удалось прочитать версию Git. Проверьте локальную историю и исходную папку."
+                    )),
+                }
+            }),
             Self::Stored { title, payload } => {
                 if payload.len() > MAX_ENCODED_BYTES {
                     return Err(FileTemplateError::SavedPayloadTooLarge(title).into());
@@ -230,6 +239,7 @@ impl NewFile {
     }
 
     pub(crate) fn create(self, progress: &mut Progress) -> Result<CreatedFile, TransferError> {
+        super::sftp::require_write(&self.directory)?;
         validate_filename(&self.name)?;
         if self.directory.is_archive() {
             return Err(MutationError::ReadOnlyArchive(self.directory).into());
@@ -257,6 +267,9 @@ impl NewFile {
             Err(error) if published => Some(error),
             Err(error) => return Err(error),
         };
+        progress
+            .activity
+            .record(crate::app::activity::Kind::Created, &target);
         Ok(CreatedFile {
             target,
             cleanup_warning,

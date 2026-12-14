@@ -18,9 +18,15 @@ mod file_clipboard;
 mod file_error;
 mod folder_jump;
 mod fs_ops;
+#[cfg(target_os = "macos")]
+mod git_compare;
+#[cfg(target_os = "macos")]
+mod git_history;
 mod i18n;
 mod icons;
 mod list_columns;
+#[cfg(target_os = "macos")]
+mod live_log;
 #[cfg(target_os = "macos")]
 mod macos_about;
 #[cfg(target_os = "macos")]
@@ -73,8 +79,13 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>) -> std::process::ExitC
         match mode {
             "--paw-drag-escape-listener" => std::process::exit(native_drag::listen_for_escape()),
             preview::PDF_WORKER_ARG => std::process::exit(preview::run_pdf_worker()),
+            preview::ocr::WORKER_ARG => std::process::exit(preview::ocr::run()),
             preview::MEDIA_WORKER_ARG => std::process::exit(preview::run_media_worker()),
+            preview::pdf_builder::WORKER_ARG => std::process::exit(preview::pdf_builder::run()),
+            preview::summary::WORKER_ARG => std::process::exit(preview::summary::run()),
             extensions::WORKER_ARG => std::process::exit(extensions::run_worker()),
+            vfs::image_exports::WORKER_ARG => std::process::exit(vfs::image_exports::run_worker()),
+            search::archives::WORKER_ARG => std::process::exit(search::archives::run_worker()),
             _ => {}
         }
     }

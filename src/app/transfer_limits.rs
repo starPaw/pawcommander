@@ -13,10 +13,10 @@ impl PawCommander {
         }
         let active = self
             .jobs
-            .current
-            .as_ref()
-            .map(|job| job.progress.transfer_endpoints())
-            .unwrap_or_default();
+            .active()
+            .flat_map(|job| job.progress.transfer_endpoints())
+            .flatten()
+            .collect::<Vec<_>>();
         let locations = self
             .panes
             .iter()
@@ -26,7 +26,6 @@ impl PawCommander {
         let mut endpoints: Vec<Endpoint> = Vec::new();
         for endpoint in active
             .iter()
-            .flatten()
             .chain(locations.filter_map(Location::sftp_endpoint))
             .chain(self.settings.transfer_limits.endpoints())
         {
@@ -45,9 +44,18 @@ impl PawCommander {
 
     pub(super) fn apply_transfer_limits(&mut self, limits: TransferLimits, ctx: &egui::Context) {
         self.settings.transfer_limits = limits;
-        if let Some(job) = &self.jobs.current {
-            job.progress
-                .set_transfer_limits(&self.settings.transfer_limits);
+        #[cfg(target_os = "macos")]
+        let limits = {
+            let mut limits = self.settings.transfer_limits.clone();
+            limits.paired = self.jobs.active().nth(1).is_some();
+            limits
+        };
+        #[cfg(not(target_os = "macos"))]
+        let limits = &self.settings.transfer_limits;
+        for job in self.jobs.active() {
+            #[cfg(target_os = "macos")]
+            let limits = &limits;
+            job.progress.set_transfer_limits(limits);
         }
         ctx.request_repaint();
     }
@@ -56,6 +64,11 @@ impl PawCommander {
 pub(super) fn show_fields(ui: &mut egui::Ui, draft: &mut TransferLimits, endpoints: &[Endpoint]) {
     rate_field(ui, text!("Общий лимит"), &mut draft.global_kib);
     ui.weak(text!("0 — без ограничения"));
+    #[cfg(target_os = "macos")]
+    {
+        ui.checkbox(&mut draft.sequential, text!("Выполнять передачи по одной"));
+        ui.weak(text!("До двух независимых передач делят общий лимит. Изменение не остановит начатые задания."));
+    }
     if !endpoints.is_empty() {
         ui.separator();
         ui.label(text!("Подключения SFTP"));

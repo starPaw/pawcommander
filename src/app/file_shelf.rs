@@ -32,6 +32,15 @@ enum ShelfAction {
 }
 
 impl FileShelf {
+    pub(super) fn menu_items(&mut self) -> &[Location] {
+        self.flush_moves();
+        &self.items
+    }
+    pub(super) fn show_from_menu(&mut self) {
+        self.visible = true;
+        self.confirm_destination = None;
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
@@ -306,6 +315,20 @@ impl PawCommander {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn menu_bar_shelf_reflects_completed_moves_without_duplicate_storage() {
+        let left = Location::Local("/tmp/one".into());
+        let right = Location::Local("/tmp/two".into());
+        let mut shelf = FileShelf::default();
+        shelf.add(vec![left.clone(), right.clone()]);
+        shelf.visible = false;
+        shelf.confirm_destination = Some(Location::Local("/tmp/destination".into()));
+        shelf.show_from_menu();
+        assert!(shelf.visible && shelf.confirm_destination.is_none());
+        shelf.record_moved(left, Vec::new());
+        assert_eq!(shelf.menu_items(), &[right]);
+    }
+
     use super::*;
     use crate::app::tests::wait_for_directory;
     use crate::test_ui::ContextExt as _;

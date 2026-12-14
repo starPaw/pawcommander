@@ -1784,3 +1784,287 @@ fn operation_center_stays_live_during_a_stalled_copy_and_reports_the_error() {
     assert!(app.jobs.current.is_none());
     assert!(draw_footer(&mut app, &ctx).contains("test disconnect"));
 }
+
+#[cfg(target_os = "macos")]
+mod parallel {
+    use super::*;
+    use crate::operations::{PauseState, TransferLimits};
+    use std::fs;
+
+    fn start(app: &mut PawCommander, ctx: &egui::Context, base: &Path, label: &str, target: &str) {
+        app.start_transfer(
+            ctx,
+            label,
+            vec![base.join("item").into()],
+            base.join(target).into(),
+            TransferKind::Copy,
+            false,
+        );
+    }
+
+    fn fixture() -> (tempfile::TempDir, egui::Context, PawCommander) {
+        let temp = tempfile::tempdir().unwrap();
+        fs::write(temp.path().join("item"), b"new").unwrap();
+        for folder in ["first", "second", "third"] {
+            fs::create_dir(temp.path().join(folder)).unwrap();
+        }
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let app = PawCommander::new(&cc, Some(temp.path().to_owned()));
+        (temp, ctx, app)
+    }
+
+    #[test]
+    fn parallel_conflicts_keep_their_own_sender_and_stop_only_the_selected_job() {
+        let (temp, ctx, mut app) = fixture();
+        let base = temp.path();
+        for target in ["first", "second"] {
+            fs::write(base.join(target).join("item"), b"old").unwrap();
+            start(&mut app, &ctx, base, target, target);
+            if target == "first" {
+                poll_queue_until(&mut app, &ctx, PawCommander::conflict_open);
+            }
+        }
+        poll_queue_until(&mut app, &ctx, |app| {
+            app.jobs.active().count() == 2
+                && app
+                    .jobs
+                    .active()
+                    .all(|job| job.transfer.as_ref().unwrap().conflict.is_some())
+        });
+        assert_eq!(app.jobs.current.as_ref().unwrap().label, "first");
+        app.stop_slot(&ctx, 1);
+        assert!(app.conflict_open());
+        assert!(!app
+            .jobs
+            .current
+            .as_ref()
+            .unwrap()
+            .progress
+            .cancel
+            .is_requested());
+        poll_queue_until(&mut app, &ctx, |app| app.jobs.active().count() == 1);
+        answer_queue_conflict(&mut app, &ctx, crate::i18n::text!("Заменить"));
+        poll_queue_until(&mut app, &ctx, |app| !app.jobs.is_busy());
+        assert_eq!(fs::read(base.join("first/item")).unwrap(), b"new");
+        assert_eq!(fs::read(base.join("second/item")).unwrap(), b"old");
+    }
+
+    #[test]
+    fn parallel_pause_survives_peer_failure_and_independent_retry() {
+        let (temp, ctx, mut app) = fixture();
+        let base = temp.path();
+        let data = vec![0x4b; 128 * 1024];
+        fs::write(base.join("item"), &data).unwrap();
+        app.settings.transfer_limits.global_kib = 1;
+        start(&mut app, &ctx, base, "held", "first");
+        app.jobs.current.as_ref().unwrap().progress.set_paused(true);
+        poll_queue_until(&mut app, &ctx, |app| {
+            app.jobs
+                .current
+                .as_ref()
+                .is_some_and(|job| job.progress.pause_state() == Some(PauseState::Paused))
+        });
+        app.jobs.fail_spawn = true;
+        start(&mut app, &ctx, base, "retry", "second");
+        poll_queue_until(&mut app, &ctx, |app| app.jobs.start_failed);
+        assert_eq!(app.jobs.pending.len(), 1);
+        assert_eq!(app.jobs.active().count(), 1);
+        app.jobs.fail_spawn = false;
+        app.jobs.start_failed = false;
+        poll_queue_until(&mut app, &ctx, |app| app.jobs.active().count() == 2);
+        start(&mut app, &ctx, base, "third", "third");
+        assert_eq!(app.jobs.pending.len(), 1);
+        // The bottom panel measures its two rows before painting at the new height.
+        operation_footer_frame(&mut app, &ctx, vec![]);
+        let output = operation_footer_frame(&mut app, &ctx, vec![]);
+        let labels = operation_footer_text(&output);
+        assert!(
+            labels.contains("held") && labels.contains("retry"),
+            "{labels}"
+        );
+        assert_eq!(labels.matches("Stop").count(), 2, "{labels}");
+        app.stop_slot(&ctx, 1);
+        app.apply_transfer_limits(TransferLimits::default(), &ctx);
+        poll_queue_until(&mut app, &ctx, |app| {
+            app.jobs.active().count() == 1
+                && app.jobs.pending.is_empty()
+                && base.join("third/item").exists()
+        });
+        let held = app.jobs.current.as_ref().unwrap();
+        assert_eq!(held.label, "held");
+        assert_eq!(held.progress.pause_state(), Some(PauseState::Paused));
+        assert!(!base.join("first/item").exists() && !base.join("second/item").exists());
+        assert_eq!(fs::read(base.join("third/item")).unwrap(), data);
+        held.progress.set_paused(false);
+        poll_queue_until(&mut app, &ctx, |app| !app.jobs.is_busy());
+        assert_eq!(fs::read(base.join("first/item")).unwrap(), data);
+        assert_eq!(fs::read(base.join("item")).unwrap(), data);
+    }
+
+    #[test]
+    fn parallel_serial_preference_and_reordering_recheck_the_queue_head() {
+        let (temp, ctx, mut app) = fixture();
+        let base = temp.path();
+        fs::write(base.join("first/item"), b"keep").unwrap();
+        start(&mut app, &ctx, base, "first", "first");
+        poll_queue_until(&mut app, &ctx, PawCommander::conflict_open);
+        app.settings.transfer_limits.sequential = true;
+        start(&mut app, &ctx, base, "independent", "second");
+        start(&mut app, &ctx, base, "overlaps", "first");
+        assert_eq!(app.jobs.pending.len(), 2);
+        assert_eq!(app.jobs.active().count(), 1);
+        app.settings.transfer_limits.sequential = false;
+        app.start_next_job(&ctx); // Start a check for "second".
+        app.move_pending_job(0, 1);
+        app.poll(&ctx); // Its verdict cannot authorize a different queue head.
+        assert_eq!(app.jobs.pending.len(), 2);
+        app.remove_pending_job(0);
+        poll_queue_until(&mut app, &ctx, |app| {
+            app.jobs.pending.is_empty()
+                && app.jobs.active().count() == 1
+                && base.join("second/item").exists()
+        });
+        assert!(app.conflict_open());
+        app.request_transfer_stop(&ctx);
+        poll_queue_until(&mut app, &ctx, |app| !app.jobs.is_busy());
+        assert_eq!(fs::read(base.join("first/item")).unwrap(), b"keep");
+        assert_eq!(fs::read(base.join("second/item")).unwrap(), b"new");
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod multi_copy {
+    use super::*;
+    use crate::vfs::multi_copy::{duplicate, Plan};
+    use std::{fs, os::unix::fs::MetadataExt};
+
+    fn fixture() -> (tempfile::TempDir, Location, Vec<Location>) {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let source = base.join("payload");
+        fs::write(&source, b"contents for both copies").unwrap();
+        let mut targets = Vec::new();
+        for name in ["first", "second"] {
+            let path = base.join(name);
+            fs::create_dir(&path).unwrap();
+            targets.push(Location::Local(path));
+        }
+        (dir, Location::Local(source), targets)
+    }
+
+    fn review(source: &Location, targets: &[Location]) -> Plan {
+        duplicate(
+            vec![source.clone()],
+            targets.to_vec(),
+            &mut Progress::default(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn multi_copy_retries_only_the_replaced_destination_after_its_original_disk_returns() {
+        let (temp, source, targets) = fixture();
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = PawCommander::new(&cc, Some(temp.path().to_owned()));
+        let history = temp.path().join("history.json");
+        app.history = History::for_test(history.clone(), &ctx);
+        app.settings.verify_copies = false;
+        let plan = review(&source, &targets);
+        let held = hold_queue(&mut app);
+        app.enqueue_multi_copy(plan, &ctx);
+        assert_eq!(app.jobs.pending.len(), 2);
+        let absent = temp.path().join("absent");
+        fs::rename(targets[1].path(), &absent).unwrap();
+        fs::create_dir(targets[1].path()).unwrap();
+        held.send(JobCompletion::text(Ok("released".into())))
+            .unwrap();
+        poll_queue_until(&mut app, &ctx, |app| !app.jobs.is_busy());
+        let published = targets[0].join("payload");
+        let unavailable = targets[1].join("payload");
+        let inode = fs::metadata(published.path()).unwrap().ino();
+        assert_eq!(
+            fs::read(published.path()).unwrap(),
+            fs::read(source.path()).unwrap()
+        );
+        assert!(!unavailable.path().exists());
+        assert_eq!(app.jobs.retries.len(), 1);
+        let failed = app.jobs.retries.front().unwrap();
+        assert_eq!(failed.transfer.destination, targets[1]);
+        let id = failed.id.clone();
+        let read_history =
+            || serde_json::from_slice::<serde_json::Value>(&fs::read(&history).unwrap()).unwrap();
+        let saved = read_history();
+        let records = saved["records"].as_array().unwrap();
+        assert_eq!(records.len(), 2);
+        assert!(records
+            .iter()
+            .any(|r| r["failed"] == true && r["checked_files"] == 0));
+        assert!(records
+            .iter()
+            .any(|r| r["failed"] == false && r["checked_files"] == 1));
+        fs::remove_dir(targets[1].path()).unwrap();
+        fs::rename(absent, targets[1].path()).unwrap();
+        app.panes[0].tab_mut().selected.clear();
+        app.retry_transfer(&ctx, &id);
+        poll_queue_until(&mut app, &ctx, |app| !app.jobs.is_busy());
+        assert_eq!(fs::metadata(published.path()).unwrap().ino(), inode);
+        assert_eq!(
+            fs::read(unavailable.path()).unwrap(),
+            fs::read(source.path()).unwrap()
+        );
+        assert!(!app.settings.verify_copies);
+        assert!(app.jobs.retries.is_empty());
+        assert_eq!(read_history()["records"][2]["checked_files"], 1);
+    }
+
+    #[test]
+    fn multi_copy_capacity_rejection_does_not_enqueue_a_partial_group() {
+        let (temp, source, targets) = fixture();
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = PawCommander::new(&cc, Some(temp.path().to_owned()));
+        let _held = hold_queue(&mut app);
+        for _ in 1..MAX_PENDING_JOBS {
+            app.start_progress_job(&ctx, "barrier", |_| Ok(String::new()));
+        }
+        app.enqueue_multi_copy(review(&source, &targets), &ctx);
+        assert_eq!(app.jobs.pending.len(), MAX_PENDING_JOBS - 1);
+        assert!(app.notice.is_some_and(|(_, failed)| failed));
+        assert!(targets
+            .iter()
+            .all(|target| fs::read_dir(target.path()).unwrap().count() == 0));
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn menu_bar_counts_only_real_transfers_and_updates_when_waiting_work_is_removed() {
+    let temp = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let mut app = PawCommander::new(&cc, Some(temp.path().to_owned()));
+    let _hold = hold_queue(&mut app);
+    assert_eq!(app.menu_bar_transfer_count(), 0);
+    app.start_transfer(
+        &ctx,
+        "copy",
+        vec![temp.path().join("input").into()],
+        temp.path().join("out").into(),
+        TransferKind::Copy,
+        false,
+    );
+    assert_eq!(app.jobs.pending.len(), 1);
+    assert_eq!(app.menu_bar_transfer_count(), 1);
+    let (_send, events) = mpsc::channel();
+    app.jobs.current.as_mut().unwrap().transfer = Some(TransferInteraction {
+        events,
+        conflict: None,
+        can_pause: false,
+    });
+    assert_eq!(app.menu_bar_transfer_count(), 2);
+    app.remove_pending_job(0);
+    assert_eq!(app.menu_bar_transfer_count(), 1);
+    assert!(!temp.path().join("out").exists());
+}

@@ -82,12 +82,20 @@ impl PawCommander {
 
     #[cfg(target_os = "macos")]
     pub(super) const SYNC_PROFILES_KEY: &str = "pawcommander.sync_profiles";
+    #[cfg(target_os = "macos")]
+    pub(super) const SYNC_EVENTS_KEY: &str = "pawcommander.sync_events.v1";
 
     #[cfg(target_os = "macos")]
     pub(super) const COLLECTIONS_KEY: &str = "pawcommander.collections";
+    #[cfg(target_os = "macos")]
+    pub(super) const FOLDER_RULES_KEY: &str = "pawcommander.folder_rules.v1";
+    #[cfg(target_os = "macos")]
+    pub(super) const FILE_MACROS_KEY: &str = "pawcommander.file_macros.v1";
 
     #[cfg(target_os = "macos")]
     pub(super) const FILE_TEMPLATES_KEY: &str = "pawcommander.file_templates";
+    #[cfg(target_os = "macos")]
+    pub(super) const DOCUMENT_TEMPLATES_KEY: &str = "pawcommander.document_checklists";
 
     #[cfg(target_os = "macos")]
     pub(super) const EXTENSIONS_KEY: &str = "pawcommander.viewer_extensions";
@@ -106,6 +114,10 @@ impl PawCommander {
             .storage
             .and_then(|storage| eframe::get_value(storage, Self::SETTINGS_KEY))
             .unwrap_or_default();
+        #[cfg(target_os = "macos")]
+        {
+            settings.sftp_access = super::sftp_access::load(cc.storage);
+        }
         let workspaces = cc
             .storage
             .and_then(|storage| eframe::get_value(storage, Self::WORKSPACES_KEY))
@@ -120,6 +132,17 @@ impl PawCommander {
             .storage
             .and_then(|storage| eframe::get_value(storage, Self::COLLECTIONS_KEY))
             .unwrap_or_default();
+        #[cfg(target_os = "macos")]
+        let document_templates = cc
+            .storage
+            .and_then(|storage| {
+                eframe::get_value::<crate::vfs::document_check::Library>(
+                    storage,
+                    Self::DOCUMENT_TEMPLATES_KEY,
+                )
+            })
+            .unwrap_or_default()
+            .validated();
         #[cfg(target_os = "macos")]
         let file_templates = cc
             .storage
@@ -242,6 +265,10 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             file_templates,
             #[cfg(target_os = "macos")]
+            document_templates,
+            #[cfg(target_os = "macos")]
+            project_templates: super::project_templates::load(cc.storage),
+            #[cfg(target_os = "macos")]
             extensions,
             preview: Preview::new(),
             thumbnails: Thumbnails::new(&cc.egui_ctx),
@@ -250,12 +277,38 @@ impl PawCommander {
             properties: None,
             #[cfg(target_os = "macos")]
             file_shelf: Default::default(),
+            #[cfg(target_os = "macos")]
+            sync_events: super::sync_events::Events::restore(
+                cc.storage
+                    .and_then(|s| eframe::get_value(s, Self::SYNC_EVENTS_KEY))
+                    .unwrap_or_default(),
+            ),
+            #[cfg(target_os = "macos")]
+            file_macros: super::file_macros::Library::restore(
+                cc.storage
+                    .and_then(|s| eframe::get_value(s, Self::FILE_MACROS_KEY))
+                    .unwrap_or_default(),
+            ),
+            #[cfg(target_os = "macos")]
+            folder_rules: super::folder_rules::FolderRules::restore(
+                cc.storage
+                    .and_then(|s| eframe::get_value(s, Self::FOLDER_RULES_KEY))
+                    .unwrap_or_default(),
+            ),
+            #[cfg(target_os = "macos")]
+            activity: super::activity::Feed::load(cc.storage),
+            #[cfg(target_os = "macos")]
+            menu_bar: super::menu_bar::MenuBar::load(cc.storage),
             clipboard: None,
             system_clipboard: SystemClipboard::new(cc),
             dialog: None,
             dialog_focus: false,
             dialog_file_focus: None,
             jobs: JobQueue::default(),
+            #[cfg(target_os = "macos")]
+            protection: super::protection::Protection::load(cc.storage),
+            #[cfg(target_os = "macos")]
+            versions: super::versions::Versions::load(cc.storage),
             notice: bookmark_shortcut_conflict.then(|| {
                 (
                     crate::i18n::text!(
@@ -267,7 +320,12 @@ impl PawCommander {
             }),
             show_help: false,
             history: History::new(&cc.egui_ctx),
-            recovery: crate::recovery::Recovery::new(&cc.egui_ctx),
+            recovery: {
+                let report = crate::recovery::Recovery::new(&cc.egui_ctx);
+                #[cfg(target_os = "macos")]
+                let report = report.with_queue_settings(cc.storage);
+                report
+            },
             #[cfg(any(target_os = "windows", test))]
             windows_drives: super::drives::WindowsDrives::default(),
             show_history: false,
@@ -281,8 +339,7 @@ impl PawCommander {
             tab_held: false,
             pane_key_presses: Vec::new(),
             focus_toolbar: false,
-            show_accessibility: false,
-            accessibility_focus: false,
+            settings_window: Default::default(),
             show_list_columns: false,
             list_columns_focus: false,
             sftp_form: None,
@@ -290,6 +347,8 @@ impl PawCommander {
             webdav: None,
             connection: None,
             native_drag: Default::default(),
+            #[cfg(target_os = "macos")]
+            sharing: None,
             application_job: None,
             #[cfg(target_os = "macos")]
             system_open_jobs: Vec::new(),
@@ -305,6 +364,8 @@ impl PawCommander {
             last_linked_folder,
             #[cfg(target_os = "macos")]
             remote_editor: Default::default(),
+            #[cfg(target_os = "macos")]
+            offline_sftp: super::offline_sftp::Library::restore(cc.storage),
             tools: crate::tools::Tools::detect(),
             #[cfg(target_os = "macos")]
             flat_files: Default::default(),

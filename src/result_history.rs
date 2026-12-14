@@ -94,6 +94,8 @@ impl ItemResult {
 /// The active item is explicit: progress paths also include probes and staging.
 #[derive(Default)]
 pub(crate) struct Results {
+    #[cfg(target_os = "macos")]
+    pub(crate) checked_files: Option<u64>,
     pub id: String,
     pub items: Vec<ItemResult>,
     active: Option<usize>,
@@ -719,6 +721,8 @@ impl Results {
             }
         }
         Some(Record {
+            #[cfg(target_os = "macos")]
+            checked_files: self.checked_files,
             id: self.id,
             label: limited_text(&label, MAX_TEXT_BYTES, &mut self.details_truncated),
             started,
@@ -761,6 +765,9 @@ pub(crate) fn operation_id() -> String {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Record {
+    #[cfg(target_os = "macos")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    checked_files: Option<u64>,
     #[serde(default)]
     id: String,
     label: String,
@@ -1215,6 +1222,10 @@ impl History {
                             .default_open(index + 1 == self.records.len())
                             .show(ui, |ui| {
                                 ui.add(egui::Label::new(&record.message).selectable(true).wrap());
+                                #[cfg(target_os = "macos")]
+                                if let Some(count)=record.checked_files {
+                                    ui.label(format!("SHA-256 · {} {}",crate::i18n::text!("Обычных файлов проверено до публикации"),count));
+                                }
                                 if let Some(count) = self.undoable.get(&record.id) {
                                     if ui.button(crate::tr_format!("Undo available changes ({count})", count = count)).clicked() {
                                         self.undo_requested = Some(record.id.clone());
@@ -1261,7 +1272,7 @@ impl History {
                                                 }
                                                 let source = single_line(&row.source);
                                                 let paths = if let Some(target) = &row.target {
-                                                    format!("{source} → {}", single_line(target))
+                                                    format!("{source} -> {}", single_line(target))
                                                 } else {
                                                     source
                                                 };

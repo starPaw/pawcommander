@@ -137,6 +137,13 @@ impl SavedTime {
     }
 }
 
+pub(super) fn queue_digest(
+    file: &Location,
+    progress: &mut Progress,
+) -> Result<[u8; 32], TransferError> {
+    FileProof::read(file, ResumeRole::Source, progress).map(|(proof, _)| proof.digest)
+}
+
 impl FileProof {
     fn read(
         file: &Location,
@@ -1008,6 +1015,18 @@ pub(crate) fn resume(
     let mut committed = false;
     let mut removed = false;
     let result = (|| {
+        super::sftp::require_write(&paths.target)?;
+        if moving {
+            super::sftp::require_write(&paths.source)?;
+        }
+        use super::protection::Change;
+        let relocate = moving.then(|| Change::Move(paths.source.clone(), paths.target.clone()));
+        let replace = ticket
+            .receipt
+            .previous
+            .as_ref()
+            .map(|_| Change::Replace(paths.target.clone()));
+        progress.authorize(relocate.into_iter().chain(replace))?;
         let completion = if moving
             && (ticket.holding.is_some() || entry_metadata(&paths.stage.join("payload"))?.is_none())
         {
@@ -1164,6 +1183,8 @@ fn finish_copy(
         if FileProof::read(&payload, staged, progress)?.0.digest != original.digest {
             return Err(staged.error(&payload, ResumeCheckProblem::ContentsMismatch));
         }
+        progress.record_verified_file();
+        progress.results.captured();
         let source_metadata = verify_stamp(&paths.source, original.stamp, ResumeRole::Source)?;
         copy_metadata::stage_resumed_entry(
             &paths.source,
@@ -1371,9 +1392,11 @@ fn remove_staged_entry(location: &Location, directory: bool) -> Result<(), Trans
         };
         result.map_err(|error| AccessError::new(location, action, error).into())
     } else {
-        let sftp = remote(location).map_err(|reason| MutationError::OpenSftpRemoval {
-            location: location.clone(),
-            reason,
+        let sftp = super::sftp::write_channel(location).map_err(|reason| {
+            MutationError::OpenSftpRemoval {
+                location: location.clone(),
+                reason,
+            }
         })?;
         remove_remote_entry(&sftp, location, directory)
     }

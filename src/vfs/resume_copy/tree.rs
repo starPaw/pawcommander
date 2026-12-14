@@ -15,7 +15,7 @@ use crate::file_error::{
 use crate::fs_ops::local_copy_write_error;
 use crate::operations::AccessStream;
 use crate::vfs::{
-    sftp::remote,
+    sftp::write_channel,
     transfer::{
         check_copy_space, source_children, with_preserved_staging, TransferSourceEntry,
         TransferSourceManifest, MAX_MOVE_JOURNAL_ENTRIES,
@@ -274,6 +274,9 @@ impl Snapshot {
             };
             if !matches {
                 return Err(role.error(&copy, ResumeCheckProblem::ContentsMismatch));
+            }
+            if complete {
+                progress.record_verified_file();
             }
             reused += size;
             partials.insert(relative.clone(), (proof, actual));
@@ -685,7 +688,7 @@ pub(super) fn mkdir(location: &Location, report_at: &Location) -> Result<(), Tra
             .create(path)
             .map_err(|error| local_copy_write_error(report_at, action, error))?;
     } else {
-        remote(location)
+        write_channel(location)
             .map_err(|error| AccessError::new(report_at, action, error))?
             .mkdir(location.path(), 0o700)
             .map_err(|error| AccessError::new(report_at, action, error))?;

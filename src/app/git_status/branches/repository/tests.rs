@@ -274,3 +274,32 @@ fn clean_switch_keeps_irrelevant_ignored_files_and_refuses_ignored_parent_links(
     assert!(!outside.path().join("child").exists());
     assert_eq!(inspect(root).unwrap().current(), Some("main"));
 }
+
+#[test]
+fn protected_branch_changes_are_reviewed_before_locks_and_before_publication() {
+    let tmp = fixture();
+    let root = tmp.path().canonicalize().unwrap();
+    let view = inspect(&root).unwrap();
+    let index = fs::read(root.join(".git/index")).unwrap();
+    let head = fs::read(root.join(".git/HEAD")).unwrap();
+    for request in [
+        view.request(Change::Create("reviewed".into())),
+        switch(&root, "topic"),
+    ] {
+        let result = apply_with_review(&request, |paths| {
+            assert!(paths.contains(&root.join(".git")));
+            assert_eq!(
+                paths.contains(&root),
+                matches!(&request.change, Change::Switch(_))
+            );
+            assert!(!root.join(".git/index.lock").exists());
+            assert!(!root.join(".git/HEAD.lock").exists());
+            Err(Issue::Protected)
+        });
+        assert_eq!(result, Err(Issue::Protected));
+        assert_eq!(fs::read(root.join(".git/index")).unwrap(), index);
+        assert_eq!(fs::read(root.join(".git/HEAD")).unwrap(), head);
+        assert_eq!(fs::read(root.join("tracked.txt")).unwrap(), b"main version");
+        assert!(!root.join(".git/refs/heads/reviewed").exists());
+    }
+}

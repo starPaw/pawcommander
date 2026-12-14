@@ -142,6 +142,64 @@ impl BatchRenamePreview {
         {
             return Err(BatchRenameError::RuleLength.into());
         }
+        let directory = Self::directory_for(sources, cancel)?;
+        let template = parse_template(&rules.template)?;
+        let regex = (!rules.search.is_empty())
+            .then(|| {
+                RegexBuilder::new(&rules.search)
+                    .size_limit(1024 * 1024)
+                    .build()
+            })
+            .transpose()
+            .map_err(BatchRenameError::InvalidRegex)?;
+        Self::build_rows(sources, directory, cancel, |index, old, metadata| {
+            let (stem, extension) = name_parts(old, metadata);
+            let renamed_stem = regex
+                .as_ref()
+                .map_or(std::borrow::Cow::Borrowed(stem), |regex| {
+                    regex.replace_all(stem, rules.replacement.as_str())
+                });
+            let counter = u64::from(rules.start) + index as u64;
+            let counter = format!("{counter:0width$}", width = rules.digits.clamp(1, 12));
+            let mut name = String::new();
+            for part in &template {
+                name.push_str(match part {
+                    Part::Literal(value) => value,
+                    Part::Stem => &renamed_stem,
+                    Part::Extension => extension,
+                    Part::Counter => &counter,
+                });
+                if name.len() > MAX_RULE_BYTES {
+                    return Err(BatchRenameError::NameLength.into());
+                }
+            }
+            Ok(name)
+        })
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn build_table(
+        sources: &[Location],
+        names: &[String],
+        cancel: &Cancellation,
+    ) -> Result<Self, TransferError> {
+        if !(2..=MAX_UNDO_ENTRIES).contains(&sources.len()) || names.len() != sources.len() {
+            return Err(BatchRenameError::SelectionCount.into());
+        }
+        let directory = Self::directory_for(sources, cancel)?;
+        Self::build_rows(sources, directory, cancel, |index, _, _| {
+            let value = &names[index];
+            if value.len() > MAX_RULE_BYTES {
+                return Err(BatchRenameError::NameLength.into());
+            }
+            Ok(value.clone())
+        })
+    }
+
+    fn directory_for(
+        sources: &[Location],
+        cancel: &Cancellation,
+    ) -> Result<Location, TransferError> {
         cancel.check()?;
         let directory = sources[0]
             .parent()
@@ -154,15 +212,15 @@ impl BatchRenamePreview {
         {
             return Err(BatchRenameError::SelectionFolder.into());
         }
-        let template = parse_template(&rules.template)?;
-        let regex = (!rules.search.is_empty())
-            .then(|| {
-                RegexBuilder::new(&rules.search)
-                    .size_limit(1024 * 1024)
-                    .build()
-            })
-            .transpose()
-            .map_err(BatchRenameError::InvalidRegex)?;
+        Ok(directory)
+    }
+
+    fn build_rows(
+        sources: &[Location],
+        directory: Location,
+        cancel: &Cancellation,
+        propose: impl Fn(usize, &str, &EntryMetadata) -> Result<String, TransferError>,
+    ) -> Result<Self, TransferError> {
         #[cfg(target_os = "macos")]
         let mut mount = {
             let mut mount = MutationMount::new(SmbMutationAction::BatchRename);
@@ -202,26 +260,7 @@ impl BatchRenamePreview {
                 }
                 let metadata = entry_metadata(&actual_source)?
                     .ok_or_else(|| BatchRenameError::Changed(row.source.clone()))?;
-                let (stem, extension) = name_parts(old, &metadata);
-                let renamed_stem = regex
-                    .as_ref()
-                    .map_or(std::borrow::Cow::Borrowed(stem), |regex| {
-                        regex.replace_all(stem, rules.replacement.as_str())
-                    });
-                let counter = u64::from(rules.start) + index as u64;
-                let counter = format!("{counter:0width$}", width = rules.digits.clamp(1, 12));
-                let mut name = String::new();
-                for part in &template {
-                    name.push_str(match part {
-                        Part::Literal(value) => value,
-                        Part::Stem => &renamed_stem,
-                        Part::Extension => extension,
-                        Part::Counter => &counter,
-                    });
-                    if name.len() > MAX_RULE_BYTES {
-                        return Err(BatchRenameError::NameLength.into());
-                    }
-                }
+                let name = propose(index, old, &metadata)?;
                 row.name = Some(name);
                 let name = row.name.as_deref().unwrap();
                 validate_name(name).map_err(BatchRenameError::InvalidName)?;
@@ -299,6 +338,12 @@ impl BatchRenamePreview {
                 .map(|row| (row.source.clone(), Some(row.target().display()))),
         );
         let cancel = progress.cancellation();
+        #[cfg(target_os = "macos")]
+        progress.authorize(
+            changes
+                .iter()
+                .map(|row| super::protection::Change::Move(row.source.clone(), row.target())),
+        )?;
         for row in &changes {
             progress.item(row.source.path());
             if let Err(error) = self.check_row(row, &cancel) {
@@ -354,6 +399,12 @@ impl BatchRenamePreview {
             if let Err(error) = apply_row() {
                 return finish_failure(progress, row, error, completed, changes.len());
             }
+            #[cfg(target_os = "macos")]
+            progress.activity.change(
+                crate::app::activity::Kind::Renamed,
+                &row.source,
+                &row.target(),
+            );
             progress
                 .results
                 .record(&row.source, None, Outcome::Completed, None);
@@ -485,6 +536,11 @@ fn finish_failure(
         failure
     })
 }
+
+#[cfg(all(test, target_os = "macos"))]
+mod table_tests;
+#[cfg(all(test, target_os = "macos"))]
+pub(super) use table_tests::sftp_table_rename;
 
 #[cfg(test)]
 mod tests {

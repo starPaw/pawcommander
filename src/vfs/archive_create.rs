@@ -35,6 +35,7 @@ pub(crate) fn create_archive(
     password: Option<&str>,
     progress: &mut Progress,
 ) -> Result<Location, TransferError> {
+    super::sftp::require_write(directory)?;
     let name = archive_file_name(name, format).map_err(ArchiveError::InvalidName)?;
     let target = directory.join(&name);
     progress.results.plan(
@@ -67,6 +68,12 @@ pub(crate) fn create_archive(
     }
     if matches!(result, Err(TransferError::Cancelled)) {
         progress.results.cancelled = true;
+    }
+    #[cfg(target_os = "macos")]
+    if matches!(outcome, Outcome::Completed | Outcome::CompletedWithWarning) {
+        progress
+            .activity
+            .record(crate::app::activity::Kind::Created, &target);
     }
     result.map(|()| target)
 }

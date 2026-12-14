@@ -1,7 +1,9 @@
 //! A durable working copy with checked publication back to the opened SFTP path.
+pub(crate) mod offline_sftp;
+
 use super::{
     read_scope::ReadScope,
-    sftp::remote,
+    sftp::write_channel,
     staged_file::StagedFile,
     transfer::{
         entry_metadata, publish_checked_replacement, rename_for_publication, sftp_transfer_name,
@@ -72,6 +74,15 @@ impl RemoteEdit {
         copies: &Path,
         progress: &mut Progress,
     ) -> Result<Self, TransferError> {
+        Self::download_checked(source, copies, progress, |_, _| Ok(())).map(|(edit, ())| edit)
+    }
+
+    fn download_checked<T>(
+        source: Location,
+        copies: &Path,
+        progress: &mut Progress,
+        validate: impl FnOnce(&Self, &mut Progress) -> Result<T, TransferError>,
+    ) -> Result<(Self, T), TransferError> {
         if !source.remote() {
             return Err(RemoteEditError::SftpRequired(source).into());
         }
@@ -96,11 +107,14 @@ impl RemoteEdit {
         if !metadata.matches_file(&regular(&target)?) {
             return Err(RemoteEditError::RevisionChanged(target).into());
         }
-        Ok(Self {
+        let edit = Self {
             target,
-            copy: directory.keep().join(name),
+            copy: directory.path().join(name),
             revision: Revision { metadata, digest },
-        })
+        };
+        let approved = validate(&edit, progress)?;
+        let _ = directory.keep();
+        Ok((edit, approved))
     }
 
     pub(crate) fn target(&self) -> &Location {
@@ -112,12 +126,20 @@ impl RemoteEdit {
     }
 
     pub(crate) fn save(&mut self, progress: &mut Progress) -> Result<SaveOutcome, TransferError> {
+        self.save_reviewed(progress, None)
+    }
+
+    fn save_reviewed(
+        &mut self,
+        progress: &mut Progress,
+        reviewed: Option<&Revision>,
+    ) -> Result<SaveOutcome, TransferError> {
         let source = Location::Local(self.copy.clone());
         progress
             .results
             .plan([(source.clone(), Some(self.target.display()))]);
         progress.results.begin(&source);
-        let result = self.upload(&source, progress);
+        let result = self.upload(&source, progress, reviewed);
         let (outcome, reason) = match &result {
             Ok(SaveOutcome::Saved {
                 cleanup_warning: Some(warning),
@@ -140,7 +162,9 @@ impl RemoteEdit {
         &mut self,
         source: &Location,
         progress: &mut Progress,
+        reviewed: Option<&Revision>,
     ) -> Result<SaveOutcome, TransferError> {
+        super::sftp::require_write(&self.target)?;
         progress.check_cancelled()?;
         let cancel = progress.cancellation();
         let parent = source
@@ -151,6 +175,12 @@ impl RemoteEdit {
         let digest = scope
             .digest(name, progress, &cancel)?
             .ok_or_else(|| RemoteEditError::WorkingCopyMissing(self.copy.clone()))?;
+        // An offline send is consent for exactly the bytes that were compared.
+        if let Some(expected) = reviewed
+            && (digest != expected.digest || !expected.metadata.matches_file(&regular(source)?))
+        {
+            return Err(ScanError::FileChanged(source.clone()).into());
+        }
         let current = Revision::read(&self.target, progress)?;
         if current.digest == digest {
             self.revision = current;
@@ -159,12 +189,31 @@ impl RemoteEdit {
         if !self.revision.matches(&current) {
             return Err(RemoteEditError::RevisionChanged(self.target.clone()).into());
         }
+        progress.authorize([super::protection::Change::Replace(self.target.clone())])?;
+        let frozen = if reviewed.is_some() {
+            Some(
+                scope
+                    .read_checked(name, &cancel, |source, size, input| {
+                        offline_sftp::freeze(source.path(), input, size, digest, progress)
+                    })?
+                    .ok_or_else(|| ScanError::FileChanged(source.clone()))?,
+            )
+        } else {
+            None
+        };
         let mut published = false;
         let result = with_staging_typed(&self.target, Some(&cancel), |staging, preserve| {
             let payload = staging.join("payload");
-            if copy_file(&scope, name, &payload, progress)? != digest
-                || Revision::read(&payload, progress)?.digest != digest
-            {
+            if let Some((mut file, size)) = frozen {
+                let mut writer = StagedFile::open(&payload, cancel.clone())?;
+                if progress.copy(source.path(), Some(size), &mut file, &mut writer)? != size {
+                    return Err(ScanError::FileChanged(source.clone()).into());
+                }
+                writer.close()?;
+            } else if copy_file(&scope, name, &payload, progress)? != digest {
+                return Err(ScanError::FileChanged(source.clone()).into());
+            }
+            if Revision::read(&payload, progress)?.digest != digest {
                 return Err(ScanError::FileChanged(source.clone()).into());
             }
             let metadata = preserve_access(&payload, &self.target, &current.metadata)?;
@@ -176,6 +225,11 @@ impl RemoteEdit {
                 preserve,
                 rename_for_publication,
                 |candidate| {
+                    if let Some(expected) = reviewed
+                        && !expected.matches(&Revision::read(source, progress)?)
+                    {
+                        return Err(ScanError::FileChanged(source.clone()).into());
+                    }
                     let actual = Revision::read(candidate, progress)?;
                     if current.matches(&actual) {
                         Ok(())
@@ -274,7 +328,7 @@ fn preserve_access(
     }
     changes.perm = Some(mode & 0o777);
     let action = AccessAction::WriteMetadata;
-    remote(payload)
+    write_channel(payload)
         .map_err(|error| AccessError::new(payload, action, error))?
         .setstat(payload.path(), changes)
         .map_err(|error| AccessError::new(payload, action, error))?;

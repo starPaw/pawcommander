@@ -1,6 +1,6 @@
 use super::conflict_batch::ConflictBatch;
 use super::{
-    sftp::remote,
+    sftp::write_channel,
     staged_file::StagedFile,
     transfer::{
         canonical, entry_kind, entry_metadata, keep_both_name, publish_item_typed,
@@ -77,6 +77,7 @@ fn extract(
     mut decide: impl FnMut(Conflict) -> Result<Answer, TransferError>,
     totals: &mut ExtractionSummary,
 ) -> Result<(), TransferError> {
+    super::sftp::require_write(directory)?;
     if directory.is_archive() {
         return Err(MutationError::ReadOnlyArchive(directory.clone()).into());
     }
@@ -204,6 +205,10 @@ fn extract(
         let mut published = false;
         let result = (|| {
             #[cfg(target_os = "macos")]
+            if replace.is_some() {
+                progress.authorize([super::protection::Change::Replace(target.clone())])?;
+            }
+            #[cfg(target_os = "macos")]
             if smb_destination {
                 mount.recheck()?;
                 archive.verify_source()?;
@@ -295,12 +300,12 @@ fn unpack_tree(
                     MutationError::local(path, LocalPathAction::CreateDirectory, error)
                 })?;
             } else {
-                remote(&path)?.mkdir(path.path(), 0o700).map_err(|source| {
-                    MutationError::CreateSftp {
+                write_channel(&path)?
+                    .mkdir(path.path(), 0o700)
+                    .map_err(|source| MutationError::CreateSftp {
                         destination: path.clone(),
                         source,
-                    }
-                })?;
+                    })?;
             }
         } else {
             let file = StagedFile::open(&path, cancel.clone())?;

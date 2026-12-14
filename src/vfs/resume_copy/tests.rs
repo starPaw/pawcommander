@@ -7,6 +7,44 @@ use crate::fs_ops::TransferKind;
 use crate::vfs::transfer_with_conflicts;
 use std::io::{Seek, SeekFrom, Write};
 
+#[test]
+fn multi_copy_history_counts_complete_resumable_files_and_not_input_hashes() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let destination = Location::Local(root.join("destination"));
+    let single = Location::Local(root.join("single"));
+    let tree = Location::Local(root.join("tree"));
+    fs::create_dir(destination.path()).unwrap();
+    fs::create_dir_all(tree.join("nested").path()).unwrap();
+    fs::write(single.path(), b"one").unwrap();
+    fs::write(tree.join("two").path(), b"two").unwrap();
+    fs::write(tree.join("nested/empty").path(), b"").unwrap();
+    std::os::unix::fs::symlink("two", tree.join("link").path()).unwrap();
+    let (mut progress, _) = Progress::tracked_transfer();
+    progress.set_copy_verification(true);
+    progress.results.checked_files = Some(0);
+    progress.resume_directory = Some(root.join("recovery"));
+    transfer_with_conflicts(
+        &[single, tree],
+        &destination,
+        TransferKind::Copy,
+        &mut progress,
+        |_| panic!("unexpected conflict"),
+        |_, _| panic!("unexpected move"),
+    )
+    .unwrap();
+    assert_eq!(progress.results.checked_files, Some(3));
+    assert!(progress.results.items[0].descendants_enumerated);
+    assert_eq!(fs::read(destination.join("single").path()).unwrap(), b"one");
+    assert_eq!(
+        fs::read(destination.join("tree/two").path()).unwrap(),
+        b"two"
+    );
+    assert!(fs::read(destination.join("tree/nested/empty").path())
+        .unwrap()
+        .is_empty());
+}
+
 fn staged_payload(folder: &Path) -> Option<PathBuf> {
     fs::read_dir(folder)
         .ok()?
@@ -2017,4 +2055,33 @@ fn check_sftp_folders(root: &Path, remote_root: &Location, kind: TransferKind) {
             &super::super::sftp::sessions().lock().unwrap()[endpoint]
         ));
     }
+}
+
+// Exercise the same receipt format and verified-prefix continuation as a
+// real interrupted download. The source server independently rejects writes.
+pub(in crate::vfs) fn interrupted_read_only_download(source: &Location, destination: &Location) {
+    let output = destination.path().to_owned();
+    fs::create_dir(&output).unwrap();
+    let recovery = output.with_file_name("read-only-recovery");
+    let bytes = fs::read(source.path()).unwrap();
+    let target = output.join(source.path().file_name().unwrap());
+    let watch = output.clone();
+    let interrupted = std::panic::catch_unwind(|| {
+        let _ = first_copy(source, destination, &recovery, move || {
+            if staged_payload(&watch)
+                .and_then(|path| path.metadata().ok())
+                .is_some_and(|metadata| metadata.len() >= 128 * 1024)
+            {
+                std::panic::panic_any("interrupted test download");
+            }
+            false
+        });
+    });
+    let payload = interrupted.expect_err("the test must interrupt a partially written download");
+    assert_eq!(
+        payload.downcast_ref::<&str>(),
+        Some(&"interrupted test download")
+    );
+    let partial = staged_payload(&output).unwrap();
+    continued(&recovery, &partial, source.path(), &target, &bytes);
 }

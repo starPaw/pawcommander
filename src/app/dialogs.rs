@@ -3,7 +3,6 @@ use super::batch_rename::BatchRenameDialog;
 use super::file_result::FileResult;
 use super::permissions::PermissionsDialog;
 use super::selection::{Rule, RuleKind};
-use super::state::Settings;
 use super::{file_name, PawCommander};
 use crate::archive::Format;
 use crate::shortcuts::Command;
@@ -279,45 +278,15 @@ impl PawCommander {
         }
     }
 
-    pub(super) fn accessibility_dialog(&mut self, ctx: &egui::Context) {
-        if !self.show_accessibility {
-            return;
-        }
-        let response = egui::Modal::new(egui::Id::unique("accessibility")).show(ctx, |ui| {
-            ui.set_width(300.0);
-            ui.heading(crate::i18n::text!("Доступность"));
-            let contrast = ui.checkbox(
-                &mut self.settings.high_contrast,
-                crate::i18n::text!("Высокая контрастность"),
-            );
-            if self.accessibility_focus && !ui.is_sizing_pass() {
-                contrast.request_focus();
-                self.accessibility_focus = false;
-            }
-            if contrast.changed() {
-                self.settings.theme.apply(ctx, self.settings.high_contrast);
-            }
-            ui.add_space(6.0);
-            ui.label(crate::i18n::text!("Масштаб интерфейса"));
-            for scale in Settings::UI_SCALES {
-                let response = ui.radio(self.settings.ui_scale == scale, format!("{scale}%"));
-                if response.clicked() {
-                    self.settings.set_ui_scale(ctx, scale);
-                }
-            }
-            ui.add_space(6.0);
-            ui.button(crate::i18n::text!("Закрыть")).clicked()
-        });
-        if response.inner || response.should_close() {
-            self.show_accessibility = false;
-            self.focus_toolbar = true;
-            ctx.request_repaint();
-        }
-    }
-
     pub(super) fn sftp_dialog(&mut self, ctx: &egui::Context) {
         if let Some(job) = &mut self.connection {
-            job.show(ctx);
+            job.show(
+                ctx,
+                #[cfg(target_os = "macos")]
+                self.sftp_form
+                    .as_ref()
+                    .is_some_and(|form| self.settings.sftp_access.restricted(&form.endpoint())),
+            );
             return;
         }
         let colors = Palette::from_ctx(ctx);
@@ -436,6 +405,10 @@ impl PawCommander {
                 form.show_config_result(ui);
                 if let Some(error) = &form.error { ui.colored_label(colors.error, error); }
             }
+            #[cfg(target_os = "macos")]
+            if !loading_config && !form.host.trim().is_empty() && !form.user.trim().is_empty() {
+                ui.strong(super::sftp_access::status(self.settings.sftp_access.restricted(&form.endpoint())));
+            }
             ui.horizontal(|ui| {
                 cancel = ui.add_enabled(!busy, egui::Button::new(crate::i18n::text!("Отмена"))).clicked();
                 let label = if form.jump.is_some() {
@@ -502,7 +475,7 @@ impl PawCommander {
                     });
                 });
                 ui.add_space(12.0);
-                ui.label(crate::i18n::text!("Действующие сочетания показаны в разделе Настройки → Горячие клавиши."));
+                ui.label(crate::i18n::text!("Действующие сочетания показаны в разделе Настройки → Основные → Горячие клавиши."));
                 ui.add_space(14.0); ui.label(crate::i18n::text!("Для локальных файлов используется системный буфер, если он доступен. Для SFTP используется буфер PawCommander."));
                 #[cfg(target_os = "macos")]
                 ui.label(crate::i18n::text!("Вставка файлов срабатывает при нажатии V. Отпускайте Cmd и Option в любом порядке. В текстовых полях работают обычные Cmd+C, Cmd+X и Cmd+V."));
@@ -1056,6 +1029,8 @@ impl PawCommander {
                     progress.results.begin(&parent);
                     progress.item(&parent.path().join(&name));
                     let result = fs_ops::create_directory(&parent, &name).map(|p| {
+                        #[cfg(target_os = "macos")]
+                        progress.activity.record(super::activity::Kind::Created, &p);
                         progress.results.target(&parent, p.display());
                         crate::tr_format!("Folder created: {}", p.display())
                     });

@@ -33,9 +33,21 @@ pub enum Command {
     #[cfg(target_os = "macos")]
     FileShelf,
     #[cfg(target_os = "macos")]
+    Activity,
+    #[cfg(target_os = "macos")]
+    MenuBar,
+    #[cfg(target_os = "macos")]
     AddToShelf,
     #[cfg(target_os = "macos")]
+    ShareItems,
+    #[cfg(target_os = "macos")]
     PasteAsFile,
+    #[cfg(target_os = "macos")]
+    FollowLog,
+    #[cfg(target_os = "macos")]
+    GitFileHistory,
+    #[cfg(target_os = "macos")]
+    CompareGit,
     OtherPane,
     Preview,
     QuickLook,
@@ -53,6 +65,14 @@ pub enum Command {
     CreateArchive,
     ExtractArchive,
     VerifyArchive,
+    #[cfg(target_os = "macos")]
+    ExportImages,
+    #[cfg(target_os = "macos")]
+    CompareImages,
+    #[cfg(target_os = "macos")]
+    SimilarImages,
+    #[cfg(target_os = "macos")]
+    PrivateImages,
     CreateChecksumManifest,
     VerifyChecksumManifest,
     CompareFolders,
@@ -71,19 +91,38 @@ pub enum Command {
     Collections,
     #[cfg(target_os = "macos")]
     SyncFolders,
+    #[cfg(target_os = "macos")]
+    BuildPdf,
+    #[cfg(target_os = "macos")]
+    CompareServers,
+    #[cfg(target_os = "macos")]
+    MergeFolders,
     AddToArchive,
     RemoveFromArchive,
     NewFolder,
     #[cfg(target_os = "macos")]
     NewFile,
     #[cfg(target_os = "macos")]
+    ProjectTemplates,
+    #[cfg(target_os = "macos")]
     CreateLink,
     Trash,
     CopyToPane,
     #[cfg(target_os = "macos")]
     CompatibleNames,
+    #[cfg(target_os = "macos")]
+    PhotoSets,
+    #[cfg(target_os = "macos")]
+    CardImport,
+    #[cfg(target_os = "macos")]
+    DocumentCheck,
+    #[cfg(target_os = "macos")]
+    CopyToMany,
+    #[cfg(target_os = "macos")]
+    Distribute,
     MoveToPane,
     FocusToolbar,
+    Settings,
     #[serde(rename = "CommandPalette")]
     Palette,
     #[cfg(target_os = "macos")]
@@ -92,7 +131,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43 + 20 * cfg!(target_os = "macos") as usize] = [
+    pub const ALL: [Self; 44 + 39 * cfg!(target_os = "macos") as usize] = [
         Self::EditPath,
         Self::Filter,
         Self::Search,
@@ -119,9 +158,21 @@ impl Command {
         #[cfg(target_os = "macos")]
         Self::FileShelf,
         #[cfg(target_os = "macos")]
+        Self::Activity,
+        #[cfg(target_os = "macos")]
+        Self::MenuBar,
+        #[cfg(target_os = "macos")]
         Self::AddToShelf,
         #[cfg(target_os = "macos")]
+        Self::ShareItems,
+        #[cfg(target_os = "macos")]
         Self::PasteAsFile,
+        #[cfg(target_os = "macos")]
+        Self::FollowLog,
+        #[cfg(target_os = "macos")]
+        Self::GitFileHistory,
+        #[cfg(target_os = "macos")]
+        Self::CompareGit,
         Self::OtherPane,
         Self::Preview,
         Self::QuickLook,
@@ -141,6 +192,14 @@ impl Command {
         Self::CreateArchive,
         Self::ExtractArchive,
         Self::VerifyArchive,
+        #[cfg(target_os = "macos")]
+        Self::ExportImages,
+        #[cfg(target_os = "macos")]
+        Self::SimilarImages,
+        #[cfg(target_os = "macos")]
+        Self::CompareImages,
+        #[cfg(target_os = "macos")]
+        Self::PrivateImages,
         Self::CreateChecksumManifest,
         Self::VerifyChecksumManifest,
         Self::CompareFolders,
@@ -159,19 +218,38 @@ impl Command {
         Self::Collections,
         #[cfg(target_os = "macos")]
         Self::SyncFolders,
+        #[cfg(target_os = "macos")]
+        Self::BuildPdf,
+        #[cfg(target_os = "macos")]
+        Self::CompareServers,
+        #[cfg(target_os = "macos")]
+        Self::MergeFolders,
         Self::AddToArchive,
         Self::RemoveFromArchive,
         Self::NewFolder,
         #[cfg(target_os = "macos")]
         Self::NewFile,
         #[cfg(target_os = "macos")]
+        Self::ProjectTemplates,
+        #[cfg(target_os = "macos")]
         Self::CreateLink,
         Self::Trash,
         Self::CopyToPane,
         #[cfg(target_os = "macos")]
         Self::CompatibleNames,
+        #[cfg(target_os = "macos")]
+        Self::PhotoSets,
+        #[cfg(target_os = "macos")]
+        Self::CardImport,
+        #[cfg(target_os = "macos")]
+        Self::DocumentCheck,
+        #[cfg(target_os = "macos")]
+        Self::CopyToMany,
+        #[cfg(target_os = "macos")]
+        Self::Distribute,
         Self::MoveToPane,
         Self::FocusToolbar,
+        Self::Settings,
         Self::Palette,
         #[cfg(target_os = "macos")]
         Self::Help,
@@ -206,9 +284,21 @@ impl Command {
             #[cfg(target_os = "macos")]
             Self::FileShelf => text!("Полка файлов"),
             #[cfg(target_os = "macos")]
+            Self::Activity => text!("Лента активности"),
+            #[cfg(target_os = "macos")]
+            Self::MenuBar => text!("Показать или скрыть значок в строке меню"),
+            #[cfg(target_os = "macos")]
             Self::AddToShelf => text!("Добавить на полку"),
             #[cfg(target_os = "macos")]
+            Self::ShareItems => text!("Поделиться или AirDrop"),
+            #[cfg(target_os = "macos")]
             Self::PasteAsFile => text!("Вставить как файл"),
+            #[cfg(target_os = "macos")]
+            Self::FollowLog => text!("Живой просмотр журнала"),
+            #[cfg(target_os = "macos")]
+            Self::GitFileHistory => text!("История файла Git"),
+            #[cfg(target_os = "macos")]
+            Self::CompareGit => text!("Сравнить ветки Git"),
             Self::OtherPane => text!("Переключить панель"),
             Self::Preview => text!("Панель сведений"),
             Self::QuickLook => text!("Быстрый просмотр"),
@@ -226,6 +316,14 @@ impl Command {
             Self::CreateArchive => text!("Создать архив"),
             Self::ExtractArchive => text!("Распаковать выбранное"),
             Self::VerifyArchive => text!("Проверить архив"),
+            #[cfg(target_os = "macos")]
+            Self::ExportImages => text!("Конвертация изображений"),
+            #[cfg(target_os = "macos")]
+            Self::SimilarImages => text!("Похожие фотографии"),
+            #[cfg(target_os = "macos")]
+            Self::CompareImages => text!("Сравнить изображения"),
+            #[cfg(target_os = "macos")]
+            Self::PrivateImages => text!("Копии без метаданных"),
             Self::CreateChecksumManifest => text!("Создать манифест SHA-256"),
             Self::VerifyChecksumManifest => text!("Проверить манифест SHA-256"),
             Self::CompareFolders => text!("Сравнить папки"),
@@ -244,19 +342,38 @@ impl Command {
             Self::Collections => text!("Теги и коллекции"),
             #[cfg(target_os = "macos")]
             Self::SyncFolders => text!("План синхронизации папок"),
+            #[cfg(target_os = "macos")]
+            Self::BuildPdf => text!("Конструктор PDF"),
+            #[cfg(target_os = "macos")]
+            Self::CompareServers => text!("Сравнить серверы"),
+            #[cfg(target_os = "macos")]
+            Self::MergeFolders => text!("Объединить папки"),
             Self::AddToArchive => text!("Добавить в архив"),
             Self::RemoveFromArchive => text!("Удалить из архива"),
             Self::NewFolder => text!("Создать папку"),
             #[cfg(target_os = "macos")]
             Self::NewFile => text!("Новый файл"),
             #[cfg(target_os = "macos")]
+            Self::ProjectTemplates => text!("Шаблоны проектов"),
+            #[cfg(target_os = "macos")]
             Self::CreateLink => text!("Создать ссылку"),
             Self::Trash => text!("В корзину с подтверждением"),
             Self::CopyToPane => text!("Копировать в соседнюю панель"),
             #[cfg(target_os = "macos")]
             Self::CompatibleNames => text!("Перенос с совместимыми именами"),
+            #[cfg(target_os = "macos")]
+            Self::PhotoSets => text!("Комплекты фотографий…"),
+            #[cfg(target_os = "macos")]
+            Self::CardImport => text!("Импорт с карты памяти…"),
+            #[cfg(target_os = "macos")]
+            Self::DocumentCheck => text!("Комплект документов…"),
+            #[cfg(target_os = "macos")]
+            Self::CopyToMany => text!("Копировать в несколько папок…"),
+            #[cfg(target_os = "macos")]
+            Self::Distribute => text!("Распределить по дискам…"),
             Self::MoveToPane => text!("Переместить в соседнюю панель"),
             Self::FocusToolbar => text!("Фокус на панели инструментов"),
+            Self::Settings => text!("Настройки…"),
             Self::Palette => text!("Палитра команд"),
             #[cfg(target_os = "macos")]
             Self::Help => text!("Справка…"),
@@ -280,6 +397,7 @@ impl Command {
                 | Self::Filter
                 | Self::Search
                 | Self::FocusToolbar
+                | Self::Settings
                 | Self::Palette
                 | Self::FolderJump
         ) && Profile::Default.chord(self) == Some(chord)
@@ -337,15 +455,24 @@ impl Profile {
             NewFolder => (CMD_SHIFT, Key::N),
             Trash => (Modifiers::NONE, Key::Delete),
             FocusToolbar => (Modifiers::NONE, Key::F10),
+            Settings => (Modifiers::COMMAND, Key::Comma),
             Palette => (CMD_SHIFT, Key::P),
+            #[cfg(target_os = "macos")]
+            ExportImages | PrivateImages => return None,
+            #[cfg(target_os = "macos")]
+            CompareImages => return None,
+            #[cfg(target_os = "macos")]
+            SimilarImages => return None,
             #[cfg(target_os = "macos")]
             FlatFiles => return None,
             FolderJump => (CMD_SHIFT, Key::J),
             #[cfg(target_os = "macos")]
-            OpenLinkedZsh | CustomActions | SyncFolders | CreateLink | FindDuplicates
-            | DiskUsage | ProjectCleanup | Collections | NewFile | PasteAsFile
-            | CompatibleNames | MountedVolumes | Help | LinkNavigation | FileShelf | AddToShelf
-            | TabGroups => return None,
+            OpenLinkedZsh | CustomActions | SyncFolders | BuildPdf | CompareServers
+            | MergeFolders | CreateLink | FindDuplicates | DiskUsage | ProjectCleanup
+            | Collections | NewFile | ProjectTemplates | PasteAsFile | FollowLog
+            | GitFileHistory | CompareGit | CompatibleNames | PhotoSets | CardImport
+            | DocumentCheck | CopyToMany | Distribute | MountedVolumes | Help | LinkNavigation
+            | FileShelf | Activity | MenuBar | AddToShelf | ShareItems | TabGroups => return None,
             Preview
             | EditInZed
             | OpenTerminal
@@ -433,10 +560,11 @@ impl Shortcuts {
         Ok(())
     }
 
-    pub fn validate(&mut self) {
-        // Keep explicit bindings saved before these default shortcuts existed.
+    // Keep explicit bindings saved before these default shortcuts existed.
+    pub(crate) fn migrate_defaults(&mut self) {
         for command in [
             Command::FocusToolbar,
+            Command::Settings,
             Command::Palette,
             Command::FolderJump,
             Command::ReopenTab,
@@ -451,6 +579,10 @@ impl Shortcuts {
                 self.overrides.insert(command, None);
             }
         }
+    }
+
+    pub fn validate(&mut self) {
+        self.migrate_defaults();
         // Reject inconsistent saved overrides without discarding other app settings.
         for command in Command::ALL {
             if let Some(chord) = self.overrides.get(&command).copied().flatten()
@@ -472,7 +604,14 @@ impl Shortcuts {
         self.chord(command)
             .into_iter()
             .chain(self.alternate(command))
-            .map(|chord| ctx.format_shortcut(&chord))
+            .map(|chord| {
+                let formatted = ctx.format_shortcut(&chord);
+                if chord.logical_key == Key::Comma {
+                    formatted.replace("Comma", ",")
+                } else {
+                    formatted
+                }
+            })
             .collect::<Vec<_>>()
             .join(" / ")
     }
@@ -903,6 +1042,7 @@ mod tests {
         let custom = chord(Key::F9, Modifiers::NONE);
         for profile in [Profile::Default, Profile::Commander] {
             for (default, command) in [
+                (chord(Key::Comma, Modifiers::COMMAND), Command::Settings),
                 (chord(Key::P, CMD_SHIFT), Command::Palette),
                 (chord(Key::J, CMD_SHIFT), Command::FolderJump),
                 (chord(Key::T, CMD_SHIFT), Command::ReopenTab),

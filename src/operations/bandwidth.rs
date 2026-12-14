@@ -6,6 +6,11 @@ use std::time::{Duration, Instant};
 #[serde(default)]
 pub(crate) struct TransferLimits {
     pub global_kib: u32,
+    #[cfg(target_os = "macos")]
+    pub sequential: bool,
+    #[cfg(target_os = "macos")]
+    #[serde(skip)]
+    pub paired: bool,
     connections: Vec<ConnectionLimit>,
 }
 
@@ -65,7 +70,10 @@ impl TransferLimits {
     }
 
     fn effective_rate(&self, connections: impl IntoIterator<Item = u64>) -> u64 {
-        std::iter::once(u64::from(self.global_kib) * 1024)
+        let global = u64::from(self.global_kib) * 1024;
+        #[cfg(target_os = "macos")]
+        let global = if self.paired { global / 2 } else { global };
+        std::iter::once(global)
             .chain(connections)
             .filter(|&rate| rate != 0)
             .min()
@@ -110,6 +118,24 @@ impl Pacer {
     pub fn spend(&mut self, bytes: u64) {
         self.credit = (self.credit - bytes as f64).max(0.0);
     }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn parallel_global_limit_splits_even_the_minimum_and_never_persists_runtime_state() {
+    let mut limits = TransferLimits {
+        global_kib: 1,
+        paired: true,
+        sequential: true,
+        ..Default::default()
+    };
+    assert_eq!(limits.copy_rate([None, None]), 512);
+    let restored: TransferLimits = ron::from_str(&ron::to_string(&limits).unwrap()).unwrap();
+    assert!(restored.sequential);
+    assert!(!restored.paired);
+    assert_eq!(restored.copy_rate([None, None]), 1024);
+    limits.global_kib = 0;
+    assert_eq!(limits.copy_rate([None, None]), 0);
 }
 
 #[cfg(test)]

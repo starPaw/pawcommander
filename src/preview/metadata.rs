@@ -30,6 +30,12 @@ pub(super) struct Exif {
     focal_length: Option<f64>,
 }
 
+pub(crate) fn import_fields(bytes: &[u8]) -> (Option<String>, Option<String>) {
+    Exif::read(bytes)
+        .map(|exif| (exif.taken, exif.camera))
+        .unwrap_or_default()
+}
+
 impl Exif {
     pub(super) fn read(bytes: &[u8]) -> Option<Box<Self>> {
         let mut native = NativeExif {

@@ -42,6 +42,8 @@ struct Attempt {
 
 #[derive(Clone)]
 pub(crate) struct RetryTransfer {
+    #[cfg(target_os = "macos")]
+    pub(crate) placement: Option<Arc<super::placement::Guard>>,
     pub kind: TransferKind,
     pub destination: Location,
     sources: Vec<Source>,
@@ -51,6 +53,25 @@ pub(crate) struct RetryTransfer {
 }
 
 impl RetryTransfer {
+    /// Capture the evidence before the user commits a multi-destination copy.
+    /// This also makes a failure before transfer_plan retryable for that job.
+    #[cfg(target_os = "macos")]
+    pub(super) fn reviewed_copy(
+        destination: Location,
+        items: &[TransferItem],
+        cancel: &Cancellation,
+    ) -> Result<Self, TransferError> {
+        let mut job = Self::new(TransferKind::Copy, destination);
+        job.prepare(items, cancel)?;
+        if items.is_empty() || job.sources.len() != items.len() || job.indices.len() != items.len()
+        {
+            return Err(RetryProblem::RequestChanged.at(&job.destination));
+        }
+        job.checking = true;
+        job.verify_target()?;
+        Ok(job)
+    }
+
     pub fn new(kind: TransferKind, destination: Location) -> Self {
         Self {
             kind,
@@ -59,6 +80,8 @@ impl RetryTransfer {
             indices: HashMap::new(),
             target: None,
             checking: false,
+            #[cfg(target_os = "macos")]
+            placement: None,
         }
     }
 
@@ -74,7 +97,10 @@ impl RetryTransfer {
     }
 
     pub fn weight(&self) -> usize {
-        self.sources.iter().fold(self.len(), |weight, source| {
+        let weight = self.len();
+        #[cfg(target_os = "macos")]
+        let weight = weight.saturating_add(self.placement.as_ref().map_or(0, |guard| guard.len()));
+        self.sources.iter().fold(weight, |weight, source| {
             weight.saturating_add(
                 source
                     .attempt

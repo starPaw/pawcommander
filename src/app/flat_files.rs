@@ -255,6 +255,7 @@ impl PawCommander {
                     Some(
                         Command::FlatFiles
                             | Command::Palette
+                            | Command::Settings
                             | Command::OtherPane
                             | Command::Refresh
                             | Command::CopyToPane

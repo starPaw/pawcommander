@@ -1,6 +1,7 @@
 //! Folder synchronization from reviewed, revalidated snapshots.
 mod apply;
 mod exclusions;
+pub(crate) mod merge;
 mod two_way;
 
 pub(crate) use exclusions::Exclusions;

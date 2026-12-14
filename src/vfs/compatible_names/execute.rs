@@ -43,7 +43,17 @@ impl Plan {
                 .map(|root| (root.item.original.clone(), Some(root.item.target.display()))),
         );
         let mut summary = TransferSummary::default();
-        if let Err(error) = self.verify(&cancel) {
+        let protection = if self.kind == TransferKind::Move {
+            progress.authorize(self.roots.iter().map(|root| {
+                crate::vfs::protection::Change::Move(
+                    root.item.original.clone(),
+                    root.item.target.clone(),
+                )
+            }))
+        } else {
+            Ok(())
+        };
+        if let Err(error) = protection.and_then(|()| self.verify(&cancel)) {
             summary.preparing = true;
             summary.remaining = self
                 .roots

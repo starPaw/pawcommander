@@ -7,6 +7,8 @@ mod archive_extract;
 #[cfg(target_os = "macos")]
 mod archive_smb;
 mod batch_rename;
+#[cfg(target_os = "macos")]
+pub(crate) mod card_import;
 mod checksum;
 #[cfg(target_os = "macos")]
 pub(crate) mod collections;
@@ -17,6 +19,8 @@ mod conflict_batch;
 mod copy_metadata;
 mod cross_move;
 #[cfg(target_os = "macos")]
+pub(crate) mod document_check;
+#[cfg(target_os = "macos")]
 pub(crate) mod duplicates;
 #[cfg(target_os = "macos")]
 mod external_editor;
@@ -24,20 +28,40 @@ mod file_compare;
 #[cfg(target_os = "macos")]
 pub(crate) mod file_templates;
 #[cfg(target_os = "macos")]
+pub(crate) mod folder_rules;
+#[cfg(target_os = "macos")]
 mod guarded_directory;
+#[cfg(target_os = "macos")]
+pub(crate) mod image_exports;
 mod listing;
 mod location;
+#[cfg(target_os = "macos")]
+pub(crate) mod multi_copy;
 mod mutations;
 mod permissions;
+#[cfg(target_os = "macos")]
+pub(crate) mod photo_sets;
+#[cfg(target_os = "macos")]
+pub(crate) mod placement;
 mod preview;
 #[cfg(target_os = "macos")]
 pub(crate) mod project_cleanup;
+#[cfg(target_os = "macos")]
+pub(crate) mod project_templates;
+#[cfg(target_os = "macos")]
+pub(crate) mod protection;
+#[cfg(target_os = "macos")]
+pub(crate) mod queue;
 mod read_scope;
 #[cfg(target_os = "macos")]
 pub(crate) mod resume_copy;
 mod retry;
 pub(crate) mod search;
+#[cfg(target_os = "macos")]
+pub(crate) mod server_compare;
 mod sftp;
+#[cfg(target_os = "macos")]
+pub(crate) mod sftp_access;
 #[cfg(target_os = "macos")]
 mod sftp_properties;
 #[cfg(target_os = "macos")]
@@ -45,10 +69,14 @@ mod smb_output;
 mod staged_file;
 #[cfg(target_os = "macos")]
 mod sync;
+#[cfg(target_os = "macos")]
+pub(crate) mod sync_event;
 mod transfer;
 mod undo;
 #[cfg(target_os = "macos")]
 pub(crate) mod usage;
+#[cfg(target_os = "macos")]
+pub(crate) mod versions;
 
 use std::fmt;
 
@@ -62,7 +90,7 @@ pub(crate) use checksum::{
 };
 pub(crate) use compare::{compare_folders, Comparison, ComparisonMode, ComparisonStatus};
 #[cfg(target_os = "macos")]
-pub(crate) use external_editor::{RemoteEdit, SaveOutcome as RemoteEditSaveOutcome};
+pub(crate) use external_editor::{offline_sftp, RemoteEdit, SaveOutcome as RemoteEditSaveOutcome};
 pub(crate) use file_compare::{
     compare_files, DiffKind, DiffRow, FileComparison, FileDifference, TextDifference,
 };
@@ -77,10 +105,10 @@ pub use mutations::{create_directory, trash_entries_with_progress};
 #[cfg(test)]
 pub use mutations::{rename_entry, trash_entries};
 pub(crate) use permissions::{ModeRule, PermissionsPreview, PermissionsReport};
-#[cfg(target_os = "macos")]
-pub(crate) use preview::cache_media_preview;
 pub(crate) use preview::open_preview_stream;
 pub(crate) use preview::preview_data;
+#[cfg(target_os = "macos")]
+pub(crate) use preview::{cache_media_preview, open_log_stream};
 pub(crate) use retry::{
     InspectionBlocker, InspectionFinding, InspectionReport, InspectionRole, RetryTransfer,
 };
@@ -95,6 +123,8 @@ pub(crate) use sftp::{
 #[cfg(target_os = "macos")]
 pub(crate) use sftp_properties::{visit_properties, PropertyEvent};
 #[cfg(target_os = "macos")]
+pub(crate) use sync::merge;
+#[cfg(target_os = "macos")]
 pub(crate) use sync::{Exclusions, Reconcile, ReconcileConflict, TwoWayPlan};
 #[cfg(target_os = "macos")]
 pub(crate) use sync::{SyncChange, SyncPlan, SyncReport};
@@ -104,7 +134,9 @@ pub use transfer::transfer_with_conflicts;
 #[cfg(target_os = "macos")]
 pub(crate) use transfer::{copy_sftp_for_drop, DropDelivery, PromiseKind};
 #[cfg(target_os = "macos")]
-pub(crate) use transfer::{with_open_file_staging, FILE_STAGING_PAYLOAD};
+pub(crate) use transfer::{
+    with_open_file_staging, with_preserved_empty_staging, FILE_STAGING_PAYLOAD,
+};
 pub(crate) use undo::{rename_with_undo, UndoBatch, UndoOutcome};
 
 #[derive(Debug, Default)]

@@ -110,6 +110,7 @@ pub(super) fn menu(
     tab: u64,
     location: &Location,
     current: Option<Environment>,
+    access: &crate::vfs::sftp_access::Access,
     actions: &mut Vec<Action>,
 ) {
     let Some(endpoint) = location.sftp_endpoint() else {
@@ -168,12 +169,16 @@ pub(super) fn menu(
                     ui.close();
                 }
             }
+            super::sftp_access::menu(ui, endpoint, access, actions);
         });
     response.on_hover_text(if current.is_some() {
         format!("{caption} · {label}")
     } else {
         caption.into()
     });
+    if access.restricted(endpoint) {
+        super::sftp_access::badge(ui, compact);
+    }
 }
 
 #[cfg(test)]
@@ -274,6 +279,7 @@ mod tests {
                                     index as u64,
                                     &location,
                                     Some(environment),
+                                    &Default::default(),
                                     &mut Vec::new(),
                                 );
                             }

@@ -17,7 +17,7 @@ use crate::{
             open_bound_staging, open_staging, retained, uncertain_directory, Directory,
         },
         read_scope::ReadScope,
-        sftp::remote,
+        sftp::write_channel,
         staged_file::StagedFile,
         transfer::{
             canonical, with_open_sync_staging, with_preserved_staging, with_tracked_staging,
@@ -48,8 +48,9 @@ impl SyncPlan {
         };
         execution.plan_history(progress);
         let mut completed = 0;
-        let result = self
-            .revalidate(progress)
+        let result = execution
+            .authorize(progress)
+            .and_then(|()| self.revalidate(progress))
             .and_then(|scopes| execution.apply_groups(&scopes, progress, &mut completed, None));
         finish(result, completed, progress)
     }
@@ -75,6 +76,21 @@ pub(super) struct Execution<'a> {
 }
 
 impl Execution<'_> {
+    pub(super) fn authorize(&self, progress: &Progress) -> Result<(), TransferError> {
+        use crate::vfs::protection::Change;
+        for row in self.rows {
+            crate::vfs::sftp::require_write(&self.observed[row.destination].root)?;
+        }
+        progress.authorize(self.rows.iter().filter_map(|row| {
+            let path = self.observed[row.destination].root.join(&row.path);
+            match row.change {
+                SyncChange::Delete => Some(Change::Delete(path)),
+                SyncChange::Replace => Some(Change::Replace(path)),
+                SyncChange::Copy => None,
+            }
+        }))
+    }
+
     pub(super) fn plan_history(&self, progress: &mut Progress) {
         progress
             .results
@@ -290,6 +306,11 @@ impl Execution<'_> {
                 if let Some(source) = &deletion_source {
                     source.verify_absent(name)?;
                 }
+                let mut version = if row.change == SyncChange::Replace {
+                    crate::vfs::versions::before_replace(&target)?
+                } else {
+                    None
+                };
                 let backup_folder = staging.join("previous");
                 let backup_scope = if let Some(mount) = destination_mount {
                     let backup = stage.exclusive_directory(OsStr::new("previous"))?;
@@ -331,6 +352,12 @@ impl Execution<'_> {
                     parent.verify()?;
                     backup.verify()?;
                     cancel.check()?;
+                    if let Some(version) = &mut version {
+                        version.verify(&backup.location.join(name))?;
+                        parent.verify()?;
+                        backup.verify()?;
+                        cancel.check()?;
+                    }
                     if row.change == SyncChange::Replace {
                         stage.verify()?;
                         stage.rename(incoming.as_os_str(), &parent, name)?;
@@ -463,7 +490,7 @@ fn make_directory(location: &Location) -> Result<(), TransferError> {
             .create(path)
             .map_err(|error| MutationError::local(path, LocalPathAction::CreateDirectory, error))?;
     } else {
-        remote(location)?
+        write_channel(location)?
             .mkdir(location.path(), 0o700)
             .map_err(|source| MutationError::CreateSftp {
                 destination: location.clone(),
@@ -545,7 +572,7 @@ fn stage_source(
                         AccessError::new(&target, AccessAction::CreateLink, error)
                     })?;
                 } else {
-                    remote(&target)?
+                    write_channel(&target)?
                         .symlink(Path::new(link), target.path())
                         .map_err(|error| {
                             AccessError::new(&target, AccessAction::CreateLink, error)

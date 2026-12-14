@@ -610,6 +610,12 @@ impl ProgressView {
 #[derive(Default)]
 pub(crate) struct Progress {
     #[cfg(target_os = "macos")]
+    pub(crate) saved_queue: Option<crate::vfs::queue::Ticket>,
+    #[cfg(target_os = "macos")]
+    pub activity: crate::app::activity::Writer,
+    #[cfg(target_os = "macos")]
+    pub(crate) protection: Option<crate::vfs::protection::Gate>,
+    #[cfg(target_os = "macos")]
     pub resume_directory: Option<PathBuf>,
     #[cfg(target_os = "macos")]
     pub partial_copy_retained: bool,
@@ -870,7 +876,19 @@ impl Progress {
         input: &mut impl Read,
     ) -> io::Result<()> {
         let actual = self.hash_file_with(path, expected, input, true)?;
-        verify_hash(target, expected, source_hash, actual)
+        verify_hash(target, expected, source_hash, actual)?;
+        #[cfg(target_os = "macos")]
+        self.record_verified_file();
+        Ok(())
+    }
+
+    /// Count a complete staged file once, excluding prefix checks, input
+    /// snapshots and the post-publication checks performed by moves.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn record_verified_file(&mut self) {
+        if let Some(checked) = &mut self.results.checked_files {
+            *checked = checked.saturating_add(1);
+        }
     }
 
     /// The published target is being checked while the source is quarantined.

@@ -18,6 +18,7 @@ type ApplicationReporter<T> = Box<dyn FnOnce(T) + Send>;
 
 #[cfg(target_os = "macos")]
 pub(super) struct SystemOpenJob {
+    activity: super::activity::Writer,
     mode: system_open::Mode,
     path: PathBuf,
     source: Option<Location>,
@@ -45,6 +46,8 @@ pub(super) enum ApplicationJob {
     #[cfg(target_os = "macos")]
     Zed {
         path: Location,
+        document: bool,
+        activity: super::activity::Writer,
         result: mpsc::Receiver<Result<crate::zed::OpenRequest, crate::zed::OpenError>>,
     },
     #[cfg(target_os = "macos")]
@@ -80,7 +83,7 @@ impl ApplicationJob {
                     .map_err(|error| terminal::open_error(folder, &error))
             }
             #[cfg(target_os = "macos")]
-            Self::Zed { path, result } => {
+            Self::Zed { path, result, .. } => {
                 use crate::i18n::zed;
                 application_result(result, || crate::zed::OpenError::WorkerStopped)?
                     .map(|request| zed::open_request(request).into())
@@ -162,9 +165,15 @@ pub(super) enum Action {
     Open(usize, Location),
     OpenInZed(usize, Location),
     #[cfg(target_os = "macos")]
+    FollowLog(usize, Location, egui::Id),
+    #[cfg(target_os = "macos")]
+    GitFileHistory(usize, Location, egui::Id),
+    #[cfg(target_os = "macos")]
     OpenLinkedZsh(usize),
     OpenTerminal(Location),
     OpenEmbeddedTerminal(Location),
+    #[cfg(target_os = "macos")]
+    SetSftpReadOnly(crate::vfs::sftp_access::Account, bool),
     #[cfg(target_os = "macos")]
     SetSftpEnvironment(
         super::sftp_environments::Route,
@@ -178,6 +187,8 @@ pub(super) enum Action {
     OpenExternalEditor(Location),
     #[cfg(target_os = "macos")]
     ConfigureExternalEditors,
+    #[cfg(target_os = "macos")]
+    OfflineSftp,
     Back,
     Forward,
     History(usize, isize),
@@ -203,6 +214,16 @@ pub(super) enum Action {
     CreateArchive,
     ExtractArchive,
     VerifyArchive,
+    #[cfg(target_os = "macos")]
+    ExportImages,
+    #[cfg(target_os = "macos")]
+    CompareImages,
+    #[cfg(target_os = "macos")]
+    SimilarImages,
+    #[cfg(target_os = "macos")]
+    PrivateImages,
+    #[cfg(target_os = "macos")]
+    SearchArchives,
     CreateChecksumManifest,
     VerifyChecksumManifest,
     CompareFolders(Option<egui::Id>),
@@ -216,19 +237,41 @@ pub(super) enum Action {
     #[cfg(target_os = "macos")]
     MountedVolumes,
     #[cfg(target_os = "macos")]
+    TimeMachine,
+    #[cfg(target_os = "macos")]
     OfflineCatalog,
     #[cfg(target_os = "macos")]
     FolderSnapshots,
     #[cfg(target_os = "macos")]
+    FolderRules,
+    #[cfg(target_os = "macos")]
+    FileMacros,
+    #[cfg(target_os = "macos")]
+    SyncEvents,
+    #[cfg(target_os = "macos")]
     Collections(Option<egui::Id>),
     #[cfg(target_os = "macos")]
+    FinderTags(Location),
+    #[cfg(target_os = "macos")]
     SyncFolders(Option<egui::Id>),
+    #[cfg(target_os = "macos")]
+    MergeFolders(Option<egui::Id>),
     AddToArchive,
     RemoveFromArchive,
     Trash,
     Transfer(TransferKind),
     #[cfg(target_os = "macos")]
     CompatibleNames(Option<egui::Id>),
+    #[cfg(target_os = "macos")]
+    PhotoSets(Option<egui::Id>),
+    #[cfg(target_os = "macos")]
+    CardImport(Option<egui::Id>),
+    #[cfg(target_os = "macos")]
+    DocumentCheck(Option<egui::Id>),
+    #[cfg(target_os = "macos")]
+    CopyToMany(Option<egui::Id>),
+    #[cfg(target_os = "macos")]
+    Distribute,
     Bookmark,
     SaveWorkspace,
     #[cfg(target_os = "macos")]
@@ -338,6 +381,10 @@ impl PawCommander {
 
     pub(super) fn open_in_zed(&mut self, path: Location, text_only: bool, ctx: &egui::Context) {
         use crate::{i18n, zed};
+        #[cfg(target_os = "macos")]
+        if self.block_sftp_launch(&path) {
+            return;
+        }
 
         if self.application_job.is_some() {
             return;
@@ -352,7 +399,18 @@ impl PawCommander {
             let target = path.clone();
             match spawn_application(ctx, move |report| report(zed::open(&target, text_only))) {
                 Ok(result) => {
-                    self.application_job = Some(ApplicationJob::Zed { path, result });
+                    let document = path.local().is_some()
+                        && self
+                            .tab()
+                            .entries
+                            .iter()
+                            .any(|e| e.path == path && !e.is_dir);
+                    self.application_job = Some(ApplicationJob::Zed {
+                        document,
+                        path,
+                        result,
+                        activity: self.activity.writer(),
+                    });
                     self.notice = Some((status.into(), false));
                 }
                 Err(error) => {
@@ -438,6 +496,7 @@ impl PawCommander {
         let target = path.clone();
         match spawn_application(ctx, move |report| report(mode.handoff(&target))) {
             Ok(result) => self.system_open_jobs.push(SystemOpenJob {
+                activity: self.activity.writer(),
                 mode,
                 path,
                 source,
@@ -469,6 +528,8 @@ impl PawCommander {
                     &error,
                 );
                 append_system_open_error(notice, message);
+            } else if matches!(job.mode, system_open::Mode::Open) && job.source.is_none() {
+                job.activity.opened(&job.path);
             }
             false
         });
@@ -688,6 +749,14 @@ impl PawCommander {
                     self.workspaces.remove(index);
                 }
             }
+            #[cfg(target_os = "macos")]
+            Action::GitFileHistory(pane, path, focus) => {
+                self.open_git_history(pane, path, Some(focus), ctx)
+            }
+            #[cfg(target_os = "macos")]
+            Action::FollowLog(pane, path, focus) => {
+                self.open_live_log(pane, path, Some(focus), ctx)
+            }
             Action::OpenInZed(i, path) => {
                 self.active = i;
                 self.open_in_zed(path, false, ctx);
@@ -696,6 +765,8 @@ impl PawCommander {
             Action::OpenExternalEditor(path) => self.open_external_editor(path, ctx),
             #[cfg(target_os = "macos")]
             Action::ConfigureExternalEditors => self.configure_external_editors(ctx),
+            #[cfg(target_os = "macos")]
+            Action::OfflineSftp => self.open_offline_sftp(ctx),
             #[cfg(target_os = "macos")]
             Action::OpenLinkedZsh(pane) => self.open_linked_zsh(pane, ctx),
             Action::OpenTerminal(folder) => {
@@ -715,6 +786,10 @@ impl PawCommander {
             }
             #[cfg(target_os = "macos")]
             Action::CustomActions => self.open_custom_action_preview(ctx),
+            #[cfg(target_os = "macos")]
+            Action::SetSftpReadOnly(account, read_only) => {
+                self.change_sftp_access(account, read_only, ctx);
+            }
             #[cfg(target_os = "macos")]
             Action::SetSftpEnvironment(route, environment) => {
                 self.settings.sftp_environments.set(route, environment);
@@ -788,11 +863,29 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             Action::CompatibleNames(return_focus) => self.open_compatible_names(return_focus, ctx),
             #[cfg(target_os = "macos")]
+            Action::PhotoSets(focus) => self.open_photo_sets(focus, ctx),
+            #[cfg(target_os = "macos")]
+            Action::CardImport(focus) => self.open_card_import(focus, ctx),
+            #[cfg(target_os = "macos")]
+            Action::DocumentCheck(focus) => self.open_document_check(focus, ctx),
+            #[cfg(target_os = "macos")]
+            Action::CopyToMany(focus) => self.open_multi_copy(focus, ctx),
+            #[cfg(target_os = "macos")]
+            Action::Distribute => self.open_copy_destinations(None, ctx, true),
+            #[cfg(target_os = "macos")]
             Action::MountedVolumes => self.open_volumes(ctx),
+            #[cfg(target_os = "macos")]
+            Action::TimeMachine => self.open_time_machine(ctx),
             #[cfg(target_os = "macos")]
             Action::OfflineCatalog => self.open_offline_catalog(ctx),
             #[cfg(target_os = "macos")]
             Action::FolderSnapshots => self.open_folder_snapshots(ctx),
+            #[cfg(target_os = "macos")]
+            Action::FolderRules => self.open_folder_rules(ctx),
+            #[cfg(target_os = "macos")]
+            Action::FileMacros => self.open_file_macros(ctx),
+            #[cfg(target_os = "macos")]
+            Action::SyncEvents => self.open_sync_events(ctx),
             Action::Paste(move_here) if self.drop_enabled() => self.paste_files(move_here, ctx),
             Action::Transfer(kind) if !self.conflict_open() && self.settings.split => {
                 let sources = self.selected();
@@ -922,7 +1015,21 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             Action::Collections(return_focus) => self.open_collections(return_focus, ctx),
             #[cfg(target_os = "macos")]
+            Action::SimilarImages => self.open_similar_images(ctx),
+            #[cfg(target_os = "macos")]
+            Action::CompareImages => self.open_image_compare(ctx),
+            #[cfg(target_os = "macos")]
+            Action::ExportImages => self.open_image_export(ctx, false),
+            #[cfg(target_os = "macos")]
+            Action::PrivateImages => self.open_image_export(ctx, true),
+            #[cfg(target_os = "macos")]
+            Action::SearchArchives => self.open_archive_search(ctx, None),
+            #[cfg(target_os = "macos")]
+            Action::FinderTags(path) => self.open_finder_tags(path, ctx),
+            #[cfg(target_os = "macos")]
             Action::SyncFolders(return_focus) => self.open_folder_sync(return_focus, ctx),
+            #[cfg(target_os = "macos")]
+            Action::MergeFolders(return_focus) => self.open_folder_merge(return_focus, ctx),
             Action::Trash if !self.conflict_open() => {
                 let paths = self.selected();
                 if !paths.is_empty() {
@@ -1022,6 +1129,9 @@ impl PawCommander {
 
     #[cfg(target_os = "macos")]
     fn open_terminal(&mut self, folder: Location, ctx: &egui::Context) {
+        if self.block_sftp_launch(&folder) {
+            return;
+        }
         use crate::terminal::{open, OpenError};
 
         if self.application_job.is_some() {
@@ -1073,6 +1183,9 @@ impl PawCommander {
 
     #[cfg(target_os = "macos")]
     fn open_embedded_terminal(&mut self, folder: Location, ctx: &egui::Context) {
+        if self.block_sftp_launch(&folder) {
+            return;
+        }
         if let Some(terminal) = self
             .embedded_terminal
             .as_mut()
@@ -1156,6 +1269,8 @@ impl PawCommander {
             } else {
                 Dialog::BatchRename(Box::new(super::batch_rename::BatchRenameDialog::new(
                     selected,
+                    #[cfg(target_os = "macos")]
+                    self.settings.sftp_access.blocks(&self.tab().path),
                 )))
             });
             self.dialog_focus = true;
@@ -1434,8 +1549,11 @@ impl PawCommander {
                 ) || (matches!(action, Action::Shortcut(Command::VerifyArchive))
                     && !tab.path.is_archive());
             #[cfg(target_os = "macos")]
-            let acts_on_selection =
-                acts_on_selection || matches!(action, Action::Shortcut(Command::AddToShelf));
+            let acts_on_selection = acts_on_selection
+                || matches!(
+                    action,
+                    Action::Shortcut(Command::AddToShelf | Command::BuildPdf | Command::ShareItems)
+                );
             if acts_on_selection
                 && !tab
                     .cursor

@@ -39,7 +39,8 @@ pub(super) fn workspace_card(colors: Palette) -> egui::Frame {
         .stroke(Stroke::new(1.0, workspace_border(colors)))
 }
 
-pub(super) fn sort_controls(ui: &mut egui::Ui, order: FileOrder, mut choose: impl FnMut(Sort)) {
+pub(super) fn sort_controls(ui: &mut egui::Ui, order: FileOrder) -> Option<Sort> {
+    let mut choice = None;
     for (sort, column) in [
         (Sort::Name, Column::Name),
         (Sort::Size, Column::Size),
@@ -47,18 +48,33 @@ pub(super) fn sort_controls(ui: &mut egui::Ui, order: FileOrder, mut choose: imp
     ] {
         let label = column.label();
         let selected = order.key == sort;
-        let title = if selected {
-            format!("{label} {}", if order.descending { "↓" } else { "↑" })
+        let response = if selected {
+            let arrow = egui::Atom::paint(Vec2::splat(13.0), |ui, args| {
+                let icon = if order.descending {
+                    icons::Icon::ChevronDown
+                } else {
+                    icons::Icon::ChevronUp
+                };
+                icons::paint(ui, args.rect, icon, ui.visuals().text_color());
+            });
+            let item = ui.selectable_label(true, (label, arrow));
+            ui.ctx().accesskit_node_builder(item.id, |node| {
+                node.set_sort_direction(if order.descending {
+                    egui::accesskit::SortDirection::Descending
+                } else {
+                    egui::accesskit::SortDirection::Ascending
+                });
+            });
+            item
         } else {
-            label.to_owned()
+            ui.selectable_label(false, label)
         };
-        let response = ui.selectable_label(selected, title);
         paint_focus(ui, &response, 4);
         if response.clicked() {
-            choose(sort);
-            ui.close();
+            choice = Some(sort);
         }
     }
+    choice
 }
 
 pub(super) fn list_header(
@@ -265,6 +281,8 @@ pub(super) fn render_pane(
                 drop_targets,
                 #[cfg(target_os = "macos")]
                 environment,
+                #[cfg(target_os = "macos")]
+                &settings.sftp_access,
             );
             let response = ui
                 .horizontal(|ui| {
@@ -292,12 +310,13 @@ pub(super) fn render_pane(
                     if show_sort {
                         let menu =
                             ui.menu_button("↕", |ui| {
-                                sort_controls(ui, order, |sort| {
+                                if let Some(sort) = sort_controls(ui, order) {
                                     actions.push(tab.folder_view_action(
                                         pane_index,
                                         FolderViewChange::Sort(sort),
                                     ));
-                                });
+                                    ui.close();
+                                }
                             });
                         ui.ctx().accesskit_node_builder(menu.response.id, |node| {
                             node.set_label(sort_label);

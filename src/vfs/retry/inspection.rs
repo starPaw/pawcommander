@@ -136,6 +136,8 @@ impl RetryTransfer {
             return None;
         }
         let mut plan = Self {
+            #[cfg(target_os = "macos")]
+            placement: self.placement.clone(),
             sources,
             indices: Default::default(),
             kind: self.kind,
@@ -146,6 +148,38 @@ impl RetryTransfer {
         plan.reindex();
         Some(plan)
     }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn placement_review_keeps_the_approved_volume_when_retrying_a_subset() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let destinations = ["first", "second"].map(|name| {
+        let path = root.join(name);
+        std::fs::create_dir(&path).unwrap();
+        Location::Local(path)
+    });
+    let sources = ["one", "two", "three"].map(|name| {
+        let path = root.join(name);
+        std::fs::write(&path, name).unwrap();
+        Location::Local(path)
+    });
+    let plan = crate::vfs::placement::build(
+        sources.into(),
+        destinations.into(),
+        &mut Progress::default(),
+    )
+    .unwrap()
+    .plan
+    .unwrap();
+    let job = plan.copies().iter().find(|job| job.len() > 1).unwrap();
+    let subset = job.with_sources(vec![job.sources[0].clone()]).unwrap();
+    assert_eq!(subset.len(), 1);
+    assert!(std::sync::Arc::ptr_eq(
+        job.placement.as_ref().unwrap(),
+        subset.placement.as_ref().unwrap()
+    ));
 }
 
 fn inspect_source(

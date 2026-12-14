@@ -706,6 +706,41 @@ fn check_sftp_editor(local_root: &Location, remote_root: &Location, setstat_deni
         0o700
     );
     fs::write(edit.copy(), b"edited!!").unwrap();
+    {
+        use crate::vfs::protection::{Change, Gate, Root};
+        let rule = Root::capture(directory.clone(), &mut Progress::default()).unwrap();
+        let mut protected = Progress::default();
+        let inbox = Gate::attach(&mut protected, &[rule], false, || {});
+        let responder = std::thread::spawn(move || {
+            let mut denied = Vec::new();
+            for _ in 0..3 {
+                let question = inbox.recv_timeout(Duration::from_secs(10)).unwrap();
+                assert_eq!(question.hits.len(), 1);
+                denied.push(question.hits.into_iter().next().unwrap().change);
+                question.reply.send(false).unwrap();
+            }
+            denied
+        });
+        assert!(matches!(
+            edit.save(&mut protected),
+            Err(TransferError::Cancelled)
+        ));
+        assert!(matches!(
+            crate::vfs::rename_with_undo(&source, "new-name", &mut protected),
+            Err(TransferError::Cancelled)
+        ));
+        let refused =
+            crate::vfs::trash_entries_with_progress(std::slice::from_ref(&source), &mut protected)
+                .unwrap_err();
+        assert!(matches!(refused.error, TransferError::Cancelled));
+        let actions = responder.join().unwrap();
+        assert!(matches!(&actions[0], Change::Replace(path) if path == edit.target()));
+        assert!(matches!(&actions[1], Change::Move(path, _) if path == &source));
+        assert!(matches!(&actions[2], Change::Delete(path) if path == &source));
+        assert_eq!(fs::read(source.path()).unwrap(), b"original");
+        assert_eq!(fs::read(edit.copy()).unwrap(), b"edited!!");
+        assert!(!directory.join("new-name").path().exists());
+    }
     let mut cancelled = Progress::default();
     cancelled.cancellation().request();
     assert!(matches!(
@@ -1669,6 +1704,31 @@ fn openssh_round_trip_and_host_verification() {
     check_sftp_initial_folder(&endpoint, &root);
     #[cfg(target_os = "macos")]
     {
+        use crate::vfs::sync_event::probe as probe_sync_event;
+        // Availability means an existing authenticated connection and a
+        // directory accessible through it. A saved address alone is silent.
+        let original = probe_sync_event(&remote_root).unwrap().unwrap();
+        assert!(probe_sync_event(&remote_root).unwrap().as_ref() == Some(&original));
+        assert!(probe_sync_event(&remote_root.join("missing-event-folder")).is_err());
+        sessions().lock().unwrap().remove(&endpoint);
+        assert!(probe_sync_event(&remote_root).unwrap().is_none());
+        assert!(crate::live_log::read(
+            &remote_root.join("server.log"),
+            &crate::live_log::Cursor::default(),
+            &crate::operations::Cancellation::default(),
+        )
+        .is_err());
+        assert!(!sessions().lock().unwrap().contains_key(&endpoint));
+        let next = connect(&endpoint, "", "test-passphrase", &known).unwrap();
+        sessions()
+            .lock()
+            .unwrap()
+            .insert(endpoint.clone(), next.into());
+        let reconnected = probe_sync_event(&remote_root).unwrap().unwrap();
+        assert!(reconnected != original);
+    }
+    #[cfg(target_os = "macos")]
+    {
         let local = tempfile::tempdir_in(local_root.path()).unwrap();
         let remote = tempfile::tempdir_in(remote_root.path()).unwrap();
         crate::app::exercise_navigation([
@@ -1701,6 +1761,8 @@ fn openssh_round_trip_and_host_verification() {
     check_sftp_access_errors(&remote_root);
     #[cfg(target_os = "macos")]
     check_sftp_preview_errors(&remote_root);
+    #[cfg(target_os = "macos")]
+    crate::vfs::offline_sftp::tests::openssh(&local_root, &remote_root);
     #[cfg(target_os = "macos")]
     check_sftp_editor(
         &local_root,
@@ -2324,6 +2386,354 @@ fn openssh_round_trip_and_host_verification() {
         crate::vfs::file_templates::check_sftp(&remote_root);
         super::super::sync::sync_round_trip(&remote_root);
         super::super::sync::two_way_round_trip(&remote_root);
+        super::super::batch_rename::sftp_table_rename(&remote_root);
     }
     sessions().lock().unwrap().remove(&endpoint);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "requires two disposable loopback OpenSSH servers, including internal-sftp -R"]
+fn openssh_read_only_copy_and_resume() {
+    use crate::{
+        file_error::{Failure, MutationError},
+        vfs::{
+            self,
+            sftp_access::{Access, Account},
+            Exclusions, ModeRule, PermissionsPreview, RemoteEdit, SyncPlan,
+        },
+    };
+    use std::os::unix::fs::PermissionsExt;
+    let root = PathBuf::from(std::env::var_os("PAWCOMMANDER_TEST_SFTP_ROOT").unwrap())
+        .canonicalize()
+        .unwrap();
+    let endpoint = |port: &str| Endpoint {
+        host: "127.0.0.1".into(),
+        port: std::env::var(port).unwrap().parse().unwrap(),
+        user: std::env::var("PAWCOMMANDER_TEST_SFTP_USER").unwrap(),
+        key: Some(root.join("client")),
+        jump: None,
+    };
+    let reader = endpoint("PAWCOMMANDER_TEST_SFTP_READ_ONLY_PORT");
+    let writer = endpoint("PAWCOMMANDER_TEST_SFTP_PORT");
+    assert_ne!(reader.port, writer.port);
+    for server in [&reader, &writer] {
+        let session = connect(server, "", "test-passphrase", &root.join("known_hosts")).unwrap();
+        sessions()
+            .lock()
+            .unwrap()
+            .insert(server.clone(), session.into());
+    }
+    let input = Location::Sftp {
+        endpoint: reader.clone(),
+        path: root.join("source"),
+    };
+    let output = Location::Sftp {
+        endpoint: writer.clone(),
+        path: root.join("destination"),
+    };
+    let local = Location::Local(root.join("local"));
+    for directory in [&input, &output, &local] {
+        fs::create_dir(directory.path()).unwrap();
+    }
+    super::super::server_compare::sftp_group(&input, &output);
+    let original = input.join("original.bin");
+    let bytes: Vec<_> = (0..1024 * 1024).map(|i| (i % 251) as u8).collect();
+    fs::write(original.path(), &bytes).unwrap();
+    // A real server denial is distinct from the PawCommander policy error.
+    let probe = input.join("forbidden");
+    let rejection = remote(&input)
+        .unwrap()
+        .mkdir(probe.path(), 0o700)
+        .unwrap_err();
+    assert_eq!(
+        rejection.code(),
+        ssh2::ErrorCode::SFTP(libssh2_sys::LIBSSH2_FX_PERMISSION_DENIED)
+    );
+    let mut access = Access::default();
+    access.set(Account::from(&reader), true);
+    {
+        use crate::vfs::multi_copy;
+        let local_copy = local.join("multi-local");
+        let server_copy = output.with_path(root.join("multi-server"));
+        fs::create_dir(local_copy.path()).unwrap();
+        fs::create_dir(server_copy.path()).unwrap();
+        access.run(|| {
+            assert!(multi_copy::duplicate(
+                vec![original.clone()],
+                vec![local_copy.clone(), input.clone()],
+                &mut Progress::default()
+            )
+            .is_err());
+            let plan = multi_copy::duplicate(
+                vec![original.clone()],
+                vec![local_copy.clone(), server_copy.clone()],
+                &mut Progress::default(),
+            )
+            .unwrap();
+            for checked in plan.into_copies() {
+                let mut progress = Progress::default();
+                let sources = checked.sources();
+                let target = checked.destination.clone();
+                progress.retry = Some(checked);
+                progress.set_copy_verification(true);
+                progress.results.checked_files = Some(0);
+                assert!(vfs::transfer_with_conflicts(
+                    &sources,
+                    &target,
+                    TransferKind::Copy,
+                    &mut progress,
+                    |_| panic!("Unexpected conflict"),
+                    |_, _| {}
+                )
+                .is_ok());
+                assert_eq!(progress.results.checked_files, Some(1));
+                assert_eq!(fs::read(target.join("original.bin").path()).unwrap(), bytes);
+            }
+        });
+        assert_eq!(fs::read(original.path()).unwrap(), bytes);
+    }
+    // The saved-plan check must not write through a read-only session.
+    // Reopening first binds to the matching live profile. A wrong port
+    // cannot satisfy it, even with the same account name and server.
+    {
+        use crate::vfs::queue;
+        let ctx = eframe::egui::Context::default();
+        let mut worker = queue::Service::default();
+        let queue_root = root.join("saved-queue");
+        let downloaded = local.join("queue-destination");
+        fs::create_dir(downloaded.path()).unwrap();
+        let ticket = worker
+            .capture(
+                &ctx,
+                queue_root.clone(),
+                queue::Request {
+                    placement: None,
+                    sources: vec![original.clone()],
+                    destination: downloaded.clone(),
+                    kind: TransferKind::Copy,
+                    verify: true,
+                },
+                &Default::default(),
+            )
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let wait = |worker: &queue::Service| {
+            while worker.busy() && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            assert!(!worker.busy() && !worker.warning());
+        };
+        wait(&worker);
+        assert!(ticket.deferral().unwrap().defer());
+        drop(ticket);
+        wait(&worker);
+        let offer = queue::scan(&queue_root).0.pop().unwrap();
+        assert!(offer.request(std::slice::from_ref(&writer)).is_err());
+        let request = offer.request(std::slice::from_ref(&reader)).unwrap();
+        let mut progress = Progress::default();
+        progress.saved_queue = Some(worker.restore(&ctx, offer).unwrap());
+        progress.set_copy_verification(true);
+        access.run(|| {
+            let result = vfs::transfer_with_conflicts(
+                &request.sources,
+                &request.destination,
+                request.kind,
+                &mut progress,
+                |_| panic!("Unexpected conflict"),
+                |_, _| {},
+            );
+            assert!(result.is_ok());
+        });
+        wait(&worker);
+        assert!(queue::scan(&queue_root).0.is_empty());
+        assert_eq!(
+            fs::read(downloaded.join("original.bin").path()).unwrap(),
+            bytes
+        );
+        assert_eq!(fs::read(original.path()).unwrap(), bytes);
+    }
+    access.run(|| {
+        assert_eq!(read_directory(&input, &|| false).unwrap().len(), 1);
+        {
+            // Write via the isolated fixture on disk. The SFTP session
+            // remains read-only throughout the simulated rotation.
+            let log = input.join("server.log");
+            let mut view = crate::live_log::Tail::default();
+            let mut refresh = || {
+                let update = crate::live_log::read(
+                    &log,
+                    &view.cursor,
+                    &crate::operations::Cancellation::default(),
+                )
+                .unwrap();
+                view.add(update);
+                view.lines()
+            };
+            fs::write(log.path(), b"first\n").unwrap();
+            assert_eq!(refresh(), ["first"]);
+            fs::write(log.path(), b"first\ncontinued\n").unwrap();
+            assert_eq!(refresh(), ["first", "continued"]);
+            fs::write(log.path(), b"second log, replaced\n").unwrap();
+            assert_eq!(refresh(), ["second log, replaced"]);
+            assert_eq!(view.rotations, 1);
+            fs::remove_file(log.path()).unwrap();
+        }
+        assert_eq!(
+            transfer(std::slice::from_ref(&original), &local, TransferKind::Copy).unwrap(),
+            1
+        );
+        assert_eq!(fs::read(local.join("original.bin").path()).unwrap(), bytes);
+        vfs::resume_copy::tests::interrupted_read_only_download(&original, &local.join("resumed"));
+        assert_eq!(
+            transfer(std::slice::from_ref(&original), &output, TransferKind::Copy).unwrap(),
+            1
+        );
+        assert_eq!(fs::read(output.join("original.bin").path()).unwrap(), bytes);
+        assert!(transfer(std::slice::from_ref(&original), &output, TransferKind::Move).is_err());
+    });
+
+    // The second server is fully writable. Block an already open editor, a
+    // pending undo and a previewed permissions change when the user locks it.
+    let source = output.join("original.bin");
+    let mut rename = Progress::default();
+    let file = vfs::rename_with_undo(&source, "edited.bin", &mut rename).unwrap();
+    let before = fs::metadata(file.path()).unwrap().permissions().mode();
+    let rule = ModeRule::parse(if before & 0o777 == 0o600 {
+        "0644"
+    } else {
+        "0600"
+    })
+    .unwrap();
+    let plan =
+        PermissionsPreview::load(std::slice::from_ref(&file), &rule, &Cancellation::default())
+            .unwrap();
+    let mut edit = RemoteEdit::download(
+        file.clone(),
+        &root.join("editing"),
+        &mut Progress::default(),
+    )
+    .unwrap();
+    fs::write(edit.copy(), b"keep local edits").unwrap();
+    let sync_source = local.join("sync");
+    fs::create_dir(sync_source.path()).unwrap();
+    fs::write(sync_source.join("new.txt").path(), b"new").unwrap();
+    let sync = SyncPlan::build(
+        [sync_source, output.clone()],
+        true,
+        Exclusions::default(),
+        &mut Progress::default(),
+    )
+    .unwrap();
+    assert!(sync.copies > 0);
+    let denied = |error: TransferError| {
+        assert!(
+            matches!(&error, TransferError::Failed(Failure::Mutation(reason)) if matches!(reason.as_ref(), MutationError::ReadOnlySftp(_))),
+            "{error:?}"
+        );
+    };
+    // Round-trip a remote file through a private local version. A blocked
+    // restore must never consume the version or write via the cached session.
+    {
+        use crate::vfs::versions;
+        let archive = root.join("versions-v1");
+        let remote_folder = output.with_path(root.join("version-target"));
+        fs::create_dir(remote_folder.path()).unwrap();
+        let target = remote_folder.join("edit.bin");
+        let local_file = local.join("edit.bin");
+        fs::write(target.path(), b"previous remote bytes").unwrap();
+        fs::write(local_file.path(), b"new remote bytes").unwrap();
+        let mut progress = Progress::default();
+        access.run(|| {
+            versions::run(true, Some(archive.clone()), progress.cancellation(), || {
+                transfer_with_conflicts(
+                    std::slice::from_ref(&local_file),
+                    &remote_folder,
+                    TransferKind::Copy,
+                    &mut progress,
+                    |_| {
+                        Ok(Answer {
+                            decision: Decision::Replace,
+                            apply_to_group: false,
+                        })
+                    },
+                    |_, _| {},
+                )
+                .unwrap();
+            })
+        });
+        let list = || {
+            versions::scan(
+                &archive,
+                30,
+                crate::result_history::now(),
+                Some(&[]),
+                &mut Progress::default(),
+            )
+            .unwrap()
+            .rows
+        };
+        let mut rows = list();
+        assert_eq!(rows.len(), 1);
+        let row = rows.pop().unwrap();
+        assert!(row.target.sftp_endpoint().unwrap().key.is_none());
+        assert_eq!(row.destination(&remote_folder), Some(target.clone()));
+        assert!(row.destination(&input).is_none());
+        let mut denied_access = access.clone();
+        denied_access.set(Account::from(&writer), true);
+        denied(
+            denied_access
+                .run(|| versions::restore(&archive, &row, &target, &mut Progress::default()))
+                .unwrap_err(),
+        );
+        assert_eq!(fs::read(target.path()).unwrap(), b"new remote bytes");
+        assert_eq!(list().len(), 1);
+        access
+            .run(|| versions::restore(&archive, &row, &target, &mut Progress::default()))
+            .unwrap();
+        assert_eq!(fs::read(target.path()).unwrap(), b"previous remote bytes");
+        assert_eq!(list().len(), 2);
+    }
+    access.set(Account::from(&writer), true);
+    access.run(|| {
+        denied(create_directory(&output, "blocked").unwrap_err());
+        denied(rename_entry(&file, "different").unwrap_err());
+        denied(
+            trash_entries(std::slice::from_ref(&file))
+                .unwrap_err()
+                .error,
+        );
+        denied(edit.save(&mut Progress::default()).unwrap_err());
+        denied(plan.apply(&mut Progress::default()).unwrap_err());
+        denied(rename.undo.restore(&mut Progress::default()).unwrap_err());
+        assert_eq!(rename.undo.len(), 1);
+        let report = sync.apply(&mut Progress::default());
+        assert_eq!(report.completed, 0);
+        denied(report.result.unwrap_err());
+        let target = local.join("edited.bin");
+        fs::write(target.path(), b"keep local file").unwrap();
+        let failure = transfer_with_conflicts(
+            &[target],
+            &output,
+            TransferKind::Copy,
+            &mut Progress::default(),
+            |_| panic!("unexpected conflict"),
+            |_, _| panic!("unexpected removal"),
+        )
+        .unwrap_err();
+        denied(failure.error);
+    });
+    assert_eq!(fs::read(original.path()).unwrap(), bytes);
+    assert_eq!(fs::read(file.path()).unwrap(), bytes);
+    assert_eq!(fs::read(edit.copy()).unwrap(), b"keep local edits");
+    assert_eq!(
+        fs::metadata(file.path()).unwrap().permissions().mode(),
+        before
+    );
+    for directory in [&input, &output] {
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
+    for server in [&reader, &writer] {
+        sessions().lock().unwrap().remove(server);
+    }
 }

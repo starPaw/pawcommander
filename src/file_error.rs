@@ -1457,6 +1457,8 @@ pub(crate) enum MutationError {
         cause: Box<crate::smb::SmbError>,
     },
     ReadOnlyArchive(Location),
+    #[cfg(target_os = "macos")]
+    ReadOnlySftp(Location),
     RenameLocal {
         from: PathBuf,
         to: PathBuf,
@@ -1572,6 +1574,8 @@ impl fmt::Display for MutationError {
                 write!(f, "SMB uploads require a regular file: {source}")
             }
             Self::ReadOnlyArchive(path) => write!(f, "Archive location {path} is read-only"),
+            #[cfg(target_os = "macos")]
+            Self::ReadOnlySftp(path) => write!(f, "SFTP is read-only in PawCommander at {path}"),
             Self::RenameLocal { from, to, source } => {
                 write!(
                     f,

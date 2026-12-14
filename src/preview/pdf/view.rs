@@ -15,6 +15,7 @@ pub(in crate::preview) struct Document {
     page_field: Option<egui::Id>,
     zoom: Option<u16>,
     search: Search,
+    ocr_open: bool,
     requests: mpsc::Sender<Request>,
     replies: mpsc::Receiver<Event>,
     ticket: u64,
@@ -97,6 +98,7 @@ impl Document {
             page_field: None,
             zoom: None,
             search: Search::default(),
+            ocr_open: false,
             requests,
             replies,
             ticket: 0,
@@ -122,10 +124,23 @@ impl Document {
         ui.label(crate::tr_format!("Pages: {}", self.pages));
     }
 
+    pub(in crate::preview) fn set_ocr(&mut self, open: bool, target: Option<usize>) {
+        if open && !self.ocr_open {
+            // A stale text-search reply must not move away from an OCR hit.
+            self.search = Search::default();
+        }
+        self.ocr_open = open;
+        if let Some(page) = target.filter(|index| *index < self.pages) {
+            self.go(page);
+        }
+    }
+
     pub(in crate::preview) fn show(&mut self, ui: &mut egui::Ui) {
         self.update(ui.ctx());
         self.controls(ui);
-        self.search_bar(ui);
+        if !self.ocr_open {
+            self.search_bar(ui);
+        }
         ui.separator();
         let viewport_size = ui.available_size().max(egui::Vec2::splat(1.0));
         egui::ScrollArea::both()
@@ -135,7 +150,7 @@ impl Document {
     }
 
     fn controls(&mut self, ui: &mut egui::Ui) {
-        if !self.text_input(ui.ctx()) {
+        if !(self.text_input(ui.ctx()) || self.ocr_open && ui.ctx().egui_wants_keyboard_input()) {
             let (previous, next) = ui.input_mut(|input| {
                 (
                     input.consume_key(egui::Modifiers::NONE, egui::Key::PageUp),
@@ -513,6 +528,33 @@ mod tests {
     use super::*;
     use crate::{preview::pdf::Image, test_ui::ContextExt as _};
     use egui::{Event as Input, Key, Modifiers};
+
+    #[test]
+    fn optical_match_reveals_its_page_and_ignores_a_stale_text_search() {
+        let ctx = egui::Context::default();
+        let (requests, _requested) = mpsc::channel();
+        let (replies, received) = mpsc::channel();
+        let mut view = Document::new(
+            Location::Local("/fixtures/scan.pdf".into()),
+            3,
+            requests,
+            received,
+        );
+        view.search.ticket = Some(5);
+        view.set_ocr(true, Some(1));
+        replies
+            .send(Event::Result(5, Answer::Matches(vec![2])))
+            .unwrap();
+        view.update(&ctx);
+        assert_eq!(view.page, 1);
+        assert!(view.search.ticket.is_none());
+        view.set_ocr(true, Some(3));
+        assert_eq!(view.page, 1);
+        view.set_ocr(true, Some(2));
+        view.set_ocr(false, None);
+        assert_eq!(view.page, 2);
+        assert!(!view.ocr_open);
+    }
 
     #[test]
     fn pdf_disconnected_reader_keeps_the_raster_action_and_original_cause() {

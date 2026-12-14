@@ -77,6 +77,10 @@ pub(super) fn entry_widget(
     let application = entry.is_application();
     let path = entry.path.clone();
     #[cfg(target_os = "macos")]
+    let log_available = !is_dir && !entry.is_symlink && !path.is_archive();
+    #[cfg(target_os = "macos")]
+    let history_available = !is_dir && !entry.is_symlink && path.local().is_some();
+    #[cfg(target_os = "macos")]
     let git_status = tab.git_snapshot().and_then(|git| git.entry(&path));
     #[cfg(target_os = "macos")]
     let git_label = git_status.map(|status| status.label());
@@ -459,6 +463,46 @@ pub(super) fn entry_widget(
                 });
                 ui.close();
             }
+            #[cfg(target_os = "macos")]
+            if (archive_member || (!is_dir && path.local().is_some_and(crate::search::archives::supported)))
+                && ui.button(crate::i18n::text!("Поиск в архивах")).clicked()
+            {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::SearchArchives);
+                ui.close();
+            }
+            #[cfg(target_os = "macos")]
+            if !is_dir && path.local().is_some_and(crate::vfs::image_exports::supported)
+                && ui.button(crate::i18n::text!("Конвертация изображений")).clicked()
+            {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::ExportImages);
+                ui.close();
+            }
+            #[cfg(target_os = "macos")]
+            if !is_dir && path.local().is_some_and(crate::vfs::image_exports::supported)
+                && ui.button(crate::i18n::text!("Копии без метаданных")).clicked()
+            {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::PrivateImages);
+                ui.close();
+            }
+            #[cfg(target_os = "macos")]
+            if !is_dir && path.local().is_some_and(crate::vfs::image_exports::supported)
+                && ui.button(crate::i18n::text!("Сравнить изображения")).clicked()
+            {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::CompareImages);
+                ui.close();
+            }
+            #[cfg(target_os = "macos")]
+            if !is_dir && path.local().is_some_and(crate::vfs::image_exports::supported)
+                && ui.button(crate::i18n::text!("Похожие фотографии")).clicked()
+            {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::SimilarImages);
+                ui.close();
+            }
             let local_archive = !is_dir
                 && tab.selected.len() == 1
                 && tab.selected.contains(&path)
@@ -494,6 +538,16 @@ pub(super) fn entry_widget(
                 }
                 return;
             }
+            #[cfg(target_os = "macos")]
+            if history_available && ui.button(crate::shortcuts::Command::GitFileHistory.label()).clicked() {
+                actions.push(Action::GitFileHistory(pane, path.clone(), row_focus));
+                ui.close();
+            }
+            #[cfg(target_os = "macos")]
+            if log_available && ui.button(crate::shortcuts::Command::FollowLog.label()).clicked() {
+                actions.push(Action::FollowLog(pane, path.clone(), row_focus));
+                ui.close();
+            }
             if !is_dir && ui.add_enabled(zed_available, egui::Button::new(crate::i18n::text!("Открыть в Zed")))
                 .on_disabled_hover_text(crate::i18n::text!("Zed не найден. Установите редактор и выберите Настройки → Инструменты → Проверить снова."))
                 .clicked() {
@@ -513,6 +567,22 @@ pub(super) fn entry_widget(
             if !is_dir && ui.button(crate::i18n::text!("Открыть во внешнем редакторе")).clicked() {
                 actions.push(Action::Focus(pane));
                 actions.push(Action::OpenExternalEditor(path.clone()));
+                ui.close();
+            }
+            #[cfg(target_os = "macos")]
+            if path.local().is_some()
+                && ui.add_enabled(idle && !tab.selected.is_empty(), egui::Button::new(crate::i18n::text!("Поделиться или AirDrop…"))).clicked()
+            {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::Shortcut(crate::shortcuts::Command::ShareItems));
+                ui.close();
+            }
+            #[cfg(target_os = "macos")]
+            if path.local().is_some_and(crate::preview::pdf_builder::supported)
+                && ui.add_enabled(idle && !tab.selected.is_empty(), egui::Button::new(crate::i18n::text!("Конструктор PDF"))).clicked()
+            {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::Shortcut(crate::shortcuts::Command::BuildPdf));
                 ui.close();
             }
             #[cfg(target_os = "macos")]
@@ -557,6 +627,12 @@ pub(super) fn entry_widget(
             {
                 actions.push(Action::Focus(pane));
                 actions.push(Action::CreateLink);
+                ui.close();
+            }
+            #[cfg(target_os = "macos")]
+            if path.local().is_some() && ui.button(crate::i18n::text!("Теги Finder…")).clicked() {
+                actions.push(Action::Focus(pane));
+                actions.push(Action::FinderTags(path.clone()));
                 ui.close();
             }
             for (label, action, enabled) in [

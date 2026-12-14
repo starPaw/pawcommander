@@ -206,16 +206,13 @@ impl Palette {
     }
 }
 
-pub fn appearance_menu(ui: &mut egui::Ui, theme: &mut Theme, high_contrast: bool) {
+pub fn theme_choices(ui: &mut egui::Ui, theme: &mut Theme, high_contrast: bool) {
     // Normalize old persisted names without changing their light/dark preference.
     *theme = match *theme {
         Theme::Light => Theme::Latte,
         Theme::Dark => Theme::Frappe,
         other => other,
     };
-    ui.label(egui::RichText::new("CATPPUCCIN").strong());
-    ui.weak(crate::i18n::text!("Мягкие цвета для ваших файлов"));
-    ui.add_space(6.0);
     for value in [
         Theme::Latte,
         Theme::Frappe,
@@ -223,20 +220,35 @@ pub fn appearance_menu(ui: &mut egui::Ui, theme: &mut Theme, high_contrast: bool
         Theme::Mocha,
         Theme::System,
     ] {
-        ui.horizontal(|ui| {
-            let response = ui.radio_value(theme, value, value.name());
-            paint_focus(ui, &response, 5);
-            if response.changed() {
-                theme.apply(ui.ctx(), high_contrast);
-            }
-            if value != Theme::System {
-                let p = Palette::new(value);
-                for color in [p.bg, p.mauve, p.blue, p.teal, p.peach] {
-                    let (r, _) = ui.allocate_exact_size(Vec2::splat(10.0), egui::Sense::hover());
-                    ui.painter().circle_filled(r.center(), 4.5, color);
+        let option = if value == Theme::System || ui.available_width() < 208.0 {
+            egui::RadioButton::new(*theme == value, (value.name(), egui::Atom::grow()))
+        } else {
+            let p = Palette::new(value);
+            let swatches = egui::Atom::paint(Vec2::new(104.0, 16.0), move |ui, args| {
+                for (i, color) in [p.bg, p.mauve, p.blue, p.teal, p.peach]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let center = args.rect.left_center() + Vec2::new(8.0 + 21.0 * i as f32, 0.0);
+                    ui.painter().circle(
+                        center,
+                        6.0,
+                        color,
+                        Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
+                    );
                 }
-            }
-        });
+            });
+            egui::RadioButton::new(
+                *theme == value,
+                (value.name(), egui::Atom::grow(), swatches),
+            )
+        };
+        let response = ui.add_sized([ui.available_width(), ui.spacing().interact_size.y], option);
+        paint_focus(ui, &response, 5);
+        if response.clicked() && *theme != value {
+            *theme = value;
+            theme.apply(ui.ctx(), high_contrast);
+        }
     }
 }
 

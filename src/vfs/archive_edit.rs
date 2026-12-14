@@ -61,6 +61,12 @@ pub(crate) fn edit_archive(
     if outcome == Outcome::Cancelled {
         progress.results.cancelled = true;
     }
+    #[cfg(target_os = "macos")]
+    if matches!(outcome, Outcome::Completed | Outcome::CompletedWithWarning) {
+        progress
+            .activity
+            .record(crate::app::activity::Kind::ArchiveUpdated, &source);
+    }
     result.map(|()| source)
 }
 
@@ -73,6 +79,8 @@ fn rebuild(
 ) -> Result<(), TransferError> {
     let cancel = progress.cancellation();
     cancel.check()?;
+    #[cfg(target_os = "macos")]
+    progress.authorize([super::protection::Change::Replace(source.clone())])?;
     let format = Format::from_path(source.path())
         .ok_or_else(|| ArchiveError::UnsupportedFormat(source.clone()))?;
     let changed = || ArchiveError::SourceChanged(source.clone());

@@ -1,3 +1,6 @@
+#[cfg(target_os = "macos")]
+pub(super) mod phrase;
+
 use super::{
     directory::{EntryKind, EntryMetadata},
     FolderTarget, MAX_OPEN_DIRECTORIES, MAX_PATTERN_BYTES,
@@ -143,7 +146,7 @@ impl FilterInput {
         })
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, target: FolderTarget) -> (bool, bool) {
+    pub fn show(&mut self, ui: &mut egui::Ui, target: FolderTarget, expand: bool) -> (bool, bool) {
         let active = self.active(target);
         let heading = if active {
             text!("Фильтры (активны)")
@@ -152,6 +155,7 @@ impl FilterInput {
         };
         egui::CollapsingHeader::new(heading)
             .id_salt("local_search_filters")
+            .open(expand.then_some(true))
             .show(ui, |ui| {
                 let mut changed = false;
                 let mut submit = false;

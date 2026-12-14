@@ -9,6 +9,8 @@ const MAX_PATTERNS: usize = 64;
 
 #[derive(Default)]
 pub(crate) struct Exclusions {
+    // A reviewed merge may skip unselected siblings of a new parent. Names are literal.
+    pub(super) omitted_for_merge: BTreeSet<std::path::PathBuf>,
     patterns: Vec<String>,
     names: Vec<Mask>,
     paths: Vec<Vec<Mask>>,
@@ -58,6 +60,9 @@ impl Exclusions {
     }
 
     pub(super) fn skips(&self, path: &Path) -> bool {
+        if self.omitted_for_merge.contains(path) {
+            return true;
+        }
         if self.patterns.is_empty() {
             return false;
         }

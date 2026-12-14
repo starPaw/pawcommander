@@ -18,6 +18,9 @@ use {
     std::fs::File,
 };
 
+#[cfg(target_os = "macos")]
+mod photo_sets;
+
 pub(super) const MAX_UNDO_ENTRIES: usize = 100_000;
 
 #[derive(Clone)]
@@ -365,6 +368,8 @@ impl UndoEntry {
 
 #[derive(Clone, Default)]
 pub(crate) struct UndoBatch {
+    #[cfg(target_os = "macos")]
+    photo_groups: BTreeMap<usize, usize>,
     entries: Vec<UndoEntry>,
     weight: usize,
 }
@@ -411,8 +416,25 @@ impl UndoBatch {
                     Some(entry.capture.original.display()),
                 )
             }));
+        #[cfg(target_os = "macos")]
+        progress.authorize(self.entries.iter().rev().map(|entry| {
+            super::protection::Change::Move(
+                entry.capture.current.clone(),
+                entry.capture.original.clone(),
+            )
+        }))?;
         let mut restored = 0;
         while let Some(entry) = self.entries.last() {
+            #[cfg(target_os = "macos")]
+            if let Some(&count) = self.photo_groups.get(&self.entries.len()) {
+                if let Some(stopped) =
+                    self.restore_photo_group(count, restored, progress, &mut read_restored)?
+                {
+                    return Ok(stopped);
+                }
+                restored += count;
+                continue;
+            }
             progress.results.begin(&entry.capture.current);
             let result = entry.restore(progress, &mut read_restored);
             let outcome = match &result {
@@ -432,6 +454,14 @@ impl UndoBatch {
                 outcome,
                 result.as_ref().err(),
             );
+            #[cfg(target_os = "macos")]
+            if outcome == Outcome::Completed {
+                progress.activity.change(
+                    crate::app::activity::Kind::Restored,
+                    &entry.capture.current,
+                    &entry.capture.original,
+                );
+            }
             // A root may already have moved after an unconfirmed result.
             if matches!(
                 outcome,
@@ -480,6 +510,11 @@ pub(crate) fn rename_with_undo(
         .plan([(source.clone(), Some(target.display()))]);
     progress.results.begin(source);
     progress.item(source.path());
+    #[cfg(target_os = "macos")]
+    progress.authorize([super::protection::Change::Move(
+        source.clone(),
+        target.clone(),
+    )])?;
     #[cfg(target_os = "macos")]
     let local_mount = if let Some(path) = source.local() {
         progress.check_cancelled()?;
@@ -533,6 +568,10 @@ pub(crate) fn rename_with_undo(
         result?
     };
     progress.results.target(source, renamed.display());
+    #[cfg(target_os = "macos")]
+    progress
+        .activity
+        .change(crate::app::activity::Kind::Renamed, source, &renamed);
     if let Some((capture, manifest)) = evidence
         && let Ok(entry) = capture.finish(source, &manifest)
     {

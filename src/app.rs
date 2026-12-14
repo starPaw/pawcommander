@@ -1,9 +1,15 @@
 //! Application state and frame lifecycle. Feature handlers and widgets live in submodules.
 
 mod actions;
+#[cfg(target_os = "macos")]
+pub(crate) mod activity;
 mod address_bar;
+#[cfg(target_os = "macos")]
+mod archive_search;
 mod batch_rename;
 mod bookmarks;
+#[cfg(target_os = "macos")]
+mod card_import;
 mod clipboard;
 #[cfg(target_os = "macos")]
 mod collections;
@@ -20,6 +26,8 @@ mod directory;
 mod directory_compare;
 #[cfg(target_os = "macos")]
 mod disk_usage;
+#[cfg(target_os = "macos")]
+mod document_check;
 #[cfg(any(target_os = "windows", test))]
 mod drives;
 #[cfg(target_os = "macos")]
@@ -34,6 +42,8 @@ mod external_editors;
 mod file_compare;
 #[cfg(target_os = "macos")]
 mod file_dialog;
+#[cfg(target_os = "macos")]
+mod file_macros;
 mod file_result;
 #[cfg(target_os = "macos")]
 mod file_shelf;
@@ -42,18 +52,56 @@ mod file_templates;
 #[cfg(target_os = "macos")]
 mod flat_files;
 #[cfg(target_os = "macos")]
+mod folder_merge;
+#[cfg(target_os = "macos")]
+mod folder_rules;
+#[cfg(target_os = "macos")]
 mod folder_sync;
 mod footer;
+#[cfg(target_os = "macos")]
+mod git_compare;
+#[cfg(target_os = "macos")]
+mod git_history;
 #[cfg(target_os = "macos")]
 mod git_status;
 #[cfg(target_os = "macos")]
 mod help;
+#[cfg(target_os = "macos")]
+mod image_compare;
+#[cfg(target_os = "macos")]
+mod image_exports;
 mod jobs;
 mod keyboard;
 #[cfg(target_os = "macos")]
 mod link_dialog;
 #[cfg(target_os = "macos")]
 mod linked_navigation;
+#[cfg(target_os = "macos")]
+mod live_log;
+#[cfg(target_os = "macos")]
+mod menu_bar;
+#[cfg(target_os = "macos")]
+mod monitor;
+#[cfg(target_os = "macos")]
+mod multi_copy;
+#[cfg(target_os = "macos")]
+mod offline_sftp;
+#[cfg(target_os = "macos")]
+mod pdf_builder;
+#[cfg(target_os = "macos")]
+mod photo_sets;
+#[cfg(target_os = "macos")]
+mod project_templates;
+#[cfg(target_os = "macos")]
+mod protection;
+#[cfg(target_os = "macos")]
+mod rename_table;
+#[cfg(target_os = "macos")]
+mod server_compare;
+#[cfg(target_os = "macos")]
+mod sharing;
+#[cfg(target_os = "macos")]
+mod similar_images;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use linked_navigation::tests::exercise_navigation;
 mod pane_view;
@@ -69,6 +117,9 @@ mod search;
 mod selection;
 #[cfg(target_os = "macos")]
 mod settings_transfer;
+mod settings_window;
+#[cfg(target_os = "macos")]
+mod sftp_access;
 #[cfg(target_os = "macos")]
 mod sftp_environments;
 mod sidebar;
@@ -76,13 +127,19 @@ mod sidebar;
 mod smb_connections;
 mod state;
 #[cfg(target_os = "macos")]
+mod sync_events;
+#[cfg(target_os = "macos")]
 mod sync_profiles;
 #[cfg(target_os = "macos")]
 mod tab_groups;
 mod tab_strip;
 mod tabs;
+#[cfg(target_os = "macos")]
+mod time_machine;
 mod toolbar;
 mod transfer_limits;
+#[cfg(target_os = "macos")]
+mod versions;
 #[cfg(target_os = "macos")]
 mod volumes;
 #[cfg(target_os = "macos")]
@@ -148,6 +205,10 @@ pub struct PawCommander {
     #[cfg(target_os = "macos")]
     file_templates: crate::vfs::file_templates::Library,
     #[cfg(target_os = "macos")]
+    document_templates: crate::vfs::document_check::Library,
+    #[cfg(target_os = "macos")]
+    project_templates: crate::vfs::project_templates::Library,
+    #[cfg(target_os = "macos")]
     extensions: extensions::Extensions,
     preview: Preview,
     thumbnails: Thumbnails,
@@ -157,12 +218,26 @@ pub struct PawCommander {
     comparison: Option<ComparisonDialog>,
     #[cfg(target_os = "macos")]
     file_shelf: file_shelf::FileShelf,
+    #[cfg(target_os = "macos")]
+    folder_rules: folder_rules::FolderRules,
+    #[cfg(target_os = "macos")]
+    file_macros: file_macros::Library,
+    #[cfg(target_os = "macos")]
+    sync_events: sync_events::Events,
+    #[cfg(target_os = "macos")]
+    activity: activity::Feed,
+    #[cfg(target_os = "macos")]
+    menu_bar: menu_bar::MenuBar,
     clipboard: Option<Clipboard>,
     system_clipboard: SystemClipboard,
     dialog: Option<Dialog>,
     dialog_focus: bool,
     dialog_file_focus: Option<(u64, Location)>,
     jobs: JobQueue,
+    #[cfg(target_os = "macos")]
+    protection: protection::Protection,
+    #[cfg(target_os = "macos")]
+    versions: versions::Versions,
     notice: Option<(String, bool)>,
     history: History,
     recovery: crate::recovery::Recovery,
@@ -177,8 +252,7 @@ pub struct PawCommander {
     tab_held: bool,
     pane_key_presses: Vec<(usize, egui::Event)>,
     focus_toolbar: bool,
-    show_accessibility: bool,
-    accessibility_focus: bool,
+    settings_window: settings_window::SettingsWindow,
     show_list_columns: bool,
     list_columns_focus: bool,
     sftp_form: Option<SftpForm>,
@@ -186,6 +260,8 @@ pub struct PawCommander {
     webdav: Option<webdav_browser::Browser>,
     connection: Option<ConnectionJob>,
     native_drag: crate::native_drag::NativeDrag,
+    #[cfg(target_os = "macos")]
+    sharing: Option<sharing::Sharing>,
     application_job: Option<actions::ApplicationJob>,
     #[cfg(target_os = "macos")]
     system_open_jobs: Vec<actions::SystemOpenJob>,
@@ -201,6 +277,8 @@ pub struct PawCommander {
     last_linked_folder: Option<std::path::PathBuf>,
     #[cfg(target_os = "macos")]
     remote_editor: external_editors::Session,
+    #[cfg(target_os = "macos")]
+    offline_sftp: offline_sftp::Library,
     tools: crate::tools::Tools,
     #[cfg(target_os = "macos")]
     flat_files: flat_files::FlatFiles,
@@ -208,6 +286,17 @@ pub struct PawCommander {
 }
 
 impl PawCommander {
+    fn activity_open(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            self.activity.open
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            false
+        }
+    }
+
     fn webdav_open(&self) -> bool {
         #[cfg(target_os = "macos")]
         {
@@ -267,6 +356,7 @@ impl eframe::App for PawCommander {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // eframe also runs logic while hidden. Drain workers and advance the
         // queue without requiring a visible frame or painting any widgets.
+        self.poll_tool_check();
         self.history.poll();
         self.recovery.poll(ctx);
         if let Some(comparison) = &mut self.comparison {
@@ -282,7 +372,17 @@ impl eframe::App for PawCommander {
         #[cfg(target_os = "macos")]
         self.poll_volumes(ctx);
         #[cfg(target_os = "macos")]
+        self.poll_folder_rules(ctx);
+        #[cfg(target_os = "macos")]
+        self.poll_file_macros();
+        #[cfg(target_os = "macos")]
+        self.poll_sync_events(ctx);
+        #[cfg(target_os = "macos")]
         self.poll_external_editors(ctx);
+        #[cfg(target_os = "macos")]
+        self.poll_menu_bar(ctx);
+        #[cfg(target_os = "macos")]
+        self.offline_sftp.poll();
         #[cfg(target_os = "macos")]
         if self
             .embedded_terminal
@@ -305,7 +405,17 @@ impl eframe::App for PawCommander {
         // Hidden windows receive close requests through logic-only ticks too.
         if ctx.input(|i| i.viewport().close_requested()) {
             #[cfg(target_os = "macos")]
-            if self.volumes.ejecting() || self.volumes.stop_catalog() {
+            if self.volumes.ejecting()
+                || self.volumes.stop_catalog()
+                || self
+                    .comparison
+                    .as_ref()
+                    .is_some_and(ComparisonDialog::stop_time_machine)
+                || self
+                    .comparison
+                    .as_ref()
+                    .is_some_and(ComparisonDialog::stop_pdf_builder)
+            {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 return;
             }
@@ -359,8 +469,7 @@ impl eframe::App for PawCommander {
                 terminal.capture(ctx, &mut input.events, |key, modifiers| {
                     let chord = shortcuts::chord(key, modifiers);
                     modifiers.mac_cmd
-                        && Command::Palette.works_in_text_field(chord)
-                        && self.settings.shortcuts.command(chord) == Some(Command::Palette)
+                        && matches!(self.settings.shortcuts.command(chord), Some(command @ (Command::Palette | Command::Settings)) if command.works_in_text_field(chord))
                 })
             })
         {
@@ -473,6 +582,8 @@ impl eframe::App for PawCommander {
         let colors = Palette::from_ctx(ctx);
         #[cfg(target_os = "macos")]
         self.follow_navigation(ctx, None);
+        #[cfg(target_os = "macos")]
+        self.poll_share(ctx, frame);
         self.transfer_stop_shortcut(ctx);
         // Startup findings may arrive while another dialog or picker is open.
         // Suspend those handlers so Enter cannot submit an unrelated operation.
@@ -481,6 +592,10 @@ impl eframe::App for PawCommander {
                 ui.label(crate::tr_format!("Close the recovery report to continue."));
             });
             self.recovery.show(ctx);
+            #[cfg(target_os = "macos")]
+            if let Some(action) = self.recovery.queue.request.take() {
+                self.saved_queue_action(ctx, action);
+            }
             #[cfg(target_os = "macos")]
             if let Some(offer) = self.recovery.take_resume_request() {
                 self.resume_copy(ctx, offer);
@@ -535,6 +650,8 @@ impl eframe::App for PawCommander {
             }
         }
         self.history.show(ctx, &mut self.show_history);
+        #[cfg(target_os = "macos")]
+        self.show_activity(ctx);
         if let Some(id) = self.history.retry_requested.take() {
             self.retry_transfer(ctx, &id);
         }
@@ -630,12 +747,13 @@ impl eframe::App for PawCommander {
             && !self.webdav_open()
             && !self.show_help
             && !self.show_history
+            && !self.activity_open()
             && !self.recovery.is_open()
             && self.shortcut_editor.is_none()
             && self.command_palette.is_none()
             && self.quick_look.is_none()
             && self.folder_jump.is_none()
-            && !self.show_accessibility
+            && !self.settings_window.open
             && !self.show_list_columns
             && !self.search.visible
         {
@@ -666,6 +784,16 @@ impl eframe::App for PawCommander {
         self.poll_flat_files(ctx);
         if let Some(action) = self.search.panel.poll(ctx) {
             self.dispatch_search_result(action, ctx);
+        }
+        #[cfg(target_os = "macos")]
+        if self.protection.active() {
+            self.protection.show(ctx, self.jobs.is_busy());
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if self.versions.open {
+            self.show_versions(ctx);
+            return;
         }
         if self.dialog.is_none()
             && let Some(transfer) = self.jobs.transfer_mut()
@@ -712,7 +840,7 @@ impl eframe::App for PawCommander {
         } else {
             self.show_folder_jump(ctx, &picker_keys);
         }
-        self.accessibility_dialog(ctx);
+        self.show_settings(ctx);
         if self.show_list_columns
             && self
                 .settings
@@ -720,7 +848,7 @@ impl eframe::App for PawCommander {
                 .dialog(ctx, &mut self.list_columns_focus)
         {
             self.show_list_columns = false;
-            self.focus_toolbar = true;
+            self.focus_toolbar = !self.settings_window.open;
             ctx.request_repaint();
         }
         self.dialogs(ctx);
@@ -761,6 +889,11 @@ impl eframe::App for PawCommander {
         if let Some(path) = self.search.show(ctx, self.tools.locate.as_deref()) {
             self.reveal_search_result(path, ctx);
         }
+        #[cfg(target_os = "macos")]
+        if let Some(folder) = self.search.archive_requested.take() {
+            self.open_archive_search(ctx, Some(&folder));
+            ctx.request_repaint();
+        }
         if self.jobs.current.is_some()
             || self.application_job.is_some()
             || self.connection.is_some()
@@ -776,6 +909,7 @@ impl eframe::App for PawCommander {
     }
     #[cfg(target_os = "macos")]
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.menu_bar.detach();
         if let Some(browser) = &self.webdav {
             browser.shutdown();
         }
@@ -785,6 +919,18 @@ impl eframe::App for PawCommander {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        #[cfg(target_os = "macos")]
+        self.menu_bar.save(storage);
+        #[cfg(target_os = "macos")]
+        self.protection.save(storage);
+        #[cfg(target_os = "macos")]
+        self.recovery.queue.save(storage);
+        #[cfg(target_os = "macos")]
+        self.versions.save(storage);
+        #[cfg(target_os = "macos")]
+        sftp_access::save(storage, &self.settings.sftp_access);
+        #[cfg(target_os = "macos")]
+        self.offline_sftp.save(storage);
         // Leave readable paths for older builds and if the session cannot be decoded.
         let mut pinned_tab_counts = [0; 2];
         self.settings.locations = self
@@ -831,7 +977,16 @@ impl eframe::App for PawCommander {
         {
             eframe::set_value(storage, Self::SYNC_PROFILES_KEY, &self.sync_profiles);
             eframe::set_value(storage, Self::COLLECTIONS_KEY, &self.collections);
+            eframe::set_value(storage, Self::FOLDER_RULES_KEY, &self.folder_rules.saved);
+            eframe::set_value(storage, Self::FILE_MACROS_KEY, &self.file_macros.saved);
+            eframe::set_value(storage, Self::SYNC_EVENTS_KEY, &self.sync_events.saved());
             eframe::set_value(storage, Self::FILE_TEMPLATES_KEY, &self.file_templates);
+            eframe::set_value(
+                storage,
+                Self::DOCUMENT_TEMPLATES_KEY,
+                &self.document_templates,
+            );
+            project_templates::save(storage, &self.project_templates);
             if let Some(path) = self.last_linked_folder.as_deref() {
                 eframe::set_value(
                     storage,
@@ -849,6 +1004,8 @@ impl eframe::App for PawCommander {
         }
         eframe::set_value(storage, Self::FOLDER_VIEWS_KEY, &saved_views);
         self.search.save(storage);
+        #[cfg(target_os = "macos")]
+        self.activity.save(storage);
     }
 }
 

@@ -30,6 +30,18 @@ pub(super) struct SyncProfile {
 }
 
 impl SyncProfile {
+    pub(super) fn event_name(&self) -> &str {
+        &self.name
+    }
+
+    /// Bind to the entire saved pair, route, direction and exclusions. An edit
+    /// invalidates observers instead of silently pointing one at another folder.
+    pub(super) fn event_binding(&self) -> Option<[u8; 32]> {
+        use sha2::{Digest, Sha256};
+        serde_json::to_vec(self)
+            .ok()
+            .map(|bytes| Sha256::digest(bytes).into())
+    }
     pub(super) fn folders(&self) -> Option<[Location; 2]> {
         let [left, right] = self.folders.clone().map(SavedLocation::into_location);
         let folders = [left?, right?];
@@ -249,6 +261,26 @@ mod tests {
     use super::*;
     use crate::vfs::Endpoint;
     use std::path::PathBuf;
+
+    #[test]
+    fn sync_events_do_not_follow_edited_profiles() {
+        let mut profiles = Vec::new();
+        let pair = [
+            Location::Local("/synthetic/in".into()),
+            Location::Local("/synthetic/out".into()),
+        ];
+        let index =
+            save_profile(&mut profiles, None, "Sample", &pair, &Options::default()).unwrap();
+        let id = profiles[index].event_binding().unwrap();
+        let saved = ron::to_string(&profiles[index]).unwrap();
+        let restored: SyncProfile = ron::from_str(&saved).unwrap();
+        assert_eq!(restored.event_binding(), Some(id));
+        profiles[index].options.delete_extra = true;
+        assert_ne!(profiles[index].event_binding(), Some(id));
+        profiles[index].options.delete_extra = false;
+        profiles[index].folders.swap(0, 1);
+        assert_ne!(profiles[index].event_binding(), Some(id));
+    }
 
     #[test]
     fn saved_profile_round_trips_the_pair_and_options_and_rejects_duplicates() {

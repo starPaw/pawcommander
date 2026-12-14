@@ -31,6 +31,7 @@ pub(super) fn place_button(ui: &mut egui::Ui, label: &str, selected: bool) -> bo
         (key!("Файловая система"), Icon::Drive),
         (key!("Тома и диски"), Icon::Drive),
         (key!("Подключённые тома…"), Icon::Drive),
+        (key!("Time Machine…"), Icon::Drive),
         (key!("Каталог дисков"), Icon::Drive),
         (key!("Снимки папок"), Icon::Folder),
         (key!("Носители"), Icon::Drive),
@@ -163,6 +164,29 @@ impl PawCommander {
                         if let Some(location) = tree.inner {
                             actions.push(Action::Navigate(self.active, location));
                         }
+                        #[cfg(target_os = "macos")]
+                        if place_button(ui, &self.folder_rules.caption(), false) {
+                            actions.push(Action::FolderRules);
+                        }
+                        #[cfg(target_os = "macos")]
+                        if place_button(ui, &self.sync_events.caption(), false) {
+                            actions.push(Action::SyncEvents);
+                        }
+                        #[cfg(target_os = "macos")]
+                        if place_button(ui, crate::i18n::text!("Макросы"), false) {
+                            actions.push(Action::FileMacros);
+                        }
+                        #[cfg(target_os = "macos")]
+                        if place_button(ui, crate::i18n::text!("Офлайн-копии SFTP"), false)
+                        {
+                            actions.push(Action::OfflineSftp);
+                        }
+                        #[cfg(target_os = "macos")]
+                        if current.sftp_endpoint().is_none()
+                            && place_button(ui, crate::i18n::text!("Поиск в архивах"), false)
+                        {
+                            actions.push(Action::SearchArchives);
+                        }
                         self.workspace_places(ui, actions);
                         ui.add_space(6.0);
                         egui::CollapsingHeader::new(crate::i18n::text!("Ваши файлы"))
@@ -220,9 +244,14 @@ impl PawCommander {
                                 }
                             });
                         ui.add_space(6.0);
+                        #[cfg(target_os = "macos")]
+                        let open_favorites = self.menu_bar.reveal_favorites.take();
+                        #[cfg(not(target_os = "macos"))]
+                        let open_favorites = None;
                         egui::CollapsingHeader::new(crate::i18n::text!("Избранное"))
                             .id_salt("bookmarks_group")
                             .default_open(true)
+                            .open(open_favorites)
                             .show_unindented(ui, |ui| {
                                 let groups: Vec<(String, Vec<usize>)> = {
                                     let mut groups = Vec::<(String, Vec<usize>)>::new();
@@ -468,6 +497,10 @@ impl PawCommander {
                                 #[cfg(target_os = "macos")]
                                 if place_button(ui, Command::MountedVolumes.label(), false) {
                                     actions.push(Action::MountedVolumes);
+                                }
+                                #[cfg(target_os = "macos")]
+                                if place_button(ui, crate::i18n::text!("Time Machine…"), false) {
+                                    actions.push(Action::TimeMachine);
                                 }
                                 #[cfg(target_os = "macos")]
                                 if place_button(ui, crate::i18n::text!("Каталог дисков"), false)

@@ -55,6 +55,11 @@ impl Plan {
         let mut report = Report::default();
         let cancel = progress.cancellation();
         let result = (|| {
+            progress.authorize(
+                self.items
+                    .iter()
+                    .map(|item| crate::vfs::protection::Change::Delete(root.join(&item.path))),
+            )?;
             let scope = root_scope(root, &cancel)?;
             self.root.verify().map_err(|_| stale(root))?;
             // If any planned item already changed while the job was queued,

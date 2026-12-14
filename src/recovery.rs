@@ -202,6 +202,8 @@ struct Saved {
 
 #[derive(Default)]
 pub(crate) struct Report {
+    #[cfg(target_os = "macos")]
+    queued: Vec<crate::vfs::queue::Offer>,
     pub unfinished: Vec<Record>,
     pub errors: Vec<RecoveryRecordError>,
     #[cfg(target_os = "macos")]
@@ -211,16 +213,21 @@ pub(crate) struct Report {
 impl Report {
     fn has_findings(&self) -> bool {
         #[cfg(target_os = "macos")]
-        if !self.copies.is_empty() {
+        if !self.copies.is_empty() || !self.queued.is_empty() {
             return true;
         }
         !self.unfinished.is_empty() || !self.errors.is_empty()
     }
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) mod queue;
+
 /// Startup discovery and presentation; disk access stays on its scan worker.
 #[derive(Default)]
 pub(crate) struct Recovery {
+    #[cfg(target_os = "macos")]
+    pub(crate) queue: queue::SavedQueue,
     report: Report,
     receive: Option<Receiver<Report>>,
     directory: Option<PathBuf>,
@@ -270,6 +277,8 @@ impl Recovery {
         match receive.try_recv() {
             Ok(report) => {
                 self.open |= report.has_findings();
+                #[cfg(target_os = "macos")]
+                self.queue.reset();
                 self.report = report;
                 self.receive = None;
                 ctx.request_repaint();
@@ -347,7 +356,7 @@ impl Recovery {
                     "These operations have no confirmed completion. Some files may have been processed. Check both folders and result history before retrying."
                 ));
                 ui.label(crate::tr_format!(
-                    "Temporary copies are listed only from saved receipts; their current contents are unverified. A planned location may contain someone else's data. Queued jobs are not tracked. No automatic retry or file removal is performed."
+                    "Temporary copies are listed only from saved receipts; their current contents are unverified. A planned location may contain someone else's data. No automatic retry or file removal is performed."
                 ));
                 if let Some(directory) = &self.directory {
                     ui.add(egui::Label::new(directory.display().to_string()).selectable(true).wrap());
@@ -365,6 +374,8 @@ impl Recovery {
                     ui.label(crate::tr_format!("No unfinished operations found."));
                 }
                 egui::ScrollArea::both().show(ui, |ui| {
+                    #[cfg(target_os = "macos")]
+                    self.queue.show(ui, &mut self.report.queued, self.receive.is_none());
                     #[cfg(target_os = "macos")]
                     if !self.report.copies.is_empty() {
                         ui.heading(crate::i18n::text!("Прерванные копирования и переносы"));
@@ -408,6 +419,11 @@ impl Recovery {
                     }
                 });
             });
+        #[cfg(target_os = "macos")]
+        if self.queue.request.is_some() || !self.open {
+            self.queue.reset();
+            self.open = false;
+        }
         #[cfg(target_os = "macos")]
         if let Some(index) = resume {
             self.resume_requested = Some(self.report.copies.remove(index));
@@ -726,6 +742,9 @@ pub(crate) fn scan(directory: &Path) -> Report {
     #[cfg(target_os = "macos")]
     {
         let (copies, errors) = crate::vfs::resume_copy::scan(directory);
+        let (queued, queue_errors) = crate::vfs::queue::scan(directory);
+        report.queued = queued;
+        report.errors.extend(queue_errors);
         report.copies = copies;
         report.errors.extend(errors);
     }

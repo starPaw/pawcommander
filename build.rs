@@ -1,5 +1,16 @@
+#[path = "src/preview/summary/build.rs"]
+mod summary_build;
+
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        summary_build::compile();
+        let status_menu = "src/app/menu_bar/status.m";
+        println!("cargo:rerun-if-changed={status_menu}");
+        cc::Build::new()
+            .file(status_menu)
+            .flag("-fobjc-arc")
+            .compile("paw_menu_bar");
+        println!("cargo:rustc-link-lib=framework=AppKit");
         let source = "src/native_drag/escape.m";
         println!("cargo:rerun-if-changed={source}");
         println!("cargo:rerun-if-changed=src/native_drag/finder.m");
@@ -9,6 +20,20 @@ fn main() {
             .flag("-fobjc-arc")
             .compile("paw_drag_escape");
         println!("cargo:rustc-link-lib=framework=Carbon");
+        let ocr = "src/preview/ocr/macos.m";
+        println!("cargo:rerun-if-changed=src/preview/pdf_annotations.h");
+        println!("cargo:rerun-if-changed={ocr}");
+        cc::Build::new()
+            .file(ocr)
+            .flag("-fobjc-arc")
+            .compile("paw_ocr");
+        println!("cargo:rustc-link-lib=framework=Vision");
+        let builder = "src/preview/pdf_builder/macos.m";
+        println!("cargo:rerun-if-changed={builder}");
+        cc::Build::new()
+            .file(builder)
+            .flag("-fobjc-arc")
+            .compile("paw_pdf_builder");
         let pdf = "src/preview/pdf/macos.m";
         println!("cargo:rerun-if-changed={pdf}");
         cc::Build::new()
@@ -17,6 +42,12 @@ fn main() {
             .compile("paw_pdf");
         println!("cargo:rustc-link-lib=framework=PDFKit");
         println!("cargo:rustc-link-lib=framework=CoreGraphics");
+        let encoder = "src/vfs/image_exports/macos.m";
+        println!("cargo:rerun-if-changed={encoder}");
+        cc::Build::new()
+            .file(encoder)
+            .flag("-fobjc-arc")
+            .compile("paw_image_exports");
         let metadata = "src/preview/metadata/macos.m";
         println!("cargo:rerun-if-changed={metadata}");
         cc::Build::new()
@@ -24,6 +55,13 @@ fn main() {
             .flag("-fobjc-arc")
             .compile("paw_image_metadata");
         println!("cargo:rustc-link-lib=framework=ImageIO");
+        let sharing = "src/app/sharing/macos.m";
+        println!("cargo:rerun-if-changed={sharing}");
+        cc::Build::new()
+            .file(sharing)
+            .flag("-fobjc-arc")
+            .compile("paw_sharing");
+        println!("cargo:rustc-link-lib=framework=AppKit");
         let app_icon = "src/macos_application/icon.m";
         println!("cargo:rerun-if-changed={app_icon}");
         cc::Build::new()

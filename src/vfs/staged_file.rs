@@ -1,4 +1,4 @@
-use super::{sftp::remote, Location};
+use super::{sftp::write_channel, Location};
 use crate::file_error::{AccessAction, AccessError};
 use crate::operations::{Cancellation, TransferError};
 use ssh2::{OpenFlags, OpenType};
@@ -72,7 +72,7 @@ impl StagedFile {
         } else {
             let flags = OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUSIVE;
             OutputFile::Remote(
-                remote(path)
+                write_channel(path)
                     .map_err(|error| AccessError::new(report_at, action, error))?
                     .open_mode(path.path(), flags, 0o600, OpenType::File)
                     .map_err(|error| AccessError::new(report_at, action, error))?,
@@ -118,7 +118,7 @@ impl StagedFile {
             file.seek(SeekFrom::Start(offset)).map_err(seek_error)?;
             OutputFile::Local(file)
         } else {
-            let mut file = remote(path)
+            let mut file = write_channel(path)
                 .map_err(|error| AccessError::new(path, open, error))?
                 .open_mode(path.path(), OpenFlags::WRITE, 0, OpenType::File)
                 .map_err(|error| AccessError::new(path, open, error))?;

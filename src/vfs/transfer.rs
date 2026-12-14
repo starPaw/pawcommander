@@ -564,7 +564,23 @@ pub(super) fn transfer_run(
     if let Some(retry) = &progress.retry {
         retry.verify_request(sources, destination, kind)?;
     }
+    super::sftp::require_write(destination)?;
+    if kind == TransferKind::Move {
+        for source in sources {
+            super::sftp::require_write(source)?;
+        }
+    }
+    #[cfg(target_os = "macos")]
+    let mut receipt = progress
+        .saved_queue
+        .take()
+        .map(|ticket| ticket.open(progress))
+        .transpose()?;
     let mut plan = transfer_plan(sources, destination, kind, progress)?;
+    #[cfg(target_os = "macos")]
+    if let Some(stored) = &mut receipt {
+        stored.check(&plan, destination, kind, progress)?;
+    }
     if let Some(retry) = &progress.retry {
         for item in &mut plan {
             retry.use_previous_target(item);
@@ -574,6 +590,21 @@ pub(super) fn transfer_run(
         plan.iter()
             .map(|item| (item.original.clone(), Some(item.target.display()))),
     );
+    #[cfg(target_os = "macos")]
+    let placement = progress
+        .retry
+        .as_ref()
+        .and_then(|job| job.placement.clone());
+    #[cfg(target_os = "macos")]
+    let _placement_lease = if let Some(guard) = &placement {
+        // A byte-resume receipt cannot carry a disk placement constraint.
+        // Keep only whole-root retry and saved-queue recovery for this route.
+        progress.resume_directory = None;
+        progress.set_copy_verification(true);
+        Some(guard.start(&plan, destination, kind)?)
+    } else {
+        None
+    };
     let retry_cancel = progress.cancellation().pausable_scan();
     if let Some(retry) = &mut progress.retry {
         retry.prepare(&plan, &retry_cancel)?;
@@ -630,6 +661,10 @@ pub(super) fn transfer_run(
             match decision {
                 Decision::Cancel => return Err(TransferError::Cancelled),
                 Decision::Skip => {
+                    #[cfg(target_os = "macos")]
+                    if let Some(stored) = &mut receipt {
+                        stored.claim(&item, destination, progress)?;
+                    }
                     progress.results.skip_selected(
                         &item.original,
                         item.target.display(),
@@ -660,6 +695,17 @@ pub(super) fn transfer_run(
         // A resolved conflict has not started the filesystem mutation.
         progress.results.clear_active();
     }
+    #[cfg(target_os = "macos")]
+    progress.authorize(ready.iter().flat_map(|item| {
+        use super::protection::Change;
+        let moving = (kind == TransferKind::Move)
+            .then(|| Change::Move(item.original.clone(), item.target.clone()));
+        let replacing = item
+            .replacement
+            .as_ref()
+            .map(|_| Change::Replace(item.target.clone()));
+        moving.into_iter().chain(replacing)
+    }))?;
     for item in ready {
         #[cfg(target_os = "macos")]
         {
@@ -724,8 +770,17 @@ pub(super) fn transfer_run(
         {
             retry.verify(&item, &cancel)?;
         }
+        #[cfg(target_os = "macos")]
+        if let Some(guard) = &placement {
+            guard.check(&item, destination, &retry_cancel)?;
+        }
         if let Some(retry) = &mut progress.retry {
             retry.begin_attempt(&item, kind == TransferKind::Copy || copy_move);
+        }
+        // A crash from here on must never offer this root as unstarted.
+        #[cfg(target_os = "macos")]
+        if let Some(stored) = &mut receipt {
+            stored.claim(&item, destination, progress)?;
         }
         let result = match kind {
             TransferKind::Copy => {
@@ -800,6 +855,20 @@ pub(super) fn transfer_run(
             && let Ok(entry) = capture.finish(&item.source, manifest)
         {
             progress.undo.push(entry);
+        }
+        #[cfg(target_os = "macos")]
+        if committed {
+            use crate::app::activity::Kind;
+            let action = if kind == TransferKind::Move && (!copy_move || source_removed) {
+                Kind::Moved
+            } else if item.replacement.is_some() {
+                Kind::Replaced
+            } else {
+                Kind::Copied
+            };
+            progress
+                .activity
+                .change(action, &item.original, &item.target);
         }
         progress.results.record_transfer_item(
             &item.original,
@@ -1523,7 +1592,7 @@ fn sftp_available_copy_space(
 ) -> Result<u128, TransferError> {
     // OpenSSH rejects fstatvfs on directory handles on some platforms.
     // Use an exclusive empty file on the destination filesystem.
-    let sftp = remote(staging)?;
+    let sftp = super::sftp::write_channel(staging)?;
     let probe = staging.join("space-probe");
     let failure = |causes| {
         SpaceError::SftpProbe(Box::new(SftpSpaceFailure {
@@ -1565,9 +1634,11 @@ pub(super) fn rename_for_publication(
     if let (Some(source), Some(target)) = (source.local(), target.local()) {
         return fs_ops::rename_with_context(source, target);
     }
+    super::sftp::require_write(source)?;
+    super::sftp::require_write(target)?;
     // The session must open before we can issue a mutation. A failure in the
     // rename call itself leaves the existing conservative SFTP outcome.
-    remote(source)
+    super::sftp::write_channel(source)
         .map_err(|reason| MutationError::OpenSftpRename {
             from: source.clone(),
             to: target.clone(),
@@ -1696,6 +1767,12 @@ pub(super) fn publish_checked_replacement_with_rollback(
     rollback: impl FnOnce(&Location, &Location, &TransferError) -> Result<(), TransferError>,
 ) -> Result<(), TransferError> {
     check(target)?;
+    #[cfg(target_os = "macos")]
+    let mut version = super::versions::before_replace(target)?;
+    #[cfg(target_os = "macos")]
+    if version.is_some() {
+        check(target)?;
+    }
     let backup = staging.join("previous");
     // A lost SFTP reply can hide a successful rename. Preserve the staging
     // directory until the old file is either restored or safely replaced.
@@ -1712,6 +1789,11 @@ pub(super) fn publish_checked_replacement_with_rollback(
     *preserve = true;
     let result = (|| {
         check(&backup)?;
+        #[cfg(target_os = "macos")]
+        if let Some(version) = &mut version {
+            version.verify(&backup)?;
+            check(&backup)?;
+        }
         if !entry_metadata(payload)?.is_some_and(|meta| meta.is_file()) {
             return Err(PublicationError::PayloadNotRegular(payload.clone()).into());
         }
@@ -2132,7 +2214,7 @@ pub(super) fn with_preserved_staging(
 
 /// Preserve held data and remove the local staging directory only while empty.
 #[cfg(target_os = "macos")]
-pub(super) fn with_preserved_empty_staging(
+pub(crate) fn with_preserved_empty_staging(
     target: &Location,
     cancel: &Cancellation,
     parent: Option<(&OwnedFd, &MutationMount)>,
@@ -2289,7 +2371,7 @@ fn staging_typed(
         return StagingCleanupError::combine(result, staging.close(cleanup), &location, target);
     }
 
-    let sftp = remote(target)?;
+    let sftp = super::sftp::write_channel(target)?;
     if let Some(cancel) = cancel {
         cancel.check()?;
     }
@@ -2858,7 +2940,7 @@ pub(super) fn copy_tree_entry(
                 )
             })?;
         } else {
-            remote(staged)?
+            super::sftp::write_channel(staged)?
                 .mkdir(staged.path(), 0o700)
                 .map_err(|source| MutationError::CreateSftp {
                     destination: target.clone(),
@@ -2949,7 +3031,7 @@ fn copy_file_entry(
             .map_err(|error| local_write_error(access_io(target, AccessAction::SyncFile, error)))?;
         written
     } else {
-        let mut output = remote(staged)
+        let mut output = super::sftp::write_channel(staged)
             .map_err(|error| AccessError::new(target, AccessAction::CreateFile, error))?
             .open_mode(
                 staged.path(),

@@ -80,7 +80,8 @@ impl CommandPalette {
             let navigate = keys
                 .iter()
                 .any(|key| matches!(key, egui::Key::ArrowUp | egui::Key::ArrowDown));
-            if self.focus_query || navigate {
+            let focus_query = self.focus_query || navigate;
+            if focus_query {
                 ui.memory_mut(|memory| memory.request_focus(query_id));
                 self.focus_query = ui.is_sizing_pass();
             }
@@ -92,6 +93,11 @@ impl CommandPalette {
                     .lock_focus(true)
                     .return_key(None),
             );
+            // The click that opened the palette is outside the text field. On
+            // subsequent opens egui can clear its focus while placing the widget.
+            if focus_query && !query.has_focus() {
+                query.request_focus();
+            }
             ctx.accesskit_node_builder(query.id, |node| {
                 node.set_label(text!("Поиск команд…"));
             });

@@ -1,0 +1,8 @@
+"Calculate SHA-256 with PawCommander" = "Vypočítat SHA-256 v PawCommander";
+"Compare Files with PawCommander" = "Porovnat soubory v PawCommander";
+"File" = "Soubor";
+"First file" = "První soubor";
+"Second file" = "Druhý soubor";
+"Choose a readable regular file." = "Vyberte čitelný běžný soubor.";
+"The file changed during verification." = "Soubor se během ověřování změnil.";
+"Choose a file up to 2 GiB." = "Vyberte soubor do 2 GiB.";

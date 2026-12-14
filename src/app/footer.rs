@@ -109,7 +109,7 @@ impl PawCommander {
     pub(super) fn footer(&mut self, ui: &mut egui::Ui) {
         let ctx = &ui.ctx().clone();
         let colors = Palette::from_ctx(ctx);
-        let mut stop_requested = false;
+        let mut stop_requested = None;
         let mut pause_requested = None;
         let mut speed_requested = false;
         let conflict_open = self.conflict_open();
@@ -133,70 +133,89 @@ impl PawCommander {
                     .inner_margin(egui::Margin::symmetric(18, 10)),
             )
             .show(ui, |ui| {
-                if let Some(job) = &mut self.jobs.current {
-                    let stopping = job.progress.cancel.is_requested();
-                    let pause = job.progress.pause_state();
-                    let paused = pause == Some(PauseState::Paused);
-                    ui.horizontal_wrapped(|ui| {
-                        self.show_history |= history_button(ui);
-                        ui.add_visible(!paused || stopping, egui::Spinner::new());
-                        ui.label(crate::tr_format!(
-                            "File operations: {} · {} s",
-                            job.label,
-                            job.started.elapsed().as_secs()
-                        ));
-                        if let Some(pause) = pause
-                            && !stopping
-                        {
-                            let running = pause == PauseState::Running;
-                            let response = ui.add_enabled(
-                                !conflict_open,
-                                egui::Button::new(if running {
-                                    crate::i18n::text!("Пауза")
-                                } else {
-                                    crate::i18n::text!("Продолжить")
-                                }),
-                            );
-                            paint_focus(ui, &response, 5);
-                            if response.clicked() {
-                                pause_requested = Some(running);
-                            }
-                            let speed = ui.add_enabled(
-                                !conflict_open,
-                                egui::Button::new(crate::i18n::text!("Скорость…")),
-                            );
-                            paint_focus(ui, &speed, 5);
-                            speed_requested = speed.clicked();
+                if self.jobs.current.is_some() {
+                    for (slot, (job, route)) in self.jobs.active_mut().enumerate() {
+                        if slot != 0 {
+                            ui.separator();
                         }
-                        if job.transfer.is_some() {
-                            let response = ui
-                                .add_enabled(
-                                    !stopping,
-                                    egui::Button::new(if stopping {
-                                        crate::i18n::text!("Остановка…")
-                                    } else {
-                                        crate::i18n::text!("Остановить")
-                                    }),
-                                )
-                                .on_hover_text(crate::i18n::text!(
-                                    "Остановить операцию · Shift+Esc",
+                        ui.push_id(job.started, |ui| {
+                            let stopping = job.progress.cancel.is_requested();
+                            let pause = job.progress.pause_state();
+                            let paused = pause == Some(PauseState::Paused);
+                            ui.horizontal_wrapped(|ui| {
+                                if slot == 0 {
+                                    self.show_history |= history_button(ui);
+                                }
+                                ui.add_visible(!paused || stopping, egui::Spinner::new());
+                                ui.label(crate::tr_format!(
+                                    "File operations: {} · {} s",
+                                    job.label,
+                                    job.started.elapsed().as_secs()
                                 ));
-                            paint_focus(ui, &response, 5);
-                            stop_requested = response.clicked();
-                        }
-                        if !stopping {
-                            match pause {
-                                Some(PauseState::Requested) => {
-                                    ui.label(crate::i18n::text!("Приостанавливаем передачу…"));
+                                if let Some(pause) = pause
+                                    && !stopping
+                                {
+                                    let running = pause == PauseState::Running;
+                                    let response = ui.add_enabled(
+                                        !conflict_open,
+                                        egui::Button::new(if running {
+                                            crate::i18n::text!("Пауза")
+                                        } else {
+                                            crate::i18n::text!("Продолжить")
+                                        }),
+                                    );
+                                    paint_focus(ui, &response, 5);
+                                    if response.clicked() {
+                                        pause_requested = Some((slot, running));
+                                    }
+                                    let speed = ui.add_enabled(
+                                        !conflict_open,
+                                        egui::Button::new(crate::i18n::text!("Скорость…")),
+                                    );
+                                    paint_focus(ui, &speed, 5);
+                                    speed_requested |= speed.clicked();
                                 }
-                                Some(PauseState::Paused) => {
-                                    ui.label(crate::i18n::text!("Передача приостановлена"));
+                                if job.transfer.is_some() {
+                                    let response = ui
+                                        .add_enabled(
+                                            !stopping,
+                                            egui::Button::new(if stopping {
+                                                crate::i18n::text!("Остановка…")
+                                            } else {
+                                                crate::i18n::text!("Остановить")
+                                            }),
+                                        )
+                                        .on_hover_text(if slot == 0 {
+                                            crate::i18n::text!("Остановить операцию · Shift+Esc")
+                                        } else {
+                                            crate::i18n::text!("Остановить только эту передачу")
+                                        });
+                                    paint_focus(ui, &response, 5);
+                                    if response.clicked() {
+                                        stop_requested = Some(slot);
+                                    }
                                 }
-                                _ => {}
+                                if !stopping {
+                                    match pause {
+                                        Some(PauseState::Requested) => {
+                                            ui.label(crate::i18n::text!(
+                                                "Приостанавливаем передачу…"
+                                            ));
+                                        }
+                                        Some(PauseState::Paused) => {
+                                            ui.label(crate::i18n::text!("Передача приостановлена"));
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            });
+                            if let Some(route) = route {
+                                ui.add(egui::Label::new(route).truncate())
+                                    .on_hover_text(route);
                             }
-                        }
-                    });
-                    operation_details(ui, job.progress.snapshot(), paused);
+                            operation_details(ui, job.progress.snapshot(), paused);
+                        });
+                    }
                     if let Some((message, _)) = &self.notice {
                         egui::ScrollArea::vertical()
                             .id_salt("active_operation_notice")
@@ -282,12 +301,18 @@ impl PawCommander {
                         self.system_open_error = None;
                     }
                 }
+                #[cfg(target_os = "macos")]
+                if self.jobs.saved.busy() {
+                    ui.label(crate::i18n::text!("Сохранение очереди…"));
+                }
                 self.pending_queue_ui(ui);
             });
-        if stop_requested {
-            self.request_transfer_stop(ctx);
-        } else if let (Some(paused), Some(job)) = (pause_requested, &self.jobs.current) {
-            job.progress.set_paused(paused);
+        if let Some(slot) = stop_requested {
+            self.stop_slot(ctx, slot);
+        } else if let Some((slot, paused)) = pause_requested {
+            if let Some(job) = self.jobs.active().nth(slot) {
+                job.progress.set_paused(paused);
+            }
             ctx.request_repaint();
         } else if speed_requested {
             self.open_transfer_limits(ctx);
@@ -299,6 +324,10 @@ impl PawCommander {
 
     pub(super) fn pending_queue_ui(&mut self, ui: &mut egui::Ui) {
         if self.jobs.pending.is_empty() {
+            #[cfg(target_os = "macos")]
+            {
+                self.menu_bar.reveal_queue = None;
+            }
             self.jobs.start_failed = false;
             return;
         }
@@ -311,14 +340,21 @@ impl PawCommander {
             }
         }
         let mut remove = None;
+        #[cfg(target_os = "macos")]
+        let mut defer = None;
         let mut reorder = None;
+        #[cfg(target_os = "macos")]
+        let open_queue = self.menu_bar.reveal_queue.take();
+        #[cfg(not(target_os = "macos"))]
+        let open_queue = None;
         egui::CollapsingHeader::new(crate::tr_format!(
-            "Queued: {} · concurrency: 1",
-            self.jobs.pending.len()
+            "Queued: {} · active: {}",
+            self.jobs.pending.len(), self.jobs.active().count()
         ))
         .id_salt("pending_file_jobs")
+        .open(open_queue)
         .show(ui, |ui| {
-            ui.label(crate::i18n::text!("Остановка действует только на текущее задание. Ожидающие задания хранятся до закрытия приложения."));
+            ui.label(crate::i18n::text!("Остановка действует только на выбранное задание. Сохранение очереди на Mac включается в разделе восстановления."));
             egui::ScrollArea::vertical().id_salt("pending_jobs_scroll").max_height(120.0).show(ui, |ui| {
                 for (index, job) in self.jobs.pending.iter().enumerate() {
                     ui.push_id(index, |ui| {
@@ -329,6 +365,12 @@ impl PawCommander {
                             let down = ui.add_enabled(index + 1 < self.jobs.pending.len(), egui::Button::new("↓")).on_hover_text(crate::i18n::text!("Позже"));
                             paint_focus(ui, &down, 5);
                             if down.clicked() { reorder = Some((index, 1)); }
+                            #[cfg(target_os = "macos")]
+                            if let Some(control)=job.deferral(){
+                                let later=ui.add_enabled(control.ready(),egui::Button::new(crate::i18n::text!("Отложить до перезапуска")));
+                                paint_focus(ui,&later,5);
+                                if later.clicked(){defer=Some(index);}
+                            }
                             let cancel = ui.button(crate::i18n::text!("Удалить из очереди"));
                             paint_focus(ui, &cancel, 5);
                             if cancel.clicked() { remove = Some(index); }
@@ -338,6 +380,11 @@ impl PawCommander {
                 }
             });
         });
+        #[cfg(target_os = "macos")]
+        if let Some(index) = defer {
+            self.defer_pending_job(index);
+            return;
+        }
         if let Some(index) = remove {
             self.remove_pending_job(index);
         } else if let Some((index, direction)) = reorder {

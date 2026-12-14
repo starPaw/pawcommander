@@ -317,6 +317,10 @@ impl Layout<'_> {
     }
 }
 
+pub(super) fn photo_key(name: &std::ffi::OsStr) -> String {
+    portable_key(name)
+}
+
 pub(super) fn names_in(
     folder: &Directory,
     cancel: &Cancellation,

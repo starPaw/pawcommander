@@ -109,6 +109,7 @@ impl PermissionsPreview {
     }
 
     pub(crate) fn apply(self, progress: &mut Progress) -> Result<PermissionsReport, TransferError> {
+        super::sftp::require_write(&self.directory)?;
         progress
             .results
             .plan_selected_items(self.rows.iter().map(|row| row.source.clone()));
@@ -212,6 +213,7 @@ impl PermissionChange {
             atime: None,
             mtime: None,
         };
+        super::sftp::require_write(target)?;
         channel
             .setstat(target.path(), attributes)
             .map_err(|source| {

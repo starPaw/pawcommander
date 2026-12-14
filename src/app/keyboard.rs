@@ -34,6 +34,7 @@ impl PawCommander {
                 command,
                 Command::FlatFiles
                     | Command::Palette
+                    | Command::Settings
                     | Command::Refresh
                     | Command::OtherPane
                     | Command::FileShelf
@@ -48,6 +49,7 @@ impl PawCommander {
                 return;
             }
             Command::Search => return self.open_search(),
+            Command::Settings => return self.open_settings(ctx, ctx.memory(|m| m.focused())),
             Command::Palette => {
                 let previous_focus = ctx.memory(|memory| memory.focused());
                 return self.open_command_palette(ctx, previous_focus, String::new());
@@ -128,7 +130,18 @@ impl PawCommander {
             #[cfg(target_os = "macos")]
             Command::FileShelf => return self.toggle_file_shelf(),
             #[cfg(target_os = "macos")]
+            Command::MenuBar => return self.toggle_menu_bar(ctx),
+            #[cfg(target_os = "macos")]
+            Command::Activity => {
+                self.activity.open = true;
+                return;
+            }
+            #[cfg(target_os = "macos")]
             Command::AddToShelf => return self.add_to_shelf(),
+            #[cfg(target_os = "macos")]
+            Command::BuildPdf => return self.open_pdf_builder(ctx),
+            #[cfg(target_os = "macos")]
+            Command::ShareItems => return self.begin_share(ctx),
             Command::OtherPane => {
                 if self.settings.split {
                     let previous_focus = self.tab().focused_cursor(ctx);
@@ -194,6 +207,14 @@ impl PawCommander {
             Command::CreateArchive => Action::CreateArchive,
             Command::ExtractArchive => Action::ExtractArchive,
             Command::VerifyArchive => Action::VerifyArchive,
+            #[cfg(target_os = "macos")]
+            Command::ExportImages => Action::ExportImages,
+            #[cfg(target_os = "macos")]
+            Command::SimilarImages => Action::SimilarImages,
+            #[cfg(target_os = "macos")]
+            Command::CompareImages => Action::CompareImages,
+            #[cfg(target_os = "macos")]
+            Command::PrivateImages => Action::PrivateImages,
             Command::CreateChecksumManifest => Action::CreateChecksumManifest,
             Command::VerifyChecksumManifest => Action::VerifyChecksumManifest,
             Command::CompareFolders => Action::CompareFolders(None),
@@ -210,19 +231,41 @@ impl PawCommander {
             Command::Collections => Action::Collections(None),
             #[cfg(target_os = "macos")]
             Command::SyncFolders => Action::SyncFolders(None),
+            #[cfg(target_os = "macos")]
+            Command::CompareServers => return self.open_server_comparison(ctx),
+            #[cfg(target_os = "macos")]
+            Command::MergeFolders => Action::MergeFolders(None),
             Command::AddToArchive => Action::AddToArchive,
             Command::RemoveFromArchive => Action::RemoveFromArchive,
             Command::NewFolder => Action::NewFolder,
             #[cfg(target_os = "macos")]
             Command::NewFile => Action::NewFile(None),
             #[cfg(target_os = "macos")]
+            Command::ProjectTemplates => return self.open_project_templates(ctx),
+            #[cfg(target_os = "macos")]
             Command::PasteAsFile => Action::PasteAsFile(None),
+            #[cfg(target_os = "macos")]
+            Command::FollowLog => return self.open_selected_log(ctx),
+            #[cfg(target_os = "macos")]
+            Command::GitFileHistory => return self.open_selected_history(ctx),
+            #[cfg(target_os = "macos")]
+            Command::CompareGit => return self.open_git_comparison(ctx),
             #[cfg(target_os = "macos")]
             Command::CreateLink => Action::CreateLink,
             Command::Trash => Action::Trash,
             Command::CopyToPane => Action::Transfer(TransferKind::Copy),
             #[cfg(target_os = "macos")]
             Command::CompatibleNames => Action::CompatibleNames(None),
+            #[cfg(target_os = "macos")]
+            Command::PhotoSets => Action::PhotoSets(None),
+            #[cfg(target_os = "macos")]
+            Command::CardImport => Action::CardImport(None),
+            #[cfg(target_os = "macos")]
+            Command::DocumentCheck => Action::DocumentCheck(None),
+            #[cfg(target_os = "macos")]
+            Command::CopyToMany => Action::CopyToMany(None),
+            #[cfg(target_os = "macos")]
+            Command::Distribute => Action::Distribute,
             #[cfg(target_os = "macos")]
             Command::MountedVolumes => Action::MountedVolumes,
             Command::MoveToPane => Action::Transfer(TransferKind::Move),
@@ -249,6 +292,7 @@ impl PawCommander {
             || self.webdav_open()
             || self.show_help
             || self.show_history
+            || self.activity_open()
             || self.recovery.is_open()
             || self.shortcut_editor.is_some()
             || self.bookmark_editor.is_some()
@@ -258,7 +302,7 @@ impl PawCommander {
             || self.command_palette.is_some()
             || self.quick_look.is_some()
             || self.folder_jump.is_some()
-            || self.show_accessibility
+            || self.settings_window.open
             || self.show_list_columns
             || self.native_drag.active()
             || self.search.visible
