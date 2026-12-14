@@ -2000,6 +2000,7 @@ catalog! {
     "Проверить снова" => ("Check again", "Zkontrolovat znovu"),
     "Панель сведений" => ("Details panel", "Panel podrobností"),
     "Быстрый просмотр" => ("Quick Look", "Rychlý náhled"),
+    "Для быстрого просмотра выберите обычный файл без ссылок." => ("Select a regular file without symbolic links for Quick Look.", "Pro Rychlý náhled vyberte běžný soubor bez symbolických odkazů."),
     "Предыдущий файл" => ("Previous File", "Předchozí soubor"),
     "Следующий файл" => ("Next File", "Další soubor"),
     "Ваши файлы" => ("Your files", "Vaše soubory"),

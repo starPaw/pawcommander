@@ -330,6 +330,10 @@ impl PawCommander {
             self.tab_mut().reset_type_select();
             return None;
         }
+        if let Some(list) = self.search.panel.preview_key(ctx) {
+            self.open_search_preview(list, ctx);
+            return None;
+        }
         #[cfg(target_os = "macos")]
         if self.flat_active() {
             self.flat_keyboard(ctx);

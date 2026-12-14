@@ -623,7 +623,7 @@ mod tests {
                 ..Default::default()
             };
             ctx.run_test_ui(input, |ui| {
-                search.show(ui.ctx(), Some(Path::new("/usr/bin/locate")));
+                search.show(ui.ctx(), Some(Path::new("/usr/bin/locate")), false);
             });
             ctx.memory(|memory| memory.area_rect(egui::Id::unique("file_search")))
                 .unwrap()
@@ -670,7 +670,7 @@ mod tests {
             };
             ctx.run_test_ui(input, |root_ui| {
                 let ctx = &root_ui.ctx().clone();
-                search.show(ctx, None);
+                search.show(ctx, None, false);
             })
         };
         let _ = draw(&mut search, vec![]);

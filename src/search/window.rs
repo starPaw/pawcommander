@@ -96,11 +96,16 @@ impl Search {
     fn query_bar(&mut self, ui: &mut Ui, cli: Option<&Path>, popup: bool) -> QueryInput {
         let id = ui.make_persistent_id("query");
         let p = Palette::from_ctx(ui.ctx());
-        let focus = self.focus && self.saved_edit.is_none() && !popup;
+        let focus = self.focus && self.saved_edit.is_none() && !popup && ui.is_enabled();
         if focus {
             // The event batch that opened the window belongs to the source
             // field. Request focus after rendering to avoid replaying that text.
-            self.focus = ui.is_sizing_pass();
+            // The modal still owns focus for the frame in which it closes.
+            self.focus =
+                ui.is_sizing_pass() || !ui.memory(|m| m.is_above_modal_layer(ui.layer_id()));
+            if self.focus {
+                ui.ctx().request_repaint();
+            }
         }
         let mut input = if !popup && self.saved_edit.is_none() && ui.memory(|m| m.has_focus(id)) {
             QueryInput::take(ui)
@@ -503,7 +508,7 @@ mod tests {
         search.edited_query(Instant::now() - TYPING_DELAY);
         let draw = |search: &mut Search| {
             ctx.run_test_ui(egui::RawInput::default(), |ui| {
-                assert!(search.show(ui.ctx(), None).is_none());
+                assert!(search.show(ui.ctx(), None, false).is_none());
             });
         };
         draw(&mut search);

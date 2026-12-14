@@ -204,8 +204,34 @@ enum FolderTarget {
     Regex,
 }
 
+/// Preserve the displayed order without stepping through every matching
+/// line in the same file. Search snapshots are bounded to 1,000 matches.
+pub(crate) struct PreviewList {
+    pub(crate) files: Vec<Location>,
+    pub(crate) position: usize,
+}
+
+impl Results {
+    fn preview_list(&self, selected: &Location) -> Option<PreviewList> {
+        let mut seen = std::collections::BTreeSet::new();
+        let files: Vec<_> = self
+            .matches
+            .iter()
+            .filter(|hit| seen.insert(&hit.path))
+            .map(|hit| hit.path.clone())
+            .collect();
+        let position = files.iter().position(|file| file == selected)?;
+        Some(PreviewList { files, position })
+    }
+}
+
+fn preview_shortcut() -> egui::KeyboardShortcut {
+    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Y)
+}
+
 #[derive(Default)]
 pub struct Search {
+    pub(crate) preview_requested: Option<PreviewList>,
     pub visible: bool,
     #[cfg(target_os = "macos")]
     pub(crate) archive_requested: Option<Location>,
@@ -599,7 +625,20 @@ impl Search {
             .is_some_and(|check| check.path.is_some())
     }
 
-    pub fn show(&mut self, ctx: &egui::Context, cli: Option<&Path>) -> Option<Location> {
+    pub(crate) fn resume_after_preview(&mut self) {
+        if self.visible {
+            self.focus = true;
+        } else {
+            self.panel.resume_after_preview();
+        }
+    }
+
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        cli: Option<&Path>,
+        preview_open: bool,
+    ) -> Option<Location> {
         let waiting_for_results = self.results.is_none();
         self.poll();
         self.poll_index_inspection(ctx);
@@ -620,6 +659,7 @@ impl Search {
         );
         let window = egui::Window::new(crate::i18n::text!("Поиск файлов"))
             .id(egui::Id::unique("file_search"))
+            .enabled(!preview_open)
             .open(&mut visible)
             .collapsible(false)
             .default_size(size)
@@ -670,7 +710,9 @@ impl Search {
         if self.archive_requested.is_some() {
             visible = false;
         }
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        if !preview_open
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
             #[cfg(target_os = "macos")]
             if self.phrase.take().is_some() {
                 self.focus = true;
@@ -1169,7 +1211,7 @@ mod tests {
             };
             ctx.run_test_ui(input, |root_ui| {
                 let ctx = &root_ui.ctx().clone();
-                search.show(ctx, None);
+                search.show(ctx, None, false);
             })
         };
         let click = |output: egui::FullOutput, label| {
@@ -1224,7 +1266,7 @@ mod tests {
         search.open(None);
         let _ = ctx.run_test_ui(egui::RawInput::default(), |root_ui| {
             let ctx = &root_ui.ctx().clone();
-            search.show(ctx, None);
+            search.show(ctx, None, false);
         });
         assert!(search.visible);
         assert!(!search.can_start(None));
@@ -1246,7 +1288,7 @@ mod tests {
         };
         let _ = ctx.run_test_ui(input, |root_ui| {
             let ctx = &root_ui.ctx().clone();
-            search.show(ctx, None);
+            search.show(ctx, None, false);
         });
         assert!(!search.visible);
         assert!(cancel.load(Ordering::Relaxed));

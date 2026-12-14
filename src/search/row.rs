@@ -176,6 +176,21 @@ impl Search {
         let heading = ui.horizontal_wrapped(|ui| {
             ui.strong(results.count_label(lines));
             if count > 0 {
+                let preview = ui.add_enabled(
+                    self.selected.is_some() && can_reveal,
+                    egui::Button::new(text!("Быстрый просмотр"))
+                        .shortcut_text(ui.ctx().format_shortcut(&super::preview_shortcut())),
+                );
+                if preview.enabled()
+                    && (preview.clicked()
+                        || (!egui::Popup::is_any_open(ui.ctx())
+                            && self.saved_edit.is_none()
+                            && ui.input_mut(|i| i.consume_shortcut(&super::preview_shortcut()))))
+                    && let Some(hit) = self.selected.and_then(|index| results.matches.get(index))
+                {
+                    self.preview_requested = results.preview_list(&hit.path);
+                    self.focus = false;
+                }
                 let show = ui.add_enabled(
                     self.selected.is_some() && can_reveal,
                     egui::Button::new(text!("Показать в панели")),

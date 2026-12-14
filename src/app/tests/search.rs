@@ -182,7 +182,7 @@ fn flat_files_select_in_the_pane_copy_to_the_peer_and_reveal_the_original() {
         }
     };
     click(&mut app, "report.txt");
-    click(&mut app, crate::i18n::text!("Полный путь"));
+    click(&mut app, crate::i18n::text!("Папка"));
     let frame = draw(&mut app, vec![]);
     let rendered = operation_footer_text(&frame);
     assert!(rendered.contains(file.to_str().unwrap()), "{rendered}");
@@ -280,6 +280,14 @@ fn search_shortcut_carries_the_active_filter_and_reveals_nested_hit() {
         std::thread::sleep(Duration::from_millis(5));
     }
     draw(&mut app, keys(Key::ArrowDown, Modifiers::NONE));
+    draw(&mut app, keys(Key::Y, Modifiers::COMMAND));
+    assert!(app.quick_look.is_some());
+    draw(&mut app, vec![]);
+    draw(&mut app, keys(Key::Escape, Modifiers::NONE));
+    assert!(app.quick_look.is_none());
+    assert!(app.search.visible);
+    assert_eq!(app.tab().filter, "report");
+    draw(&mut app, vec![]);
     draw(&mut app, keys(Key::Enter, Modifiers::NONE));
     assert!(!app.search.visible);
     assert_eq!(app.tab().path.local(), Some(folder.as_path()));

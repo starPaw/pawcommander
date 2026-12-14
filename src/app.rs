@@ -886,8 +886,16 @@ impl eframe::App for PawCommander {
                 false,
             ));
         }
-        if let Some(path) = self.search.show(ctx, self.tools.locate.as_deref()) {
+        if let Some(path) =
+            self.search
+                .show(ctx, self.tools.locate.as_deref(), self.quick_look.is_some())
+        {
             self.reveal_search_result(path, ctx);
+        }
+        if let Some(list) = self.search.preview_requested.take()
+            && self.search.visible
+        {
+            self.open_search_preview(list, ctx);
         }
         #[cfg(target_os = "macos")]
         if let Some(folder) = self.search.archive_requested.take() {
