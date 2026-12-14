@@ -8,7 +8,6 @@ use crate::{
     file_error::{AccessAction, AccessError, MutationError},
     i18n::text,
     operations::TransferError,
-    theme::paint_focus,
     vfs::{search::SftpSearchConnection, Location},
 };
 use eframe::egui;
@@ -480,25 +479,7 @@ impl Panel {
                 ui.add_enabled_ui(enabled, |ui| {
                     ui.horizontal(|ui| {
                         ui.strong(text!("Результаты поиска"));
-                        let count = snapshot.results.matches.len();
-                        let limit = if snapshot.results.limited {
-                            text!("+ · Уточните запрос, показаны первые 1000")
-                        } else {
-                            ""
-                        };
-                        ui.label(if snapshot.matching_lines {
-                            crate::tr_format!(
-                                "Matching lines: {count}{limit}",
-                                count = crate::i18n::display::integer(count),
-                                limit = limit
-                            )
-                        } else {
-                            crate::tr_format!(
-                                "Found: {count}{limit}",
-                                count = crate::i18n::display::integer(count),
-                                limit = limit
-                            )
-                        });
+                        ui.label(snapshot.results.count_label(snapshot.matching_lines));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let button = ui.button(text!("Закрыть результаты поиска"));
                             if button.clicked() {
@@ -659,51 +640,24 @@ impl Snapshot {
         scroll.show_rows(ui, row_height, self.results.matches.len(), |ui, rows| {
             for index in rows {
                 let hit = &self.results.matches[index];
-                let line = hit.context.as_ref().map(|context| context.line);
-                let (label, tooltip) = hit.labels();
-                ui.push_id((&hit.path, line), |ui| {
-                    let selected = self.selected.contains(&hit.path);
-                    let response = ui
-                        .add(
-                            egui::Button::new(&label)
-                                .small()
-                                .selected(selected)
-                                .truncate()
-                                .min_size(egui::vec2(
-                                    ui.available_width(),
-                                    28.0_f32.max(excerpt_height),
-                                )),
-                        )
-                        .on_hover_text(tooltip);
-                    if response.clicked() {
-                        response.request_focus();
-                        if selected {
-                            self.selected.remove(&hit.path);
-                        } else {
-                            self.selected.insert(hit.path.clone());
-                        }
-                        ui.ctx().request_repaint();
+                let (_, rect) = ui.allocate_space(egui::vec2(ui.available_width(), row_height));
+                let selected = self.selected.contains(&hit.path);
+                let response = hit.row(ui, rect, selected);
+                if response.clicked() {
+                    response.request_focus();
+                    if selected {
+                        self.selected.remove(&hit.path);
+                    } else {
+                        self.selected.insert(hit.path.clone());
                     }
-                    ui.ctx().accesskit_node_builder(response.id, |node| {
-                        node.set_label(label);
-                        node.set_toggled(if self.selected.contains(&hit.path) {
-                            egui::accesskit::Toggled::True
-                        } else {
-                            egui::accesskit::Toggled::False
-                        });
+                    ui.ctx().request_repaint();
+                }
+                ui.ctx().accesskit_node_builder(response.id, |node| {
+                    node.set_toggled(if self.selected.contains(&hit.path) {
+                        egui::accesskit::Toggled::True
+                    } else {
+                        egui::accesskit::Toggled::False
                     });
-                    if response.gained_focus() {
-                        response.scroll_to_me(None);
-                    }
-                    paint_focus(ui, &response, 5);
-                    if let Some(context) = &hit.context {
-                        ui.add(
-                            egui::Label::new(&context.excerpt)
-                                .truncate()
-                                .selectable(false),
-                        )
-                        .on_hover_text(&context.excerpt);
-                    }
                 });
             }
         });
@@ -727,6 +681,7 @@ mod tests {
                     context: Some(LineMatch {
                         line: line + 1,
                         excerpt: "match".into(),
+                        highlight: 0..5,
                     }),
                 })
                 .collect(),

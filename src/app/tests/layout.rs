@@ -168,6 +168,26 @@ fn pane_layout_drag_is_bounded_and_remembers_both_orientations() {
     layout.orientation = PaneOrientation::SideBySide;
     let (panes, _) = draw(&mut layout, vec![]);
     assert!(panes[0].width() > panes[1].width());
+
+    let center = panes[0].right_center() + egui::vec2(4.0, 0.0);
+    for _ in 0..2 {
+        for pressed in [true, false] {
+            draw(
+                &mut layout,
+                vec![
+                    egui::Event::PointerMoved(center),
+                    egui::Event::PointerButton {
+                        pos: center,
+                        pressed,
+                        button: egui::PointerButton::Primary,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+    }
+    assert_eq!(layout.fractions[0], 0.5);
+    assert!(layout.fractions[1] > 0.5);
 }
 
 #[test]

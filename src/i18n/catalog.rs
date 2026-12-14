@@ -17,6 +17,15 @@ macro_rules! catalog {
 }
 
 catalog! {
+    "Двойной щелчок — выровнять панели" => ("Double-click to equalize panes", "Dvojklikem vyrovnáte panely"),
+    "Поиск в настройках…" => ("Search settings…", "Hledat v nastavení…"),
+    "Искать в подпапках" => ("Search subfolders", "Hledat v podsložkách"),
+    "Очистить фильтр" => ("Clear filter", "Vymazat filtr"),
+    "При вводе" => ("As you type", "Při psaní"),
+    "Искать по имени после ввода двух символов в локальной папке." => ("Search local names after typing at least two characters.", "Hledat místní názvy po zadání alespoň dvou znaků."),
+    "Примеры масок" => ("Example patterns", "Příklady masek"),
+    "Стрелки для выбора · Enter для перехода к файлу" => ("Use the arrow keys to select · Enter to show in folder", "Šipkami vyberte výsledek · Enter zobrazí položku ve složce"),
+    "Здесь появятся результаты поиска" => ("Search results will appear here", "Zde se zobrazí výsledky hledání"),
     "Поиск обычной фразой" => ("Search by phrase", "Hledat podle fráze"),
     "Разобрать фразу" => ("Convert to filters", "Převést na filtry"),
     "Пример запроса" => ("Example query", "Příklad dotazu"),

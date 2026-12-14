@@ -174,8 +174,10 @@ impl PawCommander {
     ) {
         let idle = !self.smb.busy();
         if ui
-            .add_enabled(idle, egui::Button::new(text!("SMB · Подключиться")))
-            .clicked()
+            .add_enabled_ui(idle, |ui| {
+                super::sidebar::place_button(ui, text!("SMB · Подключиться"), false)
+            })
+            .inner
         {
             actions.push(Action::ConnectSmb);
         }

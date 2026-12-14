@@ -138,19 +138,33 @@ pub fn button_width(
         _ => accessible_label,
     };
     button_info(ui, &response, icon, accessible_label, selected);
-    let color = tint(icon, p);
+    let color = if selected || matches!(icon, Icon::Search) {
+        p.blue
+    } else {
+        tint(icon, p)
+    };
+    let search = matches!(icon, Icon::Search);
     let fill = if selected {
-        p.bg.lerp_to_gamma(color, 0.24)
+        p.bg.lerp_to_gamma(color, 0.18)
     } else if response.hovered() {
         p.raised
+    } else if search {
+        p.bg
     } else {
-        p.surface
+        Color32::TRANSPARENT
+    };
+    let border = if selected || (search && response.hovered()) {
+        color
+    } else if search {
+        p.line
+    } else {
+        Color32::TRANSPARENT
     };
     ui.painter().rect(
         r,
         8,
         fill,
-        Stroke::new(1.0, if selected { color } else { p.line }),
+        Stroke::new(1.0, border),
         egui::StrokeKind::Inside,
     );
     paint(

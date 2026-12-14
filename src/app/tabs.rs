@@ -38,6 +38,7 @@ pub(super) struct Tab {
     pub(super) address_error: Option<String>,
     pub(super) address_completion: crate::address::Completion,
     pub(super) focus_filter: bool,
+    pub(super) search_filter: bool,
     pub(super) filter: String,
     #[cfg(target_os = "macos")]
     pub(super) workspace_view: Option<FolderView>,
@@ -94,6 +95,7 @@ impl Tab {
             address_error: None,
             address_completion: Default::default(),
             focus_filter: false,
+            search_filter: false,
             filter: String::new(),
             #[cfg(target_os = "macos")]
             workspace_view: None,

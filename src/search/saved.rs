@@ -177,6 +177,7 @@ impl Search {
                 }
             }
         }
+        self.focus = true;
         self.start(cli, ctx);
     }
 
@@ -242,7 +243,7 @@ impl Search {
         }
     }
 
-    pub(super) fn show_saved(&mut self, ui: &mut egui::Ui, cli: Option<&Path>) {
+    pub(super) fn save_button(&mut self, ui: &mut egui::Ui) {
         if self.saved_edit.is_none() && ui.button(text!("Сохранить поиск…")).clicked()
         {
             match self.saved_candidate() {
@@ -257,6 +258,9 @@ impl Search {
                 Err(error) => self.error = Some(error),
             }
         }
+    }
+
+    pub(super) fn show_saved(&mut self, ui: &mut egui::Ui, cli: Option<&Path>) {
         if self.saved_edit.is_some() || self.saved.is_empty() {
             self.close_saved_popup(ui.ctx());
         }

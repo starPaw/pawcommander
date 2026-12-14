@@ -4,9 +4,9 @@
 
 ## Your workspace
 
-Choose **Settings…** from the toolbar gear menu or press `Cmd/Ctrl+,` to open the settings window. The gear menu also lets you toggle **Hidden files**, open the **Command Palette** for file actions, and access **Help…** on macOS. In the settings window, use **Tools** for editors and external tools. On macOS, **Advanced** lets you transfer settings and create a diagnostic report.
+Choose **Settings…** from the toolbar gear menu or press `Cmd/Ctrl+,` to open the settings window. The gear menu also lets you toggle **Hidden files**, open the **Command Palette** for file actions, and access **Help…** on macOS. In Settings, press `Cmd/Ctrl+F` to find controls by section, label, or choice such as **Latte**. Edit the matching controls directly. Press `Esc` to clear the query and again to close Settings. Use **Tools** for editors and external tools. On macOS, **Advanced** lets you transfer settings and create a diagnostic report.
 
-Use one pane for browsing or enable **Dual pane** (`F3`) to keep two locations open. Each pane has its own tabs, history, filter, sort order, and list/grid view. Drag a tab to reorder it or move it to the other pane. Moving the last tab opens a home tab in its place.
+Use one pane for browsing or enable **Dual pane** (`F3`) to keep two locations open. The accent outline marks the active pane. Drag the divider to resize the panes or double-click it to make them equal. Drag the right edge of the sidebar to adjust its width. Each pane has its own tabs, history, filter, sort order, and list/grid view. Drag a tab to reorder it or move it to the other pane. Moving the last tab opens a home tab in its place.
 
 On macOS, right-click a tab and choose **Tab groups…**. You can also use the command palette (`Cmd+Shift+P`) or assign a shortcut in Settings. Create a group, name it, choose a color and check the tabs to include. **Save** applies all changes in that pane. Reopen the editor to rename a group, change its color or move tabs between groups. **Ungroup** keeps every tab open. Empty groups disappear when you save. Group names, colors, membership and collapsed state are restored with the session.
 
@@ -888,7 +888,11 @@ The listing skips symbolic links below the starting folder and stops at 64 direc
 
 ## Search and Zed
 
-`Cmd/Ctrl+F` filters names in the current folder. `Cmd/Ctrl+Shift+F` opens search. **Folder and subfolders** starts in the local or SFTP folder that was open when you opened Search. Enter a name fragment or a wildcard such as `*.rs`. Comma-separated exclusion masks skip matching names and prune matching directories. Folder search skips symlink branches and returns up to 1,000 results. It reports incomplete coverage if it cannot read a branch or reaches the traversal limit. You can cancel the search and reveal a result in its parent folder.
+`Cmd/Ctrl+F` filters names in the current folder. Clear the filter with the × button. To search the same text in subfolders, click the magnifying glass beside the filter or press `Cmd/Ctrl+Shift+F` while editing it. This starts a fresh name search without previous exclusions or filters. Wildcards such as `*.rs` work in the search window.
+
+Use the toolbar search button or `Cmd/Ctrl+Shift+F` outside the filter to open Search. **File name** searches the indicated local or SFTP folder and its subfolders. Press Enter to search. For local names, enable **As you type** to search after a short pause once you type two or more characters. With the query field focused, use Up and Down to select a result, then Enter to reveal it in the active pane. You can also double-click a result.
+
+Under **Filters**, comma-separated exclusion masks skip matching names and prune matching directories. **Reset filters** also clears exclusions. Folder search skips symlink branches and returns up to 1,000 results. It reports incomplete coverage if it cannot read a branch or reaches the traversal limit. You can cancel the search and reveal a result in its parent folder.
 
 SFTP search matches names and uses the existing authenticated SFTP connection. Each result starts with the file or folder name. Hover over a result to see its server-resolved SFTP address. The default depth is 8, with direct children at depth 1. Change it under **Filters**. Set **SFTP search time limit** to 1–60 seconds, with 15 seconds as the default. A search examines up to 20,000 directory entries. At the time or traversal limit, PawCommander shows the results collected so far. Cancel and the time limit stop the walk between SFTP requests. An in-flight request can still take its normal SFTP timeout.
 

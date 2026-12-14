@@ -6,7 +6,7 @@ use crate::shortcuts::Shortcuts;
 use crate::theme::{Palette, Theme};
 use crate::vfs::{Endpoint, Location};
 use eframe::egui;
-use eframe::egui::{Sense, Stroke};
+use eframe::egui::{Sense, Vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -110,9 +110,15 @@ impl PaneLayout {
         let response = ui.interact(
             divider,
             ui.scope_id().with(("pane_divider", axis)),
-            Sense::DRAG,
+            Sense::click_and_drag(),
         );
         let primary = egui::PointerButton::Primary;
+        if response.double_clicked_by(primary) {
+            *fraction = 0.5;
+            first = usable * 0.5;
+            divider.min[axis] = workspace.min[axis] + first;
+            divider.max[axis] = divider.min[axis] + gap;
+        }
         let grab_id = response.id.with("grab_offset");
         if response.drag_started_by(primary)
             && let Some(origin) = ui.input(|input| input.pointer.press_origin())
@@ -144,27 +150,21 @@ impl PaneLayout {
         } else {
             egui::CursorIcon::ResizeVertical
         };
-        let response = response.on_hover_and_drag_cursor(cursor);
+        let response = response
+            .on_hover_and_drag_cursor(cursor)
+            .on_hover_text(crate::i18n::text!("Двойной щелчок — выровнять панели"));
         let colors = Palette::from_ctx(ui.ctx());
-        let stroke = Stroke::new(
-            if response.hovered() || response.dragged() {
-                2.0
-            } else {
-                1.0
-            },
+        let mut grip = Vec2::splat(3.0);
+        grip[1 - axis] = 38.0_f32.min(divider.size()[1 - axis]);
+        ui.painter().rect_filled(
+            egui::Rect::from_center_size(divider.center(), grip),
+            2,
             if response.hovered() || response.dragged() {
                 colors.blue
             } else {
                 workspace_border(colors)
             },
         );
-        if axis == 0 {
-            ui.painter()
-                .vline(divider.center().x, divider.y_range(), stroke);
-        } else {
-            ui.painter()
-                .hline(divider.x_range(), divider.center().y, stroke);
-        }
         let mut panes = [workspace; 2];
         panes[0].max[axis] = divider.min[axis];
         panes[1].min[axis] = divider.max[axis];

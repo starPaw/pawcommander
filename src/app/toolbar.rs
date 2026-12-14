@@ -61,45 +61,6 @@ impl PawCommander {
                         }
                     }
                     ui.separator();
-                    let reserved = if cfg!(target_os = "macos") && self.settings.split {
-                        469.0
-                    } else {
-                        432.0
-                    };
-                    let search_width =
-                        (ui.available_width() - reserved).clamp(icons::TOOLBAR_BUTTON_SIZE, 420.0);
-                    let search_label = if search_width >= 150.0 {
-                        crate::i18n::text!("Поиск файлов…")
-                    } else if search_width >= 95.0 {
-                        crate::i18n::text!("Поиск…")
-                    } else {
-                        ""
-                    };
-                    let search_enabled = !self.keyboard_blocked(ctx);
-                    if ui
-                        .add_enabled_ui(search_enabled, |ui| {
-                            icons::button_width(ui, Icon::Search, search_label, false, search_width)
-                        })
-                        .inner
-                        .on_hover_text(self.settings.shortcuts.hint(
-                            ctx,
-                            Command::Search,
-                            Command::Search.label(),
-                        ))
-                        .clicked()
-                    {
-                        self.open_search();
-                    }
-                    if ui
-                        .add_enabled_ui(self.jobs.current.is_none(), |ui| {
-                            icons::button(ui, Icon::Server, "SFTP", self.tab().path.remote())
-                        })
-                        .inner
-                        .on_hover_text(crate::i18n::text!("Подключиться по SFTP"))
-                        .clicked()
-                    {
-                        actions.push(Action::ConnectSftp);
-                    }
                     for (icon, tip, enabled, action) in [
                         (
                             Icon::NewFolder,
@@ -132,6 +93,58 @@ impl PawCommander {
                         {
                             actions.push(action);
                         }
+                    }
+                    let compact = ctx.content_rect().width() < 850.0;
+                    let linked_button = cfg!(target_os = "macos") && self.settings.split;
+                    let reserved = if compact { 192.0 } else { 300.0 }
+                        + if linked_button { 37.0 } else { 0.0 };
+                    let room = ui.available_width() - reserved;
+                    let search_width = room.clamp(icons::TOOLBAR_BUTTON_SIZE, 440.0);
+                    let gap = (room - search_width) * 0.5;
+                    if gap > 5.0 {
+                        drag_space(ui, gap - 5.0);
+                    }
+                    let search_label = if search_width >= 150.0 {
+                        crate::i18n::text!("Поиск файлов…")
+                    } else if search_width >= 95.0 {
+                        crate::i18n::text!("Поиск…")
+                    } else {
+                        ""
+                    };
+                    let search_enabled = !self.keyboard_blocked(ctx);
+                    let search = ui
+                        .add_enabled_ui(search_enabled, |ui| {
+                            icons::button_width(
+                                ui,
+                                Icon::Search,
+                                search_label,
+                                self.search.visible,
+                                search_width,
+                            )
+                        })
+                        .inner;
+                    if search_width >= 260.0 {
+                        let keys = self.settings.shortcuts.keys(ctx, Command::Search);
+                        if !keys.is_empty() {
+                            let rect = search.rect.shrink2(egui::vec2(10.0, 0.0));
+                            ui.painter().with_clip_rect(rect).text(
+                                rect.right_center(),
+                                egui::Align2::RIGHT_CENTER,
+                                keys,
+                                egui::FontId::proportional(11.0),
+                                colors.muted,
+                            );
+                        }
+                    }
+                    if search
+                        .on_hover_text(self.settings.shortcuts.hint(
+                            ctx,
+                            Command::Search,
+                            Command::Search.label(),
+                        ))
+                        .clicked()
+                    {
+                        self.open_search();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         self.settings_menu(ui, actions);
@@ -194,14 +207,24 @@ impl PawCommander {
                         {
                             self.settings.pane_layout.sidebar_visible = !sidebar;
                         }
-                        if cfg!(target_os = "macos") && ui.available_width() > 0.0 {
-                            let (_, drag) = ui.allocate_exact_size(
-                                Vec2::new(ui.available_width(), icons::TOOLBAR_BUTTON_SIZE),
-                                Sense::drag(),
-                            );
-                            if drag.drag_started_by(egui::PointerButton::Primary) {
-                                ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
-                            }
+                        ui.separator();
+                        if ui
+                            .add_enabled_ui(self.jobs.current.is_none(), |ui| {
+                                icons::button(
+                                    ui,
+                                    Icon::Server,
+                                    if compact { "" } else { "SFTP" },
+                                    self.tab().path.remote(),
+                                )
+                            })
+                            .inner
+                            .on_hover_text(crate::i18n::text!("Подключиться по SFTP"))
+                            .clicked()
+                        {
+                            actions.push(Action::ConnectSftp);
+                        }
+                        if ui.available_width() > 0.0 {
+                            drag_space(ui, ui.available_width());
                         }
                     });
                 });
@@ -211,7 +234,7 @@ impl PawCommander {
     fn settings_menu(&mut self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
         let ctx = ui.ctx().clone();
         let menu = ui.scope_id().with("settings_menu");
-        let label = if ctx.content_rect().width() >= 760.0 {
+        let label = if ctx.content_rect().width() >= 850.0 {
             crate::i18n::text!("Настройки")
         } else {
             ""
@@ -280,5 +303,13 @@ impl PawCommander {
             button.request_focus();
         }
         ctx.accesskit_node_builder(button.id, |node| node.set_expanded(open));
+    }
+}
+
+fn drag_space(ui: &mut egui::Ui, width: f32) {
+    let (_, drag) =
+        ui.allocate_exact_size(Vec2::new(width, icons::TOOLBAR_BUTTON_SIZE), Sense::drag());
+    if cfg!(target_os = "macos") && drag.drag_started_by(egui::PointerButton::Primary) {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
     }
 }
