@@ -14,7 +14,7 @@ Built with Rust, with local files and SFTP side by side.
 [![Rust](https://img.shields.io/badge/built_with-Rust-e78284?labelColor=303446)](https://www.rust-lang.org/)
 [![Catppuccin](https://img.shields.io/badge/theme-Catppuccin-ca9ee6?labelColor=303446)](https://github.com/catppuccin/catppuccin)
 
-[Website](https://pawcommander.capture402.xyz/) · [Download for Mac](https://github.com/starPaw/pawcommander/releases/download/v0.3.0/PawCommander-0.3.0-macOS-arm64.zip) · [User guide](docs/USER_GUIDE.md) · [Report a bug](https://github.com/starPaw/pawcommander/issues/new/choose) · [Contribute](CONTRIBUTING.md)
+[Website](https://pawcommander.capture402.xyz/) · [Download for Mac](https://github.com/starPaw/pawcommander/releases/download/v0.4.0/PawCommander-0.4.0-macOS-arm64.zip) · [User guide](docs/USER_GUIDE.md) · [Report a bug](https://github.com/starPaw/pawcommander/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
 </div>
 
@@ -31,7 +31,7 @@ PawCommander brings a familiar two-pane workflow to a calm, colorful desktop app
 | A comfortable workspace | Useful tools, close at hand |
 | --- | --- |
 | **One pane or two.** Independent tabs, list and grid views, breadcrumbs, bookmarks, and folder history. | **Local files + SFTP.** Browse servers in either pane and copy files and folders between locations. |
-| **See before you open.** Text and image previews, plus background size calculations for local files and folders. | **Find your way.** Filter the current folder, search its subtree, or query a local `locate` / `plocate` index. |
+| **See before you open.** Use Quick Look from either pane, a search result or the flat file view on macOS. | **Find your way.** Filter the current folder, search its subtree, or query a local `locate` / `plocate` index. |
 | **Move naturally.** Multiple selection, file clipboard, drag and drop, and keyboard shortcuts. | **Keep track of transfers.** Background operations, copy progress, conflict choices, and free-space checks. |
 | **Choose your mood.** All four Catppuccin palettes, system appearance, and English / Russian UI. | **Open in Zed.** Send local files or remote text files to your editor over SSH. |
 
@@ -69,9 +69,9 @@ In **Favorites**, choose a bookmark’s **…** menu to change its name or group
 
 ### Download for Mac — no build tools needed
 
-**[Download PawCommander 0.3.0 Preview for Apple Silicon](https://github.com/starPaw/pawcommander/releases/download/v0.3.0/PawCommander-0.3.0-macOS-arm64.zip)**
+**[Download PawCommander 0.4.0 Preview for Apple Silicon](https://github.com/starPaw/pawcommander/releases/download/v0.4.0/PawCommander-0.4.0-macOS-arm64.zip)**
 
-1. Download the ZIP and both checksum files from the [release page](https://github.com/starPaw/pawcommander/releases/tag/v0.3.0). [Verify the signature](docs/MACOS_INSTALL.md#verify-the-download), then unzip the archive.
+1. Download the ZIP and both checksum files from the [release page](https://github.com/starPaw/pawcommander/releases/tag/v0.4.0). [Verify the signature](docs/MACOS_INSTALL.md#verify-the-download), then unzip the archive.
 2. Drag **PawCommander.app** into **Applications**.
 3. Open PawCommander.
 
@@ -157,7 +157,8 @@ Open the settings window with `Cmd/Ctrl+,` or choose **Settings…** from the to
 | New / close tab | `Cmd/Ctrl+T` / `Cmd/Ctrl+W` |
 | Enter a path | `Cmd/Ctrl+L` |
 | Filter this folder | `Cmd/Ctrl+F` |
-| Search local paths | `Cmd/Ctrl+Shift+F` |
+| Search names and contents | `Cmd/Ctrl+Shift+F` |
+| Preview a selected search result | `Cmd/Ctrl+Y` |
 | Search and run commands | `Cmd/Ctrl+Shift+P` |
 | Copy / cut / paste | `Cmd/Ctrl+C` / `X` / `V` |
 | Create a folder | `Cmd/Ctrl+Shift+N` |
