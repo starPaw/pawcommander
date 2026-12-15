@@ -7,13 +7,29 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
 fi
 
 project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-app_dir="$project_dir/dist/PawCommander.app"
+app_dir="${PAW_APP_BUNDLE:-$project_dir/dist/PawCommander.app}"
 target_dir="$project_dir/target"
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
 cd "$project_dir"
 
 if [[ -e "$app_dir/Contents/PlugIns/PawCommanderShortcuts.appex" || -L "$app_dir/Contents/PlugIns/PawCommanderShortcuts.appex" ]]; then
   echo 'An existing Shortcuts extension is in PlugIns. Use a clean output directory to avoid packaging it twice.' >&2
+  exit 1
+fi
+
+sparkle_dir="${PAW_SPARKLE_DIR:-}"
+if [[ -n "$sparkle_dir" ]]; then
+  : "${PAW_SPARKLE_FEED_URL:?Set the HTTPS appcast URL}"
+  : "${PAW_SPARKLE_PUBLIC_KEY:?Set the Sparkle EdDSA public key}"
+  if [[ "$PAW_SPARKLE_FEED_URL" != https://* ||
+        ! "$PAW_SPARKLE_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ||
+        ! -f "$sparkle_dir/Sparkle.framework/Headers/Sparkle.h" ||
+        ! -f "$sparkle_dir/LICENSE" ]]; then
+    echo 'Invalid Sparkle distribution, appcast URL or public key.' >&2
+    exit 1
+  fi
+elif [[ -n "${PAW_SPARKLE_FEED_URL:-}${PAW_SPARKLE_PUBLIC_KEY:-}" ]]; then
+  echo 'Set PAW_SPARKLE_DIR to the extracted Sparkle distribution.' >&2
   exit 1
 fi
 
@@ -72,6 +88,28 @@ mkdir -p "$app_dir/Contents/Resources/ru.lproj"
 cat > "$app_dir/Contents/Resources/ru.lproj/InfoPlist.strings" <<'STRINGS'
 "NSNetworkVolumesUsageDescription" = "PawCommander запрашивает доступ к открытым вами сетевым папкам для просмотра и передачи файлов.";
 STRINGS
+
+plist="$app_dir/Contents/Info.plist"
+framework="$app_dir/Contents/Frameworks/Sparkle.framework"
+rm -rf -- "$framework"
+rm -f -- "$app_dir/Contents/Resources/Sparkle-LICENSE.txt"
+if [[ -n "$sparkle_dir" ]]; then
+  mkdir -p "$app_dir/Contents/Frameworks"
+  ditto "$sparkle_dir/Sparkle.framework" "$framework"
+  cp "$sparkle_dir/LICENSE" "$app_dir/Contents/Resources/Sparkle-LICENSE.txt"
+  plutil -insert SUFeedURL -string "$PAW_SPARKLE_FEED_URL" "$plist"
+  plutil -insert SUPublicEDKey -string "$PAW_SPARKLE_PUBLIC_KEY" "$plist"
+  plutil -insert SUEnableAutomaticChecks -bool YES "$plist"
+  plutil -insert SUAllowsAutomaticUpdates -bool NO "$plist"
+  plutil -insert SUScheduledCheckInterval -integer 86400 "$plist"
+fi
+if [[ -n "${PAW_METRICS_URL:-}" ]]; then
+  if [[ "$PAW_METRICS_URL" != https://* ]]; then
+    echo 'Use an HTTPS metrics endpoint.' >&2
+    exit 1
+  fi
+  plutil -insert PawMetricsURL -string "$PAW_METRICS_URL" "$plist"
+fi
 
 plutil -lint "$app_dir/Contents/Info.plist"
 plutil -lint "$app_dir/Contents/Resources/ru.lproj/InfoPlist.strings"

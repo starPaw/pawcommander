@@ -352,8 +352,44 @@ impl PawCommander {
     }
 }
 
+#[cfg(target_os = "macos")]
+impl PawCommander {
+    fn poll_app_update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        use crate::macos_application::updates;
+
+        if !updates::available() {
+            return;
+        }
+        updates::poll_again(ctx);
+        if !updates::pending()
+            || self.jobs.is_busy()
+            || self.volumes.ejecting()
+            || self.folder_rules.working()
+            || self.native_drag.active()
+            || self
+                .comparison
+                .as_ref()
+                .is_some_and(ComparisonDialog::working)
+        {
+            return;
+        }
+        if let Some(storage) = frame.storage_mut() {
+            eframe::App::save(self, storage);
+            storage.flush();
+        }
+        updates::install();
+    }
+}
+
 impl eframe::App for PawCommander {
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        #[cfg(not(target_os = "macos"))]
+        let _ = frame;
+        #[cfg(target_os = "macos")]
+        if crate::macos_application::updates::installing() {
+            crate::macos_application::updates::poll_again(ctx);
+            return;
+        }
         // eframe also runs logic while hidden. Drain workers and advance the
         // queue without requiring a visible frame or painting any widgets.
         self.poll_tool_check();
@@ -393,17 +429,31 @@ impl eframe::App for PawCommander {
             ctx.request_repaint();
         }
         #[cfg(target_os = "macos")]
+        self.poll_app_update(ctx, frame);
+        let close_requested = ctx.input(|i| i.viewport().close_requested());
+        #[cfg(target_os = "macos")]
+        let explicit_quit = close_requested
+            && ctx
+                .data_mut(|data| data.remove_temp::<bool>(egui::Id::unique("paw.explicit_quit")))
+                .unwrap_or(false);
+        #[cfg(target_os = "macos")]
+        if close_requested && !explicit_quit && self.menu_bar.keeps_window_alive() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            return;
+        }
+        #[cfg(target_os = "macos")]
         if self
             .comparison
             .as_ref()
             .is_some_and(ComparisonDialog::changing_branches)
-            && ctx.input(|i| i.viewport().close_requested())
+            && close_requested
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             return;
         }
         // Hidden windows receive close requests through logic-only ticks too.
-        if ctx.input(|i| i.viewport().close_requested()) {
+        if close_requested {
             #[cfg(target_os = "macos")]
             if self.volumes.ejecting()
                 || self.volumes.stop_catalog()
@@ -579,6 +629,14 @@ impl eframe::App for PawCommander {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = &ui.ctx().clone();
+        #[cfg(target_os = "macos")]
+        if crate::macos_application::updates::installing() {
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if ctx.input(|input| input.focused) {
+            crate::macos_application::metrics::record_use();
+        }
         let colors = Palette::from_ctx(ctx);
         #[cfg(target_os = "macos")]
         self.follow_navigation(ctx, None);

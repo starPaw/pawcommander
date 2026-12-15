@@ -209,6 +209,10 @@ impl Builder {
         }
     }
 
+    pub(super) fn working(&self) -> bool {
+        self.job.is_some()
+    }
+
     pub(super) fn stop(&self) -> bool {
         if let Some(job) = &self.job {
             job.stop.request();

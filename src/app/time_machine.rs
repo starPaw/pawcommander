@@ -180,6 +180,10 @@ impl Browser {
         }
     }
 
+    pub(super) fn working(&self) -> bool {
+        self.worker.is_some() || self.picker.is_some()
+    }
+
     pub(super) fn stop(&self) -> bool {
         if let Some(worker) = &self.worker {
             worker.progress.cancel();

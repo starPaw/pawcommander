@@ -54,6 +54,10 @@ pub(super) struct FolderRules {
 }
 
 impl FolderRules {
+    pub(super) fn working(&self) -> bool {
+        self.monitor.busy() || self.pending.is_some()
+    }
+
     pub(super) fn restore(mut saved: Vec<Profile>) -> Self {
         saved.truncate(MAX_PROFILES);
         saved.retain(|p| p.validate().is_ok());

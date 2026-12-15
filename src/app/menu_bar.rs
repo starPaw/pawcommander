@@ -24,6 +24,7 @@ enum Intent {
     Transfers,
     History,
     Hide,
+    Quit,
 }
 
 #[derive(PartialEq, Eq)]
@@ -84,6 +85,7 @@ struct Model {
 #[derive(Default)]
 pub(super) struct MenuBar {
     enabled: bool,
+    keep_running: bool,
     native: Option<native::Native>,
     pub(super) reveal_queue: Option<bool>,
     pub(super) reveal_favorites: Option<bool>,
@@ -93,10 +95,18 @@ impl MenuBar {
     pub(super) fn load(storage: Option<&dyn eframe::Storage>) -> Self {
         Self {
             enabled: storage.is_some_and(|s| s.get_string(KEY).as_deref() == Some("true")),
+            keep_running: storage.is_some_and(|s| {
+                s.get_string("pawcommander.keep_running").as_deref() == Some("true")
+            }),
             ..Self::default()
         }
     }
     pub(super) fn save(&self, storage: &mut dyn eframe::Storage) {
+        if self.keep_running {
+            storage.set_string("pawcommander.keep_running", "true".to_owned());
+        } else {
+            storage.remove_string("pawcommander.keep_running");
+        }
         if self.enabled {
             storage.set_string(KEY, "true".to_owned());
         } else {
@@ -105,6 +115,10 @@ impl MenuBar {
     }
     pub(super) fn detach(&mut self) {
         self.native = None;
+    }
+
+    pub(super) fn keeps_window_alive(&self) -> bool {
+        self.keep_running && self.native.is_some()
     }
 
     pub(super) fn setting(&mut self, ui: &mut egui::Ui) {
@@ -119,6 +133,13 @@ impl MenuBar {
             }
             ui.ctx().request_repaint();
         }
+        ui.add_enabled(
+            self.enabled,
+            egui::Checkbox::new(
+                &mut self.keep_running,
+                text!("Оставлять в строке меню при закрытии окна"),
+            ),
+        );
     }
 }
 
@@ -339,6 +360,10 @@ impl PawCommander {
                 return;
             }
             Intent::Focus => return,
+            Intent::Quit => {
+                crate::macos_about::request_quit(ctx);
+                return;
+            }
             _ => {}
         }
         if self.keyboard_blocked(ctx)

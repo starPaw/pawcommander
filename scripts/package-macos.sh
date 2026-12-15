@@ -18,7 +18,7 @@ if [[ -n "$signing_key" ]]; then
   fi
 fi
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
-bash scripts/build-macos.sh
+PAW_APP_BUNDLE="$project_dir/dist/PawCommander.app" bash scripts/build-macos.sh
 version="$(sed -n '/^\[package\]/,/^\[/s/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' Cargo.toml)"
 architecture="$(uname -m)"
 target="$(rustc -vV | sed -n 's/^host: //p')"

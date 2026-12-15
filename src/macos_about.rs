@@ -7,6 +7,7 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSAboutPanelOptionApplicationIcon, NSAboutPanelOptionApplicationName, NSApplication, NSImage,
+    NSMenuItem,
 };
 use objc2_foundation::{
     ns_string, MainThreadMarker, NSData, NSDictionary, NSMutableDictionary, NSObject, NSString,
@@ -20,9 +21,10 @@ struct MenuState {
     about_options: Retained<AboutOptions>,
 }
 
-fn request_quit(ctx: &egui::Context) {
+pub(crate) fn request_quit(ctx: &egui::Context) {
     // AppKit's terminate: bypasses eframe's close-request handling. Always ask
     // the root window, even when Quick Look currently has keyboard focus.
+    ctx.data_mut(|data| data.insert_temp(egui::Id::unique("paw.explicit_quit"), true));
     ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
 }
 
@@ -44,6 +46,11 @@ define_class!(
                     app.orderFrontStandardAboutPanelWithOptions(&self.ivars().about_options)
                 };
             }
+        }
+
+        #[unsafe(method(checkPawCommanderUpdates:))]
+        fn check_updates(&self, _: &AnyObject) {
+            crate::macos_application::updates::check();
         }
 
         #[unsafe(method(requestPawCommanderQuit:))]
@@ -95,6 +102,15 @@ pub fn install(ctx: &egui::Context) {
                 });
                 msg_send![super(target), init]
             });
+            if crate::macos_application::updates::available() {
+                let item = NSMenuItem::new(mtm);
+                item.setTitle(&NSString::from_str(crate::i18n::text!(
+                    "Проверить обновления…"
+                )));
+                item.setTarget(Some(target));
+                item.setAction(Some(sel!(checkPawCommanderUpdates:)));
+                menu.insertItem_atIndex(&item, 1);
+            }
             if let Some(quit) = items
                 .iter()
                 .find(|item| item.action() == Some(sel!(terminate:)))

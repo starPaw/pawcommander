@@ -140,6 +140,11 @@ impl Native {
             &Row::link(text!("Скрыть значок в строке меню"), Intent::Hide),
             &mut targets,
         );
+        add(
+            &menu,
+            &Row::link(text!("Выйти из PawCommander"), Intent::Quit),
+            &mut targets,
+        );
         // SAFETY: the retained item is live on the main thread. AppKit
         // retains the new menu before the old targets are released.
         if !unsafe { paw_menu_bar_update(self.item.as_ptr(), &*menu, model.badge) } {

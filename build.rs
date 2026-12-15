@@ -4,6 +4,21 @@ mod summary_build;
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         summary_build::compile();
+        let updates = "src/macos_application/updates.m";
+        println!("cargo:rerun-if-changed={updates}");
+        println!("cargo:rerun-if-env-changed=PAW_SPARKLE_DIR");
+        let mut updater = cc::Build::new();
+        updater.file(updates).flag("-fobjc-arc");
+        if let Some(path) = std::env::var_os("PAW_SPARKLE_DIR") {
+            updater.define("PAW_HAS_SPARKLE", "1").flag("-F").flag(path);
+        }
+        updater.compile("paw_updates");
+        let metrics = "src/macos_application/metrics.m";
+        println!("cargo:rerun-if-changed={metrics}");
+        cc::Build::new()
+            .file(metrics)
+            .flag("-fobjc-arc")
+            .compile("paw_metrics");
         let status_menu = "src/app/menu_bar/status.m";
         println!("cargo:rerun-if-changed={status_menu}");
         cc::Build::new()

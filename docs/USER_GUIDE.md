@@ -193,7 +193,13 @@ In **Settings → General**, enable **PawCommander in the menu bar**, or run **T
 - **File shelf** opens the current shelf or selects an item in its folder. The first three lists show up to twelve entries each.
 - **Transfers** counts all active and waiting transfers. It shows up to twelve rows, with active and paused jobs first, including transfer and verification progress. Choose a row or **Show queue in window** to see the full queue in the main window. Use **Result history** to review finished jobs.
 
-The menu reads existing application state. It creates no history of its own. While you are choosing an item the menu keeps the list steady. Reopen it for the latest progress. Navigation respects open dialogs and rechecks the selected entry before switching folders. **Hide menu bar icon** removes it and saves that preference. Closing PawCommander still ends the app.
+The menu reads existing application state. It creates no history of its own. While you are choosing an item the menu keeps the list steady. Reopen it for the latest progress. Navigation respects open dialogs and rechecks the selected entry before switching folders. **Hide menu bar icon** removes it and saves that preference. With **Keep running in the menu bar when the window closes** enabled, the close button hides the window and transfers continue. Use **Show PawCommander window** to return, or **Quit PawCommander** to exit.
+
+## Updates and usage statistics on macOS
+
+Builds distributed with Sparkle check for updates in the background. You can also choose **PawCommander → Check for Updates…**. Sparkle asks before installing. After you accept, PawCommander waits for file operations and queued transfers before allowing the installer to restart it. A paused transfer or a conflict can keep the update waiting until you resolve it.
+
+When available, **Settings → General → Share usage statistics** is off by default. With your consent, PawCommander sends a random installation ID and the app version at most once per day of use. The count represents participating installations. Turning the option off stops reports and removes the local ID. Update checks are independent of this preference.
 
 ## Activity feed on macOS
 

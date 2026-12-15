@@ -17,14 +17,20 @@ impl eframe::Storage for Store {
 }
 
 #[test]
-fn menu_bar_is_opt_in_and_remembers_only_the_switch() {
+fn menu_bar_remembers_both_opt_in_switches() {
     let mut store = Store::default();
     let mut bar = MenuBar::load(Some(&store));
     assert!(!bar.enabled);
+    assert!(!bar.keep_running);
     bar.enabled = true;
     bar.save(&mut store);
     assert_eq!(store.0.len(), 1);
     assert!(MenuBar::load(Some(&store)).enabled);
+    bar.keep_running = true;
+    bar.save(&mut store);
+    assert!(MenuBar::load(Some(&store)).keep_running);
+    assert!(!bar.keeps_window_alive());
+    bar.keep_running = false;
     bar.enabled = false;
     bar.save(&mut store);
     assert!(store.0.is_empty());

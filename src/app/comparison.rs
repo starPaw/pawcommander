@@ -187,6 +187,15 @@ impl ComparisonDialog {
     }
 
     #[cfg(target_os = "macos")]
+    pub(super) fn working(&self) -> bool {
+        match &self.body {
+            ComparisonBody::PdfBuilder(view) => view.working(),
+            ComparisonBody::TimeMachine(view) => view.working(),
+            _ => self.changing_branches(),
+        }
+    }
+
+    #[cfg(target_os = "macos")]
     pub(super) fn changing_branches(&self) -> bool {
         matches!(&self.body, ComparisonBody::GitBranches(view) if view.changing())
     }

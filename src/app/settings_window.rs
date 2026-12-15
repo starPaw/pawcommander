@@ -420,6 +420,15 @@ impl PawCommander {
                 &[],
                 |ui, _| self.menu_bar.setting(ui),
             );
+            if crate::macos_application::metrics::available() {
+                list.item(
+                    text!("Отправлять статистику использования"),
+                    &[],
+                    |ui, _| {
+                        crate::macos_application::metrics::setting(ui);
+                    },
+                );
+            }
             list.item(
                 text!("Быстрый просмотр в главном окне"),
                 &["Quick Look"],

@@ -1,3 +1,6 @@
+pub(crate) mod metrics;
+pub(crate) mod updates;
+
 use eframe::egui;
 use objc2_foundation::NSURL;
 use std::{fs::Metadata, path::Path};
