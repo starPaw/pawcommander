@@ -258,6 +258,11 @@ h1 span { color: var(--lavender); font-weight: 400; }
 @keyframes purr { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-6deg) translateY(-3px); } 75% { transform: rotate(5deg) translateY(-2px); } }
 @keyframes heart-float { 0% { opacity: 0; transform: translateY(5px) scale(.6); } 25% { opacity: 1; } 100% { opacity: 0; transform: translateY(-35px) scale(1.15); } }
 
+/* The fixed companion needs 194px of space beside the 1120px content. */
+@media (max-width: 1508px) {
+  .cat-companion.download-visible { visibility: hidden; }
+  .cat-companion.download-visible:has(:focus-visible) { visibility: visible; }
+}
 @media (max-width: 1100px) {
   .hero-brand { left: calc(100% + 22px); width: 78px; border-radius: 20px; padding: 8px; }
   .header nav { gap: 20px; }

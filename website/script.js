@@ -73,6 +73,14 @@ cat.addEventListener('click', () => {
   petTimer = setTimeout(() => cat.classList.remove('is-purring'), 1600);
 });
 
+// Keep the installation and privacy notes readable on narrow screens.
+if ('IntersectionObserver' in window) {
+  const downloadObserver = new IntersectionObserver(([entry]) => {
+    companion.classList.toggle('download-visible', entry.isIntersecting);
+  });
+  downloadObserver.observe(document.getElementById('download'));
+}
+
 // Keep the content usable without JavaScript; reveal the companion once ready.
 companion.hidden = false;
 petInvite.hidden = false;
