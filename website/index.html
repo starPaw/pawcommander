@@ -8,7 +8,8 @@
   <title>PawCommander — Free Dual-Pane File Manager for macOS</title>
   <meta name="description" content="PawCommander is a free, open-source dual-pane file manager for macOS with SFTP, tabs, keyboard shortcuts, and Catppuccin themes. Download the Apple Silicon preview.">
   <link rel="canonical" href="https://pawcommander.capture402.xyz/">
-  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="256x256">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml" sizes="any">
   <link rel="apple-touch-icon" href="assets/icon.png">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PawCommander">
@@ -31,7 +32,26 @@
     "@type": "WebSite",
     "name": "PawCommander",
     "url": "https://pawcommander.capture402.xyz/",
-    "inLanguage": "en"
+    "inLanguage": "en",
+    "about": {
+      "@type": "SoftwareApplication",
+      "@id": "https://pawcommander.capture402.xyz/#app",
+      "name": "PawCommander",
+      "description": "A free, open-source dual-pane file manager for macOS with SFTP transfers, folder tabs and file previews.",
+      "url": "https://pawcommander.capture402.xyz/",
+      "sameAs": "https://github.com/starPaw/pawcommander",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "macOS 11 or later",
+      "processorRequirements": "Apple Silicon",
+      "softwareVersion": "0.5.0",
+      "inLanguage": ["en", "ru", "cs"],
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": 0 },
+      "license": "https://github.com/starPaw/pawcommander/blob/main/LICENSE",
+      "image": "https://pawcommander.capture402.xyz/assets/icon.png",
+      "screenshot": "https://pawcommander.capture402.xyz/assets/workspace.png",
+      "downloadUrl": "https://pawcommander.capture402.xyz/go/github/download-macos"
+    }
   }
   </script>
   <link rel="preload" href="assets/fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -89,16 +109,16 @@
     <section class="features section shell" id="features" aria-labelledby="features-title">
       <div class="section-heading"><div><p class="eyebrow">A good little work companion</p><h2 id="features-title">Two panes.<br><em>More possibilities.</em></h2></div><p>Your projects here. Your server there.<br>Everything you need, comfortably within reach.</p></div>
       <div class="feature-grid">
-        <article class="feature"><div class="feature-icon mint"><svg class="icon"><use href="#i-panes"/></svg></div><h3>Dual panes, tabs & file previews</h3><p>Keep source and destination side by side. Tabs, breadcrumbs, and list or grid views help you stay in your flow.</p><div class="mini-panes" aria-hidden="true"><div><span>Projects</span><i></i><i></i><i></i></div><svg class="icon"><use href="#i-arrow"/></svg><div><span>Assets</span><i></i><i></i><i></i></div></div></article>
-        <article class="feature"><div class="feature-icon lilac"><svg class="icon"><use href="#i-server"/></svg></div><h3>SFTP file browsing & transfers</h3><p>Browse SFTP servers in either pane. Enable both menu bar options in Settings → General to keep transfers running after you close the window.</p><div class="connection-line" aria-hidden="true"><span><svg class="icon"><use href="#i-folder"/></svg> local</span><span class="connection-dots">··········</span><span><svg class="icon"><use href="#i-server"/></svg> sftp</span></div></article>
-        <article class="feature"><div class="feature-icon peach"><svg class="icon"><use href="#i-keyboard"/></svg></div><h3>Keyboard shortcuts & Zed</h3><p>Jump to a path, open a tab, filter files, or send them to Zed. Familiar shortcuts keep little tasks feeling little.</p><div class="shortcut-art" aria-hidden="true"><kbd>⌘</kbd><span>+</span><kbd>T</kbd><span class="shortcut-caption">a fresh little tab</span></div></article>
+        <article class="feature"><div class="feature-icon mint"><svg class="icon"><use href="#i-panes"/></svg></div><h3>Dual panes, tabs & file previews</h3><p>Keep two folders open side by side. Preview text and images before copying, then save the folder pair to reopen both locations together.</p><div class="mini-panes" aria-hidden="true"><div><span>Projects</span><i></i><i></i><i></i></div><svg class="icon"><use href="#i-arrow"/></svg><div><span>Assets</span><i></i><i></i><i></i></div></div></article>
+        <article class="feature"><div class="feature-icon lilac"><svg class="icon"><use href="#i-server"/></svg></div><h3>SFTP file browsing & transfers</h3><p>Copy files between your Mac and a server, pause a transfer, or verify a copy with SHA-256. <a class="text-link" href="/sftp/">How to transfer files over SFTP →</a></p><div class="connection-line" aria-hidden="true"><span><svg class="icon"><use href="#i-folder"/></svg> local</span><span class="connection-dots">··········</span><span><svg class="icon"><use href="#i-server"/></svg> sftp</span></div></article>
+        <article class="feature"><div class="feature-icon peach"><svg class="icon"><use href="#i-keyboard"/></svg></div><h3>Keyboard shortcuts & Zed</h3><p>Press ⌘⇧P to find a command. In the Commander profile, F4 opens a file in Zed, F5 copies and F6 moves.</p><div class="shortcut-art" aria-hidden="true"><kbd>⌘</kbd><span>+</span><kbd>T</kbd><span class="shortcut-caption">a fresh little tab</span></div></article>
       </div>
-      <div class="small-goodies"><span><svg class="icon"><use href="#i-sparkle"/></svg> Four Catppuccin palettes</span><span>Text & image previews</span><span>English & Russian</span><span>MIT licensed</span></div>
+      <div class="small-goodies"><span><svg class="icon"><use href="#i-sparkle"/></svg> Four Catppuccin palettes</span><span>Text & image previews</span><span>English, Russian & Czech</span><span>MIT licensed</span></div>
     </section>
 
     <section class="roadmap section" id="roadmap" aria-labelledby="roadmap-title">
       <div class="shell roadmap-layout">
-        <div class="roadmap-intro"><p class="eyebrow">Growing, one paw at a time</p><h2 id="roadmap-title">The PawCommander<br><em>roadmap.</em></h2><p>PawCommander is young and actively evolving. Here’s where we want to take it—with your help.</p><a class="text-link" href="/go/github/roadmap-feedback">Help choose what comes next <svg class="icon"><use href="#i-arrow"/></svg></a><div class="roadmap-note"><svg class="icon"><use href="#i-paw"/></svg><p>Our development roadmap, summarized from Linear.<br><time datetime="2026-11-17">Updated November 17, 2026.</time><br>Plans, not promises. Priorities may change; no release dates are committed.</p></div></div>
+        <div class="roadmap-intro"><p class="eyebrow">Growing, one paw at a time</p><h2 id="roadmap-title">The PawCommander<br><em>roadmap.</em></h2><p>PawCommander is young and actively evolving. Here’s where we want to take it—with your help.</p><a class="text-link" href="/go/github/roadmap-feedback">Help choose what comes next <svg class="icon"><use href="#i-arrow"/></svg></a><div class="roadmap-note"><svg class="icon"><use href="#i-paw"/></svg><p>Roadmap snapshot from <time datetime="2026-11-17">November 17, 2026</time>.<br>Some planned features have since shipped. See the <a class="text-link" href="/go/github/release-notes">release notes</a> for the current preview.</p></div></div>
         <div class="milestones">
           <details class="milestone" open><summary><span class="step">01</span><span class="milestone-title">A foundation you can trust<span class="phase active">In development</span></span><span class="expand" aria-hidden="true">+</span></summary><div class="milestone-content"><p>Making everyday file operations more resilient, transparent, and comfortable.</p><ul><li>A unified operations center, clearer conflicts, and results history</li><li>Safer cancellation, recovery, and handling of partial failures</li><li>Better clipboard behavior, folder refresh, and accessibility</li></ul><p class="phase-note">Some pieces are in progress or review. The full milestone is not yet released.</p></div></details>
           <details class="milestone"><summary><span class="step">02</span><span class="milestone-title">Everyday ease & smarter search<span class="phase">Planned</span></span><span class="expand" aria-hidden="true">+</span></summary><div class="milestone-content"><p>Less hunting, more finding. A workspace that remembers how you like to work.</p><ul><li>Command palette, path completion, and saved workspaces</li><li>Recursive search without an external index and content search</li><li>Batch renaming, flexible panels, and richer folder views</li></ul></div></details>
@@ -116,7 +136,7 @@
 
     <section class="download section shell" id="download" aria-labelledby="download-title">
       <div class="download-heading">
-        <img src="assets/logo.svg" alt="" width="80" height="80">
+        <img src="assets/logo.svg" alt="PawCommander cat logo" width="80" height="80">
         <p class="eyebrow">Ready to make yourself at home?</p>
         <h2 id="download-title">Download<br><em>PawCommander for Mac.</em></h2>
         <p>Upgrading from an earlier preview? Install 0.5.0 manually. From then on, Sparkle checks for signed updates in the background. Once you approve an update, PawCommander waits for file operations to finish before restarting.</p>

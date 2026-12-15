@@ -388,3 +388,15 @@ h1 span { color: var(--lavender); font-weight: 400; }
   .button:hover, .pet-cat:hover .buddy-illustration { transform: none; }
   .is-purring .cat-hearts .icon { opacity: 1; }
 }
+
+/* Task guides */
+.guide { max-width: 720px; padding-block: clamp(36px, 7vw, 88px); }
+.guide h1 { font-size: clamp(35px, 6vw, 66px); text-wrap: balance; }
+.guide h1 span { display: block; }
+.guide h2 { margin-top: 1.6em; font-size: clamp(24px, 4vw, 34px); letter-spacing: -.025em; }
+.guide p:not(.eyebrow) { margin-top: 1em; color: var(--subtext); font-size: 16px; }
+.guide h1 + p:not(.eyebrow) { font-size: 18px; color: var(--text); }
+.guide strong { color: var(--text); }
+.guide p a { color: var(--green); text-decoration: underline; text-underline-offset: .2em; }
+.guide kbd, .guide code { background: var(--mantle); padding: .12em .4em; border-radius: 5px; color: var(--peach); }
+.guide-actions { margin-top: 42px; display: flex; flex-wrap: wrap; align-items: center; gap: 22px; }

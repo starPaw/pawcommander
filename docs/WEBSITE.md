@@ -10,7 +10,7 @@ The design uses the official [Catppuccin Frappé palette](https://catppuccin.com
 python3 -m http.server 4173 --bind 127.0.0.1 --directory website
 ```
 
-Open `http://127.0.0.1:4173/`. Edit `index.html`, `styles.css`, and `script.js`. Check desktop and mobile layouts, keyboard navigation, roadmap disclosures, and both copy-address buttons. The copy buttons require a secure context (HTTPS or localhost); their fallback selects the address for manual copying.
+Open `http://127.0.0.1:4173/`. Edit `index.html`, `sftp/index.html`, `styles.css`, and `script.js`. Check the [SFTP guide](https://pawcommander.capture402.xyz/sftp/) against the [user guide](USER_GUIDE.md#sftp-connections) when changing transfer behavior. Check desktop and mobile layouts, keyboard navigation, roadmap disclosures, and both copy-address buttons. The copy buttons require a secure context (HTTPS or localhost); their fallback selects the address for manual copying.
 
 The cat companion appears at the lower right, with a second invitation in the hero. Clicking or pressing Enter on **Pet me** changes its expression, shows hearts, and updates a polite status message. Pet counts are only in memory for the current page visit. The minus control or Escape minimizes it; the paw button restores it. Check these interactions, focus handling, and reduced-motion behavior when changing the companion. The original community-section cat is a separate decorative illustration.
 
@@ -20,9 +20,9 @@ Donation addresses are literal text in the page. Copy buttons copy that visible 
 
 ## Search and link previews
 
-The homepage has one descriptive H1, a page title and description, a self-referencing HTTPS canonical URL, Open Graph and Twitter card metadata, and `WebSite` structured data naming PawCommander. Keep these aligned with the visible product and currently available download. Content and links are present in the HTML without JavaScript. Structured data does not guarantee a particular search appearance.
+The homepage has one descriptive H1, a page title and description, a self-referencing HTTPS canonical URL, Open Graph and Twitter card metadata, and `WebSite` structured data describing PawCommander as a `SoftwareApplication`. Update `softwareVersion` alongside the visible download version. Include only genuine, visible reviews or ratings if they become available. Keep these aligned with the visible product and currently available download. Content and links are present in the HTML without JavaScript. Structured data does not guarantee a particular search appearance.
 
-`robots.txt` permits crawling and points to `sitemap.xml`. The site currently has one canonical page, so the sitemap needs only the homepage. Do not add section fragments, static assets, outbound redirects, or GitHub pages. Update its `lastmod` when publishing significant homepage content, link, or structured-data changes; use the actual change date, not every deployment date. Add other URLs only when publishing distinct indexable pages. Google ignores sitemap `priority` and `changefreq` values.
+`robots.txt` permits crawling and points to `sitemap.xml`. The canonical pages are `/` and `/sftp/`. Keep the sitemap, navigation, deployment archive, HTTPS checks and IndexNow URL list in sync. Do not add section fragments, static assets, outbound redirects, or GitHub pages. Update each page’s `lastmod` on the date of a significant content, link or structured-data change. Add other URLs only when publishing distinct indexable pages. Google ignores sitemap `priority` and `changefreq` values.
 
 After verifying site ownership in Google Search Console, submit `https://pawcommander.capture402.xyz/sitemap.xml` and inspect the homepage URL. Request indexing after significant updates and monitor the reported status; publishing or submitting a sitemap does not establish that Google has indexed the page. See Google's [sitemap guidance](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap) and [site-name guidance](https://developers.google.com/search/docs/appearance/site-names).
 
@@ -49,7 +49,9 @@ After checking the diff and preview:
 bash scripts/deploy-website.sh <SSH host or user@host>
 ```
 
-The script requires SSH access with a verified host key, noninteractive sudo on the destination, and local Node.js for the JavaScript syntax check. It uploads only an explicit list of static assets, verifies the archive checksum, and installs an immutable release under `/var/www/pawcommander/releases/`. It switches the `current` symlink atomically and compares the page served over HTTPS with the local HTML checksum. If that check fails, it restores the previous symlink. No application process or nginx reload is needed for normal content updates.
+The script requires SSH access with a verified host key, noninteractive sudo on the destination, and local Node.js for the JavaScript syntax check. It uploads only an explicit list of static assets, verifies the archive checksum, and installs an immutable release under `/var/www/pawcommander/releases/`. It switches the `current` symlink atomically, checks the homepage over HTTPS against the local HTML checksum and compares the served SFTP guide, sitemap, robots file, favicon and verification file with the new release. If a check fails, it restores the previous symlink. No application process or nginx reload is needed for normal content updates.
+
+After the HTTPS checks pass, the server sends the canonical URLs of new or changed HTML pages to [IndexNow](https://www.indexnow.org/documentation). The first deployment uses OpenSSL to generate a random key in `/var/www/pawcommander/indexnow-key`. Each release serves the required verification file at the root. Keep the key and its filename out of Git and deployment logs. A notification failure is reported separately and leaves the verified site online. Check [Bing Webmaster Tools](https://www.bing.com/webmasters/) for crawl and indexing status. Google Search Console handles Google submissions separately.
 
 Previous releases stay available for manual rollback. On the server, create a new symlink to the chosen previous release and atomically rename it to `/var/www/pawcommander/current`. Check the public HTTPS page afterward. Keep deployment credentials and server-specific access notes outside Git.
 

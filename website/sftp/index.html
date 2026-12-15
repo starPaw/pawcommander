@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#303446">
+  <meta name="color-scheme" content="dark">
+  <title>How to transfer files over SFTP on Mac | PawCommander</title>
+  <meta name="description" content="Connect to an SFTP server in PawCommander, copy files between two panes on your Mac, handle name conflicts and verify transfers with SHA-256.">
+  <link rel="canonical" href="https://pawcommander.capture402.xyz/sftp/">
+  <link rel="icon" href="/favicon.ico" sizes="256x256">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="/assets/icon.png">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="PawCommander">
+  <meta property="og:title" content="How to transfer files over SFTP on Mac">
+  <meta property="og:description" content="Copy files between your Mac and a server, keep both versions of a file and verify a transfer with PawCommander.">
+  <meta property="og:url" content="https://pawcommander.capture402.xyz/sftp/">
+  <meta property="og:image" content="https://pawcommander.capture402.xyz/assets/workspace.png">
+  <meta property="og:image:alt" content="PawCommander with two folders open side by side on macOS">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="header shell">
+    <a class="wordmark" href="/" aria-label="PawCommander home"><img src="/assets/logo.svg" alt="" width="38" height="38"><span>PawCommander<span class="wordmark-dot">.</span></span></a>
+    <a class="button button-small button-outline" href="/#download">Get the app</a>
+  </header>
+
+  <main class="guide shell" id="main">
+    <p class="eyebrow">PawCommander for Mac · Quick start</p>
+    <h1>How to transfer files <span>over SFTP on Mac</span></h1>
+    <p>Suppose you want to send a folder of illustrations to a server and keep the originals on your Mac. Open the local folder in one pane of <a href="/">PawCommander</a> and the server in the other. You can check both locations before you copy.</p>
+
+    <h2>1. Open a local folder and a server</h2>
+    <p>Open your illustrations folder on the left. If only one pane is visible, turn on <strong>Dual pane</strong>. Select the right pane and choose <strong>SFTP</strong>.</p>
+    <p>Enter the server name, port and username. Set the starting folder to <code>.</code> to open your home folder on the server. If you already have an SSH configuration, enter the alias in <strong>Server</strong> and choose <strong>Load SSH alias</strong>. Check the filled-in values before connecting.</p>
+    <p>Use your password or a private key. To use your SSH agent, leave the password and key fields empty. When asked to verify the server key, compare its SHA-256 fingerprint with the one provided by your administrator through a trusted channel. Choose <strong>Trust and connect</strong> only if the two match.</p>
+
+    <h2>2. Copy in either direction</h2>
+    <p>Open the destination folder on the server. Select a small file on the left and press <kbd>⌘C</kbd>. From the file list, press <kbd>Tab</kbd> to switch panes, then <kbd>⌘V</kbd> to upload it. To download, start in the server pane and paste into the local folder.</p>
+    <p>If the name already exists, <strong>Keep both</strong> creates a numbered copy. For a folder, this keeps the two folder trees separate. Choose <strong>Skip</strong> to leave the existing item alone.</p>
+
+    <h2>3. Verify a copy</h2>
+    <p>Before copying the full folder, open <strong>Settings → Transfers</strong> and enable <strong>Verify copies (SHA-256)</strong>. PawCommander reads each staged file back from the destination and checks it against the bytes it copied. For an upload this means extra network traffic.</p>
+    <p>Follow the transfer in the operation panel. You can pause and resume it in the same session. Open <strong>Result history</strong> to check which items finished or were skipped.</p>
+
+    <h2>Make the next transfer quicker</h2>
+    <p>Choose <strong>Save folder pair…</strong> in the sidebar to return to the same two folders. To keep uploading after closing the window, enable both <strong>PawCommander in the menu bar</strong> and <strong>Keep running in the menu bar when the window closes</strong> in <strong>Settings → General</strong>.</p>
+    <div class="guide-actions">
+      <a class="button button-primary" href="/#download">Download PawCommander for Mac</a>
+      <a class="text-link" href="/go/github/footer-guide">Read the full user guide ↗</a>
+    </div>
+  </main>
+</body>
+</html>
