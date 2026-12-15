@@ -54,3 +54,19 @@ The script requires SSH access with a verified host key, noninteractive sudo on 
 Previous releases stay available for manual rollback. On the server, create a new symlink to the chosen previous release and atomically rename it to `/var/www/pawcommander/current`. Check the public HTTPS page afterward. Keep deployment credentials and server-specific access notes outside Git.
 
 Before reporting a release as published, check public HTTPS, the HTTP redirect, static assets, download links, roadmap toggles, and the donation buttons. Update the repository's Website field if the domain changes.
+
+## macOS updates and installation statistics
+
+The website's HTTPS virtual host also serves the [signed Apple Silicon appcast](https://pawcommander.capture402.xyz/updates/macos-arm64/appcast.xml) and accepts opt-in reports from the desktop app. The update feed and database live outside the static website releases.
+
+Install `deploy/pawcommander-limits.conf` in `/etc/nginx/conf.d/` and `deploy/pawcommander-services.conf` in `/etc/nginx/snippets/`. The virtual host includes the services snippet. Install `scripts/usage-metrics.py` in `/opt/pawcommander-metrics/` and `deploy/pawcommander-metrics.service` in `/etc/systemd/system/`. Run `systemctl daemon-reload` and `systemctl enable --now pawcommander-metrics.service`. Verify the service is listening on loopback, run `nginx -t`, then reload nginx.
+
+For each release, verify the published ZIP and the [signed feed](../CONTRIBUTING.md#macos-update-and-statistics-configuration). Stage the XML as a separate file in `/var/www/pawcommander/updates/macos-arm64/` with mode 0644. Back up the current feed outside the web root and atomically rename the staged file to `appcast.xml`. Compare the HTTPS response byte for byte with the signed input and check for updates from an installed copy.
+
+The receiver accepts `POST /metrics/v1/heartbeat` through nginx. Read aggregate counts on the host with
+
+```sh
+sudo python3 -I -B /opt/pawcommander-metrics/usage-metrics.py --db /var/lib/pawcommander-metrics/usage.sqlite3 report
+```
+
+The report counts distinct participating installations over the last 7 and 30 calendar days and groups the 30-day count by last reported version. The app reports at most once every 24 hours. An upgrade appears in the totals on the next report from that installation.

@@ -202,6 +202,14 @@ impl Browser {
         }
     }
 
+    /// Downloads can finish while the browser is hidden and show() is not running.
+    pub(super) fn poll_download(&mut self) -> bool {
+        self.poll();
+        self.worker
+            .as_ref()
+            .is_some_and(|worker| worker.downloading.is_some())
+    }
+
     pub(super) fn shutdown(&self) {
         if let Some(worker) = &self.worker
             && worker.downloading.is_some()
@@ -416,6 +424,33 @@ mod tests {
             },
             send,
         )
+    }
+
+    #[test]
+    fn update_waits_for_hidden_webdav_download_without_cancelling_it() {
+        let root = tempfile::tempdir().unwrap();
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = PawCommander::new(&cc, Some(root.path().to_owned()));
+        let mut browser = Browser::new(None, Some(root.path().to_owned()));
+        let (mut worker, send) = pending();
+        worker.downloading = Some("hello.txt".into());
+        let cancelled = worker.cancelled.clone();
+        browser.worker = Some(worker);
+        app.webdav = Some(browser);
+        assert!(app.update_waiting_for_work());
+        assert!(!cancelled.load(Ordering::Relaxed));
+
+        let path = root.path().join("hello.txt");
+        send.send(Ok(Outcome::Saved {
+            path: path.clone(),
+            cleanup_warning: false,
+        }))
+        .unwrap();
+        assert!(!app.update_waiting_for_work());
+        assert_eq!(
+            app.webdav.as_ref().unwrap().saved_file.as_ref(),
+            Some(&path)
+        );
     }
 
     #[test]

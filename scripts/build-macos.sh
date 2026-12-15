@@ -99,6 +99,8 @@ if [[ -n "$sparkle_dir" ]]; then
   cp "$sparkle_dir/LICENSE" "$app_dir/Contents/Resources/Sparkle-LICENSE.txt"
   plutil -insert SUFeedURL -string "$PAW_SPARKLE_FEED_URL" "$plist"
   plutil -insert SUPublicEDKey -string "$PAW_SPARKLE_PUBLIC_KEY" "$plist"
+  plutil -insert SUVerifyUpdateBeforeExtraction -bool YES "$plist"
+  plutil -insert SURequireSignedFeed -bool YES "$plist"
   plutil -insert SUEnableAutomaticChecks -bool YES "$plist"
   plutil -insert SUAllowsAutomaticUpdates -bool NO "$plist"
   plutil -insert SUScheduledCheckInterval -integer 86400 "$plist"

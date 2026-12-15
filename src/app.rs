@@ -361,16 +361,7 @@ impl PawCommander {
             return;
         }
         updates::poll_again(ctx);
-        if !updates::pending()
-            || self.jobs.is_busy()
-            || self.volumes.ejecting()
-            || self.folder_rules.working()
-            || self.native_drag.active()
-            || self
-                .comparison
-                .as_ref()
-                .is_some_and(ComparisonDialog::working)
-        {
+        if !updates::pending() || self.update_waiting_for_work() {
             return;
         }
         if let Some(storage) = frame.storage_mut() {
@@ -378,6 +369,21 @@ impl PawCommander {
             storage.flush();
         }
         updates::install();
+    }
+
+    fn update_waiting_for_work(&mut self) -> bool {
+        self.jobs.is_busy()
+            || self.volumes.working()
+            || self
+                .webdav
+                .as_mut()
+                .is_some_and(webdav_browser::Browser::poll_download)
+            || self.folder_rules.working()
+            || self.native_drag.active()
+            || self
+                .comparison
+                .as_ref()
+                .is_some_and(ComparisonDialog::working)
     }
 }
 

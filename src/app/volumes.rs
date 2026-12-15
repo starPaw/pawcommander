@@ -42,6 +42,10 @@ pub(super) fn wait_for_eject() -> &'static str {
 }
 
 impl VolumeBrowser {
+    pub(super) fn working(&self) -> bool {
+        self.ejecting() || self.catalog.working() || self.snapshots.working()
+    }
+
     pub(super) fn stop_catalog(&self) -> bool {
         self.catalog.stop() || self.snapshots.stop()
     }

@@ -1,0 +1,23 @@
+[Unit]
+Description=PawCommander opt-in installation statistics
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I -B /opt/pawcommander-metrics/usage-metrics.py --db /var/lib/pawcommander-metrics/usage.sqlite3 serve
+DynamicUser=yes
+StateDirectory=pawcommander-metrics
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET
+MemoryMax=128M
+TasksMax=48
+
+[Install]
+WantedBy=multi-user.target
