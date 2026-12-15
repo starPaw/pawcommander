@@ -14,7 +14,7 @@ Built with Rust, with local files and SFTP side by side.
 [![Rust](https://img.shields.io/badge/built_with-Rust-e78284?labelColor=303446)](https://www.rust-lang.org/)
 [![Catppuccin](https://img.shields.io/badge/theme-Catppuccin-ca9ee6?labelColor=303446)](https://github.com/catppuccin/catppuccin)
 
-[Website](https://pawcommander.capture402.xyz/) · [Download for Mac](https://github.com/starPaw/pawcommander/releases/download/v0.4.0/PawCommander-0.4.0-macOS-arm64.zip) · [User guide](docs/USER_GUIDE.md) · [Report a bug](https://github.com/starPaw/pawcommander/issues/new/choose) · [Contribute](CONTRIBUTING.md)
+[Website](https://pawcommander.capture402.xyz/) · [Download for Mac](https://github.com/starPaw/pawcommander/releases/download/v0.5.0/PawCommander-0.5.0-macOS-arm64.zip) · [User guide](docs/USER_GUIDE.md) · [Report a bug](https://github.com/starPaw/pawcommander/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
 </div>
 
@@ -69,13 +69,17 @@ In **Favorites**, choose a bookmark’s **…** menu to change its name or group
 
 ### Download for Mac — no build tools needed
 
-**[Download PawCommander 0.4.0 Preview for Apple Silicon](https://github.com/starPaw/pawcommander/releases/download/v0.4.0/PawCommander-0.4.0-macOS-arm64.zip)**
+**[Download PawCommander 0.5.0 Preview for Apple Silicon](https://github.com/starPaw/pawcommander/releases/download/v0.5.0/PawCommander-0.5.0-macOS-arm64.zip)**
 
-1. Download the ZIP and both checksum files from the [release page](https://github.com/starPaw/pawcommander/releases/tag/v0.4.0). [Verify the signature](docs/MACOS_INSTALL.md#verify-the-download), then unzip the archive.
-2. Drag **PawCommander.app** into **Applications**.
+1. Download the ZIP and both checksum files from the [release page](https://github.com/starPaw/pawcommander/releases/tag/v0.5.0). [Verify the signature](docs/MACOS_INSTALL.md#verify-the-download), then unzip the archive.
+2. If you're upgrading from an earlier preview, finish any transfers and quit PawCommander. Drag **PawCommander.app** into **Applications** and replace the old copy if prompted.
 3. Open PawCommander.
 
-The binary is built for **Apple Silicon (M-series), macOS 11 or later**, and tested on macOS 27.0.1. Older macOS releases have not been manually verified. Intel Macs, Windows, and Linux currently use the source build below.
+Version 0.5.0 is the first preview with Sparkle. After this manual installation, PawCommander checks for updates in the background, asks for your approval and waits for file operations to finish before restarting. You can also choose **PawCommander → Check for Updates…**. [What's new in 0.5.0](docs/releases/0.5.0.md)
+
+In **Settings → General**, you can keep transfers running in the [menu bar](docs/USER_GUIDE.md#menu-bar-access-on-macos) after closing the window. [Usage statistics](docs/USER_GUIDE.md#updates-and-usage-statistics-on-macos) are optional and off by default.
+
+The binary targets **Apple Silicon (M-series), macOS 11 or later**. Intel Macs, Windows, and Linux currently use the source build below.
 
 This preview has an ad-hoc signature and is **not Apple-notarized or Developer ID signed**. If macOS blocks the first launch because the developer cannot be verified, follow [Apple's instructions](https://support.apple.com/en-us/102445): after attempting to open it, go to **System Settings → Privacy & Security → Open Anyway** if you trust the download. See the [installation guide](docs/MACOS_INSTALL.md) for checksums and details.
 
