@@ -14,7 +14,9 @@ Built with Rust, with local files and SFTP side by side.
 [![Rust](https://img.shields.io/badge/built_with-Rust-e78284?labelColor=303446)](https://www.rust-lang.org/)
 [![Catppuccin](https://img.shields.io/badge/theme-Catppuccin-ca9ee6?labelColor=303446)](https://github.com/catppuccin/catppuccin)
 
-[Website](https://pawcommander.capture402.xyz/) · [Download for Mac](https://github.com/starPaw/pawcommander/releases/download/v0.5.0/PawCommander-0.5.0-macOS-arm64.zip) · [User guide](docs/USER_GUIDE.md) · [Report a bug](https://github.com/starPaw/pawcommander/issues/new/choose) · [Contribute](CONTRIBUTING.md)
+**[Download for Mac](https://github.com/starPaw/pawcommander/releases/download/v0.5.0/PawCommander-0.5.0-macOS-arm64.zip)** · Apple Silicon · macOS 11+ · Preview
+
+[Website](https://pawcommander.capture402.xyz/) · [Installation](docs/MACOS_INSTALL.md) · [User guide](docs/USER_GUIDE.md) · [Report a bug](https://github.com/starPaw/pawcommander/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
 </div>
 
@@ -22,7 +24,7 @@ Built with Rust, with local files and SFTP side by side.
 
 PawCommander brings a familiar two-pane workflow to a calm, colorful desktop app. Keep a project on one side and its destination on the other. Browse with tabs, preview a file, connect to a server, and get on with your work.
 
-![PawCommander on macOS with a grid of project files, a second pane in list view, and an image preview](docs/images/workspace.jpg)
+![PawCommander 0.5.0 on macOS showing an illustration grid, a second pane in list view, and an image preview](docs/images/workspace.png)
 
 <p align="center"><sub>Catppuccin Frappé · Grid and list views · Image preview · Demonstration files</sub></p>
 
@@ -31,11 +33,13 @@ PawCommander brings a familiar two-pane workflow to a calm, colorful desktop app
 | A comfortable workspace | Useful tools, close at hand |
 | --- | --- |
 | **One pane or two.** Independent tabs, list and grid views, breadcrumbs, bookmarks, and folder history. | **Local files + SFTP.** Browse servers in either pane and copy files and folders between locations. |
-| **See before you open.** Use Quick Look from either pane, a search result or the flat file view on macOS. | **Find your way.** Filter the current folder, search its subtree, or query a local `locate` / `plocate` index. |
+| **See before you open.** Use Quick Look from either pane, a search result or the flat file view on macOS. | **Find your way.** Filter a folder, [search names](docs/USER_GUIDE.md#search-and-zed) across local or SFTP subfolders, or search file contents locally. |
 | **Move naturally.** Multiple selection, file clipboard, drag and drop, and keyboard shortcuts. | **Keep track of transfers.** Background operations, copy progress, conflict choices, and free-space checks. |
-| **Choose your mood.** All four Catppuccin palettes, system appearance, and English / Russian UI. | **Open in Zed.** Send local files or remote text files to your editor over SSH. |
+| **Choose your mood.** All four Catppuccin palettes, system appearance, and English and Russian UI, with Czech on macOS. | **Open in Zed.** Send local files or remote text files to your editor over SSH. |
 
 Visible local and connected SFTP folders refresh automatically. On macOS, drag local and SFTP files and folders to Finder or another app that accepts them.
+
+On macOS, open a local shell or SSH session in the active pane's folder with the [embedded terminal](docs/USER_GUIDE.md#embedded-terminal). Connect to [SMB shares](docs/USER_GUIDE.md#smb-connections-on-macos) or [browse and download files over WebDAV](docs/USER_GUIDE.md#browse-and-download-webdav-files-on-macos).
 
 On macOS, open **Devices → Mounted volumes…** or search for **Mounted volumes** in the command palette. The list shows available space, capacity, filesystem and connection type. Select **Open** to browse a mount, or **Eject…** to confirm removal of an external disk or disk image. Wait for running and queued PawCommander file operations to finish before ejecting. Use **Refresh** to update the list after connecting a disk.
 
@@ -177,9 +181,8 @@ See the [user guide](docs/USER_GUIDE.md) for SFTP setup, clipboard behavior, dra
 - **Transfers are not backups.** Local copying does not preserve every OS-specific attribute, ACL, Finder tag, or hard-link relationship. SFTP copying supports regular files and folders, with more limited metadata preservation.
 - **Optional copy verification.** Enable **Settings → Transfers → Verify copies (SHA-256)** to read back staged regular files before publication. It is off by default and captured per queued copy. Verification failure preserves the source and existing destination. Rename moves do not use this check.
 - **Remote deletion is permanent.** Local deletion uses the system trash; SFTP deletion requires a separate permanent-delete confirmation.
-- **Name search is local.** Folder search reads the filesystem directly. The optional `locate` mode uses an external index whose results can be stale.
+- **The optional `locate` mode uses a local index.** Results can be stale when the external index has not been refreshed.
 - **SFTP verifies server keys before authentication.** Load connection details from SSH config. On macOS, a single `ProxyJump` host can forward the connection to the target. Transfers require server free-space reporting.
-- **Some features are still ahead.** No built-in terminal or network protocols beyond SFTP.
 
 Details about transfer recovery and platform differences live in the [user guide](docs/USER_GUIDE.md).
 
