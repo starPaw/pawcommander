@@ -384,6 +384,7 @@ pub(super) fn render_pane(
                 let visible_paths: BTreeSet<_> = tab
                     .visible(view)
                     .iter()
+                    .filter(|&&i| !tab.entries.context_only(i))
                     .map(|i| &tab.entries[*i].path)
                     .filter(|path| tab.selected.contains(*path))
                     .collect();
@@ -477,6 +478,9 @@ pub(super) fn render_pane(
                         tab.scroll_restore.get_or_insert(tab.scroll_offset);
                     }
                     tab.file_scroll_scope = Some(scope);
+                    if !grid {
+                        tab.restore_inline_scroll(&visible, row_pitch);
+                    }
                     if let Some(offset) =
                         tab.take_reveal_offset(&visible, columns, row_height, spacing, files_height)
                     {

@@ -862,8 +862,17 @@ impl PawCommander {
                 }
                 Dialog::Trash { paths } => {
                     ui.label(crate::tr_format!("Selected items: {}", paths.len()));
-                    for p in paths.iter().take(6) {
-                        ui.label(file_name(p));
+                    let root = &self.tab().path;
+                    for path in paths.iter().take(6) {
+                        // Names may repeat in different expanded folders.
+                        let label = if path.same_backend(root)
+                            && let Ok(relative) = path.path().strip_prefix(root.path())
+                        {
+                            relative.display().to_string()
+                        } else {
+                            path.display()
+                        };
+                        ui.add(egui::Label::new(label).truncate()).on_hover_text(path.display());
                     }
                     if paths.len() > 6 {
                         ui.label(crate::tr_format!("…and {} more", paths.len() - 6));

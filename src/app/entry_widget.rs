@@ -11,7 +11,12 @@ use crate::vfs::FileEntry;
 use eframe::egui;
 use eframe::egui::{Color32, FontId, Sense, Stroke, Vec2};
 
+mod disclosure;
+#[cfg(test)]
+mod tests;
+
 pub(super) const COMPACT_FILE_ROW_HEIGHT: f32 = 24.0;
+const ICON_SLOT: f32 = 40.0;
 
 // ScrollArea::show_rows adds the spacing between rows itself.
 pub(super) fn file_row_height(grid: bool, compact: bool) -> f32 {
@@ -173,16 +178,32 @@ pub(super) fn entry_widget(
             ));
         }
     }
-    let icon_rect = if compact {
-        let left = if grid { 11.0 } else { 20.0 + checkbox_gutter };
+    let mut gutter = checkbox_gutter;
+    let mut icon_slot = ICON_SLOT;
+    let mut note = None;
+    if !grid && !folder_columns && !archive_member {
+        let depth = tab.inline_depth(index);
+        let name_width = columns
+            .and_then(|layout| layout.cells(rect).next())
+            .map_or(width, |(_, name)| name.width());
+        (gutter, icon_slot) = disclosure::spacing(name_width, checkbox_gutter, depth);
+        ui.ctx()
+            .accesskit_node_builder(response.id, |node| node.set_level(depth));
+        if let Some(status) = tab.inline_status(index) {
+            note = disclosure::note(&status, colors);
+            let enabled = tab.has_complete_listing && !tab.blocking_load();
+            if disclosure::show(ui, &response, gutter, &entry.name, status, colors, enabled) {
+                actions.push(Action::ToggleFolder(pane, tab.id, path.clone()));
+            }
+        }
+    }
+    let icon_rect = if compact || icon_slot < ICON_SLOT {
+        let left = if grid { 11.0 } else { icon_slot / 2.0 + gutter };
         egui::Rect::from_center_size(rect.left_center() + Vec2::new(left, 0.0), Vec2::splat(16.0))
     } else if grid {
         egui::Rect::from_center_size(rect.center_top() + Vec2::new(0.0, 30.0), Vec2::splat(37.0))
     } else {
-        egui::Rect::from_min_size(
-            rect.min + Vec2::new(8.0 + checkbox_gutter, 6.0),
-            Vec2::splat(24.0),
-        )
+        egui::Rect::from_min_size(rect.min + Vec2::new(8.0 + gutter, 6.0), Vec2::splat(24.0))
     };
     let thumbnail_rect = grid.then(|| {
         if compact {
@@ -291,7 +312,7 @@ pub(super) fn entry_widget(
             }
             let (padding, align, size, color, value) = match column {
                 Column::Name => (
-                    40.0 + checkbox_gutter,
+                    icon_slot + gutter,
                     egui::Align2::LEFT_CENTER,
                     14.0,
                     name_color,
@@ -317,13 +338,19 @@ pub(super) fn entry_widget(
             } else {
                 cell.right_center() - Vec2::new(padding, 0.0)
             };
-            ui.painter().with_clip_rect(cell).text(
-                origin,
-                align,
-                value,
-                FontId::proportional(size),
-                color,
-            );
+            let painter = ui.painter().with_clip_rect(cell);
+            let label = painter.text(origin, align, value, FontId::proportional(size), color);
+            if column == Column::Name
+                && let Some((text, tint)) = note
+            {
+                painter.text(
+                    label.right_center() + Vec2::new(8.0, 0.0),
+                    align,
+                    text,
+                    FontId::proportional(11.0),
+                    tint,
+                );
+            }
         }
     }
     paint_focus(ui, &response, 5);
@@ -333,10 +360,12 @@ pub(super) fn entry_widget(
         #[cfg(target_os = "macos")]
         let promise_kinds = if tab.path.remote() {
             use crate::native_drag::PromiseKind;
+            // drag_paths keeps visible order but omits descendants of dragged folders.
+            let mut remaining = paths.iter().peekable();
             visible
                 .iter()
                 .map(|&i| &tab.entries[i])
-                .filter(|entry| tab.selected.contains(&entry.path))
+                .filter(|entry| remaining.next_if_eq(&&entry.path).is_some())
                 .map(|entry| {
                     (!entry.is_symlink).then_some(if entry.is_dir {
                         PromiseKind::Directory

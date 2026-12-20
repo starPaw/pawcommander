@@ -386,21 +386,13 @@ impl PawCommander {
         let mut closed_window = false;
         if !cancelled_open && self.quick_look_origin_visible(&quick_look.origin) {
             let position = quick_look.position;
-            let file_at = |row: usize| match &quick_look.list {
-                List::Pane => None,
-                List::Search(files) => files.get(row).cloned(),
-                #[cfg(target_os = "macos")]
-                List::Flat => self.flat_files.preview_file(row),
-            };
             let current = if matches!(quick_look.list, List::Pane) {
                 let pane = quick_look.origin.pane;
                 let tab = self.panes[pane].tab();
                 let visible = tab.visible(self.folder_view(pane));
-                let entry_at = |row: usize| {
-                    visible
-                        .get(row)
-                        .map(|&i| &tab.entries[i])
-                        .filter(|entry| !entry.is_dir)
+                let file_at = |row: usize| {
+                    let entry = &tab.entries[visible[row]];
+                    (!entry.is_dir).then(|| (entry.path.clone(), row))
                 };
                 let is_current = |&index: &usize| {
                     let entry = &tab.entries[index];
@@ -414,17 +406,31 @@ impl PawCommander {
                 };
                 current.map(|row| {
                     quick_look.position = row;
+                    // Only expanded folders can put directories between files.
+                    // Avoid rescanning every root folder before the first file.
+                    let start = if tab.entries.root_len() == tab.entries.len() {
+                        row.saturating_sub(1)
+                    } else {
+                        0
+                    };
                     (
-                        entry_at(row),
-                        row.checked_sub(1)
-                            .and_then(entry_at)
-                            .map(|e| e.path.clone()),
-                        entry_at(row + 1).map(|e| e.path.clone()),
+                        Some(&tab.entries[visible[row]]),
+                        (start..row).rev().find_map(file_at),
+                        (row + 1..visible.len()).find_map(file_at),
                     )
                 })
             } else {
+                let file_at = |row: usize| {
+                    let file = match &quick_look.list {
+                        List::Pane => None,
+                        List::Search(files) => files.get(row).cloned(),
+                        #[cfg(target_os = "macos")]
+                        List::Flat => self.flat_files.preview_file(row),
+                    }?;
+                    Some((file, row))
+                };
                 file_at(position)
-                    .filter(|path| *path == quick_look.file)
+                    .filter(|(path, _)| *path == quick_look.file)
                     .map(|_| {
                         (
                             None,
@@ -441,10 +447,8 @@ impl PawCommander {
                     quick_look.show(ctx, preview, entry, previous.is_some(), next.is_some());
                 if action != Some(Action::Close) {
                     let target = match action {
-                        Some(Action::Previous) => {
-                            previous.map(|file| (file, quick_look.position - 1))
-                        }
-                        Some(Action::Next) => next.map(|file| (file, quick_look.position + 1)),
+                        Some(Action::Previous) => previous,
+                        Some(Action::Next) => next,
                         _ => None,
                     };
                     if let Some((file, row)) = target {
@@ -513,7 +517,7 @@ impl PawCommander {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::tests::wait_for_directory;
+    use crate::app::tests::{expand_inline, wait_for_directory};
     use eframe::App;
     use egui::Event;
 
@@ -600,6 +604,36 @@ mod tests {
             );
             assert!(quick_look.closing_key.is_none());
         }
+    }
+
+    #[test]
+    fn quick_look_skips_between_same_named_files_in_inline_folders() {
+        let root = tempfile::tempdir().unwrap();
+        let location = Location::from(root.path().to_path_buf());
+        let folders = [location.join("boards"), location.join("source")];
+        for folder in &folders {
+            std::fs::create_dir(folder.path()).unwrap();
+            std::fs::write(folder.join("same.txt").path(), folder.name()).unwrap();
+        }
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut app = PawCommander::new(&cc, Some(root.path().into()));
+        wait_for_directory(app.tab_mut());
+        let view = app.folder_view(app.active);
+        expand_inline(app.tab_mut(), &[&folders[0], &folders[1]], 4, view, &ctx);
+        let first = folders[0].join("same.txt");
+        let second = folders[1].join("same.txt");
+        app.tab_mut().select_revealed(first.clone());
+        render(&mut app, &ctx, &mut frame, vec![]);
+        render(&mut app, &ctx, &mut frame, tap(Key::Space));
+        assert_eq!(app.quick_look.as_ref().unwrap().file, first);
+        render(&mut app, &ctx, &mut frame, tap(Key::ArrowRight));
+        assert_eq!(app.quick_look.as_ref().unwrap().file, second);
+        render(&mut app, &ctx, &mut frame, tap(Key::ArrowLeft));
+        assert_eq!(app.quick_look.as_ref().unwrap().file, first);
+        render(&mut app, &ctx, &mut frame, tap(Key::Escape));
+        assert_eq!(app.selected(), [first]);
     }
 
     #[test]

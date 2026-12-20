@@ -45,6 +45,7 @@ pub(super) struct Tab {
     #[cfg(target_os = "macos")]
     pub(super) workspace_pending: bool,
     pub(super) entries: DirectoryEntries,
+    pub(super) inline: super::inline_folders::InlineFolders,
     pub(super) selected: SelectedPaths,
     pub(super) previous_selection: Option<BTreeMap<Location, EntryIdentity>>,
     pub(super) anchor: Option<Location>,
@@ -102,6 +103,7 @@ impl Tab {
             #[cfg(target_os = "macos")]
             workspace_pending: false,
             entries: DirectoryEntries::default(),
+            inline: Default::default(),
             selected: SelectedPaths::default(),
             previous_selection: None,
             anchor: None,
@@ -233,6 +235,7 @@ impl Tab {
             self.error = None;
         }
         if mode == DirectoryLoadMode::Progressive {
+            self.inline = Default::default();
             self.entries.replace(Vec::new());
         }
         self.loading = Some(load);
@@ -311,37 +314,10 @@ impl Tab {
             Ok(None) if mode != DirectoryLoadMode::Progressive => {}
             Ok(entries) => {
                 if let Some(entries) = entries {
-                    self.entries.replace(entries);
+                    self.replace_root(entries, mode == DirectoryLoadMode::Automatic);
                 }
                 self.has_complete_listing = true;
-                if !self.selected.is_empty() || self.anchor.is_some() || self.cursor.is_some() {
-                    let paths: BTreeSet<_> = self
-                        .entries
-                        .iter()
-                        .map(|entry| &entry.path)
-                        .filter(|path| {
-                            self.selected.contains(*path)
-                                || self.anchor.as_ref() == Some(*path)
-                                || self.cursor.as_ref() == Some(*path)
-                        })
-                        .collect();
-                    self.selected.retain(|path| paths.contains(path));
-                    if self
-                        .anchor
-                        .as_ref()
-                        .is_some_and(|path| !paths.contains(path))
-                    {
-                        self.anchor = None;
-                    }
-                    if self
-                        .cursor
-                        .as_ref()
-                        .is_some_and(|path| !paths.contains(path))
-                    {
-                        self.cursor = None;
-                    }
-                }
-                self.reconcile_previous_selection();
+                self.reconcile_listing();
                 self.error = None;
                 if let Some(path) = self.column_reveal.take()
                     && self.entries.iter().any(|entry| entry.path == path)
@@ -384,6 +360,7 @@ impl Tab {
                 } else {
                     self.error = Some(error);
                     self.has_complete_listing = false;
+                    self.inline = Default::default();
                     self.entries.replace(Vec::new());
                     self.selected.clear();
                     self.previous_selection = None;
@@ -401,6 +378,36 @@ impl Tab {
             AUTO_REFRESH_INTERVAL
         };
         self.next_auto_refresh = Instant::now() + interval;
+    }
+    pub(super) fn reconcile_listing(&mut self) {
+        if !self.selected.is_empty() || self.anchor.is_some() || self.cursor.is_some() {
+            let paths: BTreeSet<_> = self
+                .entries
+                .iter()
+                .map(|entry| &entry.path)
+                .filter(|path| {
+                    self.selected.contains(*path)
+                        || self.anchor.as_ref() == Some(*path)
+                        || self.cursor.as_ref() == Some(*path)
+                })
+                .collect();
+            self.selected.retain(|path| paths.contains(path));
+            if self
+                .anchor
+                .as_ref()
+                .is_some_and(|path| !paths.contains(path))
+            {
+                self.anchor = None;
+            }
+            if self
+                .cursor
+                .as_ref()
+                .is_some_and(|path| !paths.contains(path))
+            {
+                self.cursor = None;
+            }
+        }
+        self.reconcile_previous_selection();
     }
     pub(super) fn select_revealed(&mut self, path: Location) {
         *self.selected = BTreeSet::from([path.clone()]);
@@ -583,16 +590,27 @@ impl Tab {
     }
 
     pub(super) fn visible(&self, view: FolderView) -> Rc<Vec<usize>> {
-        self.entries.visible(
+        let visible = self.entries.visible(
             view.hidden,
             &self.filter,
             view.order.key,
             view.order.descending,
-        )
+        );
+        let root_len = self.entries.root_len();
+        if view.mode != FolderMode::List && root_len < self.entries.len() {
+            return Rc::new(visible.iter().copied().filter(|&i| i < root_len).collect());
+        }
+        visible
     }
 
     pub(super) fn hide_dot_file_selection(&mut self) {
-        self.selected.retain(|path| !is_dot_file(path.path()));
+        let hidden = |path: &Location| {
+            path.path().strip_prefix(self.path.path()).map_or_else(
+                |_| is_dot_file(path.path()),
+                |p| p.iter().any(|name| name.to_string_lossy().starts_with('.')),
+            )
+        };
+        self.selected.retain(|path| !hidden(path));
         // Keep the cursor while egui still focuses the row from the last render.
         // Further commands in this input batch must respect that focus.
         for target in [
@@ -601,7 +619,7 @@ impl Tab {
             &mut self.reveal_after_load,
             &mut self.column_reveal,
         ] {
-            if target.as_ref().is_some_and(|path| is_dot_file(path.path())) {
+            if target.as_ref().is_some_and(hidden) {
                 *target = None;
             }
         }
@@ -620,7 +638,9 @@ impl Tab {
                 self.selected.clear();
             }
             for i in &visible[anchor.unwrap_or(end).min(end)..=anchor.unwrap_or(end).max(end)] {
-                self.selected.insert(self.entries[*i].path.clone());
+                if !self.entries.context_only(*i) {
+                    self.selected.insert(self.entries[*i].path.clone());
+                }
             }
             if anchor.is_none() {
                 self.anchor = Some(path);
@@ -672,7 +692,17 @@ impl Tab {
     }
 
     fn selected_paths(&self, visible: &[usize]) -> Vec<Location> {
+        // The visible order is pre-order. A selected directory already
+        // covers the following selected descendants in every file operation.
+        let mut parent: Option<&Location> = None;
         self.selected_entries(visible)
+            .filter(|entry| {
+                if parent.is_some_and(|p| entry.path.path().starts_with(p.path())) {
+                    return false;
+                }
+                parent = entry.is_dir.then_some(&entry.path);
+                true
+            })
             .map(|entry| entry.path.clone())
             .collect()
     }
@@ -748,7 +778,7 @@ impl Tab {
         } else {
             None
         };
-        let selected = match change {
+        let mut selected = match change {
             SelectionChange::Matches(selected) => selected,
             _ => visible
                 .iter()
@@ -766,6 +796,7 @@ impl Tab {
                 .map(|entry| entry.path.clone())
                 .collect(),
         };
+        self.entries.exclude_context(&mut selected);
         if restored.is_none() && selected != *self.selected {
             self.remember_selection(&visible);
         }

@@ -39,6 +39,59 @@ fn disconnect_at_request(
     })
 }
 
+fn check_inline_listing(fixture: &Path, root: &Location) {
+    use crate::file_error::ListingErrorKind;
+    use crate::vfs::read_inline_directory;
+
+    let endpoint = root.sftp_endpoint().unwrap();
+    let branch = root.join("delayed-inline");
+    let child = branch.join("item.txt");
+    fs::create_dir(branch.path()).unwrap();
+    fs::write(child.path(), b"item").unwrap();
+
+    // A request interrupted by collapse must not yield an empty listing.
+    drop(remote(root).unwrap());
+    let marker = fixture.join("delayed-request");
+    assert!(matches!(
+        read_inline_directory(root, &branch, &|| marker.exists()),
+        Err(TransferError::Cancelled)
+    ));
+    let rows = read_inline_directory(root, &branch, &|| false).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].path, child);
+    let link = root.join("loop");
+    std::os::unix::fs::symlink(root.path(), link.path()).unwrap();
+    assert!(read_inline_directory(root, &link.join("delayed-inline"), &|| false).is_err());
+    fs::remove_file(link.path()).unwrap();
+
+    let lost = root.join("lost-inline");
+    fs::create_dir(lost.path()).unwrap();
+    let session = sessions().lock().unwrap()[endpoint].clone();
+    let disconnect = disconnect_at_request(fixture, &lost, &session, Duration::from_secs(12));
+    let result = read_inline_directory(root, &lost, &|| false);
+    assert_eq!(disconnect.join().unwrap(), "before");
+    assert!(matches!(
+        result,
+        Err(TransferError::Failed(Failure::Listing(error)))
+            if error.location == lost && matches!(error.kind, ListingErrorKind::OpenSftp(_))
+    ));
+    sessions().lock().unwrap().remove(endpoint);
+    assert!(matches!(
+        read_inline_directory(root, &lost, &|| false),
+        Err(TransferError::Failed(Failure::Listing(error)))
+            if matches!(error.kind, ListingErrorKind::RequiresSftpConnection)
+    ));
+    assert!(!sessions().lock().unwrap().contains_key(endpoint));
+    drop(remote(root).unwrap());
+    assert!(read_inline_directory(root, &lost, &|| false)
+        .unwrap()
+        .is_empty());
+    fs::remove_file(child.path()).unwrap();
+    fs::remove_dir(branch.path()).unwrap();
+    fs::remove_dir(lost.path()).unwrap();
+    println!("Inline SFTP listing: delayed cancellation, retry, symlink, disconnect and explicit reconnect");
+}
+
 fn interrupt_rename(
     fixture: &Path,
     source: &Location,
@@ -476,6 +529,7 @@ fn sftp_reconnect_checks_lost_publication_replies() {
     fs::create_dir(remote_root.path()).unwrap();
     #[cfg(target_os = "macos")]
     check_connection_diagnostics(&fixture, &remote_root);
+    check_inline_listing(&fixture, &remote_root);
     check_lost_deletion_reply(&fixture, &remote_root);
     #[cfg(target_os = "macos")]
     check_lost_permissions_replies(&fixture, &remote_root);

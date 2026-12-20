@@ -94,6 +94,7 @@ pub(crate) use external_editor::{offline_sftp, RemoteEdit, SaveOutcome as Remote
 pub(crate) use file_compare::{
     compare_files, DiffKind, DiffRow, FileComparison, FileDifference, TextDifference,
 };
+pub(crate) use listing::read_inline_directory;
 pub use listing::{
     read_automatic_directory, read_directory, visit_address_directory, visit_connected_directory,
     visit_directory, FileEntry,

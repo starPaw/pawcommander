@@ -70,6 +70,7 @@ mod help;
 mod image_compare;
 #[cfg(target_os = "macos")]
 mod image_exports;
+mod inline_folders;
 mod jobs;
 mod keyboard;
 #[cfg(target_os = "macos")]
@@ -593,8 +594,10 @@ impl eframe::App for PawCommander {
                             egui::Modifiers::NONE | egui::Modifiers::SHIFT
                         ),
                         _ => {
-                            self.folder_view(pane).mode == FolderMode::Columns
-                                && chord.modifiers == egui::Modifiers::NONE
+                            matches!(
+                                self.folder_view(pane).mode,
+                                FolderMode::Columns | FolderMode::List
+                            ) && chord.modifiers == egui::Modifiers::NONE
                         }
                     };
                     let command = self.bound_pane_command(chord);

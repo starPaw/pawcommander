@@ -424,7 +424,10 @@ impl PawCommander {
                         }
                         Some(Action::ToggleCursorSelection)
                     } else if !focused
-                        && self.folder_view(pane).mode == FolderMode::Columns
+                        && matches!(
+                            self.folder_view(pane).mode,
+                            FolderMode::Columns | FolderMode::List
+                        )
                         && modifiers == egui::Modifiers::NONE
                         && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight)
                         && self.bound_pane_command(chord).is_none()
@@ -432,8 +435,11 @@ impl PawCommander {
                         if repeat {
                             return false;
                         }
-                        Some(Action::ColumnStep {
-                            right: key == egui::Key::ArrowRight,
+                        let right = key == egui::Key::ArrowRight;
+                        Some(if self.folder_view(pane).mode == FolderMode::Columns {
+                            Action::ColumnStep { right }
+                        } else {
+                            Action::InlineStep { right }
                         })
                     } else if !focused
                         && !repeat

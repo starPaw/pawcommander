@@ -8,6 +8,9 @@ use std::path::{Component, PathBuf};
 use std::sync::{Mutex, TryLockError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+mod inline;
+pub(crate) use inline::read_inline_directory;
+
 #[derive(Clone, Debug)]
 pub struct FileEntry {
     pub path: Location,

@@ -30,6 +30,12 @@ PawCommander remembers view changes for each folder. Use the pane controls to ch
 
 Open **Settings → Panes → List columns** to show or hide columns, set widths, and reorder optional columns. Name stays first. The list scrolls horizontally when the configured columns exceed the pane width. Permissions and numeric owner IDs are available for Unix and SFTP entries that supply them. Windows local entries show a dash for those fields. SFTP creation dates also appear as a dash.
 
+In **List**, click a folder's triangle to see its contents below it. Expand several folders or follow a branch deeper without changing the tab's path or history. Double-click the name or press Enter to open the folder. Each group of siblings uses the current sort order. A filter keeps the parents of matching rows visible. Group selection skips parents shown only for context.
+
+With the file list focused, press Right to expand a folder or go to its first visible child. Left collapses a folder or moves to its parent row. Custom shortcuts take precedence. Up, Down and Shift ranges follow the visible rows. Collapsing a branch clears selections inside it and returns focus to the folder if needed. When a folder and its descendants are selected together, file operations process the folder once.
+
+Expansion is local to the tab and resets on navigation or switching to Grid or Column view. It works in local folders and connected SFTP sessions. Archive members, symbolic links and macOS apps have no disclosure triangle. **Refresh** rereads open branches. If a folder cannot be read, use its retry icon after restoring access.
+
 Open **Folder tree** in the sidebar to browse the active pane's filesystem or connected SFTP server. The tree highlights the current folder and reads subfolders as branches expand. Select a folder name to open it in the active pane. Use **Refresh** on the toolbar to reload expanded branches.
 
 Choose **Column view** in the pane controls to browse the current folder alongside up to two of its ancestors. Use Up and Down to select a row, Right to enter a selected folder, and Left to go to its parent. Select a sibling folder in an ancestor column to jump to it. Scroll horizontally when the columns exceed the pane width.

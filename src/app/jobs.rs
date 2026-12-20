@@ -1988,6 +1988,12 @@ impl PawCommander {
                 if can_reorder && (!tab.automatic_loading() || automatic_allowed) && tab.poll() {
                     ctx.request_repaint();
                 }
+                if tab.inline.busy()
+                    && (automatic_allowed
+                        || (can_reorder && scanning_tab != Some(tab.id) && tab.inline.requested()))
+                {
+                    tab.poll_inline(ctx);
+                }
                 if tab.has_complete_listing {
                     match &tab.folder_visit {
                         FolderVisit::CountOnOpen => {

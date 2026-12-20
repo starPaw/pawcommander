@@ -1,8 +1,9 @@
 use super::state::Sort;
 use crate::operations::TransferError;
-use crate::vfs::FileEntry;
+use crate::vfs::{FileEntry, Location};
 use std::cell::{Cell, RefCell};
-use std::ops::Deref;
+use std::collections::{HashMap, HashSet};
+use std::ops::{Deref, Range};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender};
@@ -87,6 +88,9 @@ pub(super) fn send_progressive_listing(
 #[derive(Default)]
 pub(super) struct DirectoryEntries {
     files: Vec<FileEntry>,
+    // The root stays at the front. Each subsequent slice holds one complete
+    // sibling group. Its parent index always belongs to an earlier slice.
+    children: Vec<(usize, Range<usize>)>,
     view: RefCell<DirectoryView>,
 }
 
@@ -101,6 +105,9 @@ impl Deref for DirectoryEntries {
 #[derive(Default)]
 struct DirectoryView {
     folded_names: Vec<Option<Box<str>>>,
+    // Unmatched ancestors explain where a match lives. Bulk selection must
+    // never turn a filtered file operation into a recursive directory operation.
+    context: HashSet<usize>,
     query: Option<ViewQuery>,
     scanned: usize,
     rows: Rc<Vec<usize>>,
@@ -129,7 +136,8 @@ impl ViewQuery {
 impl DirectoryEntries {
     pub(super) fn replace(&mut self, files: Vec<FileEntry>) {
         let view = self.view.get_mut();
-        if let Some(query) = &view.query
+        if self.children.is_empty()
+            && let Some(query) = &view.query
             && self.files.len() == files.len()
             && self
                 .files
@@ -143,7 +151,83 @@ impl DirectoryEntries {
         } else {
             *view = DirectoryView::default();
         }
+        self.children.clear();
         self.files = files;
+    }
+
+    pub(super) fn root_len(&self) -> usize {
+        self.children.first().map_or(self.len(), |(_, r)| r.start)
+    }
+
+    pub(super) fn context_only(&self, index: usize) -> bool {
+        !self.children.is_empty() && self.view.borrow().context.contains(&index)
+    }
+
+    pub(super) fn exclude_context(&self, paths: &mut std::collections::BTreeSet<Location>) {
+        for &i in &self.view.borrow().context {
+            paths.remove(&self[i].path);
+        }
+    }
+
+    pub(super) fn cached_path(&self, position: usize) -> Option<Location> {
+        let view = self.view.borrow();
+        Some(self[*view.rows.get(position)?].path.clone())
+    }
+
+    /// Keep a large tree's cached order when polling merely updates metadata.
+    /// No other sibling group needs to move or be sorted again in this case.
+    pub(super) fn refresh_group(
+        &mut self,
+        parent: Option<&Location>,
+        files: Vec<FileEntry>,
+    ) -> Result<(), Vec<FileEntry>> {
+        let range = match parent {
+            None => 0..self.root_len(),
+            Some(path) => self
+                .children
+                .iter()
+                .find(|(i, _)| &self.files[*i].path == path)
+                .map_or(0..0, |(_, range)| range.clone()),
+        };
+        let view = self.view.get_mut();
+        if range.len() != files.len()
+            || !self.files[range.clone()].iter().zip(&files).all(|(a, b)| {
+                a.path == b.path
+                    && a.is_dir == b.is_dir
+                    && a.is_symlink == b.is_symlink
+                    && a.is_application() == b.is_application()
+                    && view.query.as_ref().is_none_or(|q| q.same_keys(a, b))
+            })
+        {
+            return Err(files);
+        }
+        Rc::make_mut(&mut view.rows);
+        for (old, new) in self.files[range].iter_mut().zip(files) {
+            *old = new;
+        }
+        Ok(())
+    }
+
+    /// Move the existing child lists out without cloning entries. Only paths
+    /// reachable through the new parent listings will be reattached.
+    pub(super) fn take_children(&mut self) -> HashMap<Location, Vec<FileEntry>> {
+        let mut lists = HashMap::with_capacity(self.children.len());
+        while let Some((parent, range)) = self.children.pop() {
+            let entries = self.files.split_off(range.start);
+            lists.insert(self.files[parent].path.clone(), entries);
+        }
+        *self.view.get_mut() = DirectoryView::default();
+        lists
+    }
+
+    pub(super) fn attach(&mut self, parent: usize, files: Vec<FileEntry>) {
+        if files.is_empty() {
+            return;
+        }
+        let start = self.len();
+        self.files.extend(files);
+        self.children.push((parent, start..self.len()));
+        *self.view.get_mut() = DirectoryView::default();
     }
 
     pub(super) fn extend(&mut self, files: Vec<FileEntry>) {
@@ -160,6 +244,7 @@ impl DirectoryEntries {
         let mut view = self.view.borrow_mut();
         let DirectoryView {
             folded_names,
+            context,
             query,
             scanned,
             rows,
@@ -177,6 +262,7 @@ impl DirectoryEntries {
                 descending,
             });
             *scanned = 0;
+            context.clear();
             if let Some(rows) = Rc::get_mut(rows) {
                 rows.clear();
             } else {
@@ -201,29 +287,58 @@ impl DirectoryEntries {
         let folded_name =
             |index: usize| folded_names[index].as_deref().unwrap_or(&self[index].name);
         let indices = Rc::make_mut(rows);
-        let previous_len = indices.len();
-        indices.extend((*scanned..self.len()).filter(|&index| {
-            (hidden || !self[index].name.starts_with('.'))
-                && (filter.is_empty() || folded_name(index).contains(&filter))
-        }));
-        if indices.len() != previous_len {
-            // Prior rows are already sorted after an append. Stable sorting also
-            // keeps enumeration order for entries with identical sort keys.
-            indices.sort_by(|&a, &b| {
-                self[b].is_dir.cmp(&self[a].is_dir).then_with(|| {
-                    let order = match sort {
-                        Sort::Name => folded_name(a).cmp(folded_name(b)),
-                        Sort::Size => self[a].size.cmp(&self[b].size),
-                        Sort::Modified => self[a].modified.cmp(&self[b].modified),
+        let matches = |index: usize| filter.is_empty() || folded_name(index).contains(&filter);
+        let shown = |index: usize| hidden || !self[index].name.starts_with('.');
+        let compare = |&a: &usize, &b: &usize| {
+            self[b].is_dir.cmp(&self[a].is_dir).then_with(|| {
+                let order = match sort {
+                    Sort::Name => folded_name(a).cmp(folded_name(b)),
+                    Sort::Size => self[a].size.cmp(&self[b].size),
+                    Sort::Modified => self[a].modified.cmp(&self[b].modified),
+                }
+                .then_with(|| self[a].name.cmp(&self[b].name));
+                if descending {
+                    order.reverse()
+                } else {
+                    order
+                }
+            })
+        };
+        if self.children.is_empty() {
+            let previous_len = indices.len();
+            indices.extend((*scanned..self.len()).filter(|&i| shown(i) && matches(i)));
+            if indices.len() != previous_len {
+                // Stable sorting preserves enumeration order for identical keys.
+                indices.sort_by(compare);
+            }
+        } else {
+            // Work from leaves up so a filter keeps the ancestors of matches.
+            // Emit pre-order iteratively even for very deep directory trees.
+            let mut groups = HashMap::with_capacity(self.children.len());
+            let siblings = |range: Range<usize>, groups: &HashMap<usize, Vec<usize>>| {
+                let mut group: Vec<_> = range
+                    .filter(|&i| shown(i) && (matches(i) || groups.contains_key(&i)))
+                    .collect();
+                group.sort_by(compare);
+                group
+            };
+            for (parent, range) in self.children.iter().rev() {
+                let group = siblings(range.clone(), &groups);
+                if !group.is_empty() {
+                    if !matches(*parent) {
+                        context.insert(*parent);
                     }
-                    .then_with(|| self[a].name.cmp(&self[b].name));
-                    if descending {
-                        order.reverse()
-                    } else {
-                        order
-                    }
-                })
-            });
+                    groups.insert(*parent, group);
+                }
+            }
+            let mut stack = siblings(0..self.root_len(), &groups);
+            stack.reverse();
+            while let Some(index) = stack.pop() {
+                indices.push(index);
+                if let Some(children) = groups.remove(&index) {
+                    stack.extend(children.into_iter().rev());
+                }
+            }
         }
         *scanned = self.len();
         rows.clone()

@@ -58,6 +58,7 @@ mod clipboard;
 mod custom_actions;
 mod directory;
 mod drag_drop;
+mod inline_folders;
 mod jobs;
 mod keyboard;
 mod layout;
@@ -81,6 +82,24 @@ pub(super) fn wait_for_directory(tab: &mut Tab) {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(tab.loading.is_none(), "directory read did not finish");
+}
+
+pub(super) fn expand_inline(
+    tab: &mut Tab,
+    folders: &[&Location],
+    expected_rows: usize,
+    view: FolderView,
+    ctx: &egui::Context,
+) {
+    for folder in folders {
+        tab.toggle_inline(folder, view, ctx);
+    }
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while tab.visible(view).len() != expected_rows {
+        assert!(Instant::now() < deadline, "branches did not open");
+        tab.poll_inline(ctx);
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 #[derive(Default)]

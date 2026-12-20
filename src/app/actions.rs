@@ -144,6 +144,10 @@ pub(super) enum Action {
     },
     ToggleCursorSelection,
     ClearSelection,
+    ToggleFolder(usize, u64, Location),
+    InlineStep {
+        right: bool,
+    },
     ColumnStep {
         right: bool,
     },
@@ -311,7 +315,12 @@ impl PawCommander {
         #[cfg(target_os = "macos")]
         if let Some(mut view) = self.panes[index].tab().workspace_view {
             match change {
-                FolderViewChange::Mode(mode) => view.mode = mode,
+                FolderViewChange::Mode(mode) => {
+                    if mode != FolderMode::List {
+                        self.panes[index].tab_mut().clear_inline();
+                    }
+                    view.mode = mode;
+                }
                 FolderViewChange::Hidden(hidden) => {
                     view.hidden = hidden;
                     if !hidden {
@@ -334,6 +343,17 @@ impl PawCommander {
             FolderViewChange::Mode(mode) => {
                 view.mode = Some(mode);
                 view.grid = None;
+                if mode != FolderMode::List {
+                    for tab in self.panes.iter_mut().flat_map(|pane| &mut pane.tabs) {
+                        #[cfg(target_os = "macos")]
+                        if tab.workspace_view.is_some() {
+                            continue;
+                        }
+                        if tab.path == location {
+                            tab.clear_inline();
+                        }
+                    }
+                }
             }
             FolderViewChange::Hidden(hidden) => {
                 view.hidden = Some(hidden);
@@ -559,6 +579,7 @@ impl PawCommander {
                     | Action::ExtractArchive
                     | Action::MoveSelection { .. }
                     | Action::ToggleCursorSelection
+                    | Action::InlineStep { .. }
                     | Action::TypeSelect(_)
             )
         {
@@ -625,6 +646,19 @@ impl PawCommander {
                 tab.anchor = None;
                 tab.column_reveal = None;
                 tab.filter.clear();
+            }
+            Action::ToggleFolder(pane, tab, path) => {
+                if self.panes[pane].tab().id == tab && (pane == 0 || self.settings.split) {
+                    let view = self.folder_view(pane);
+                    self.active = pane;
+                    self.tab_mut().toggle_inline(&path, view, ctx);
+                }
+            }
+            Action::InlineStep { right } => {
+                let view = self.folder_view(self.active);
+                if view.mode == FolderMode::List {
+                    self.tab_mut().step_inline(right, view, ctx);
+                }
             }
             Action::ColumnStep { right } => {
                 if self.folder_view(self.active).mode == FolderMode::Columns {

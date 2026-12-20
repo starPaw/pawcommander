@@ -1,18 +1,20 @@
-"""Hold selected mutation replies so the test can close its SSH transport."""
+"""Delay selected directory reads or withhold replies until SSH disconnects."""
 
 import os
 from pathlib import Path
 import struct
 import subprocess
 import sys
+import time
 
 
 LSTAT = 7
 SETSTAT = 9
+OPENDIR = 11
 REMOVE = 13
 RENAME = 18
 STATUS = 101
-BEFORE = {"lost-before.bin", "lost-permissions-before.bin"}
+BEFORE = {"lost-before.bin", "lost-permissions-before.bin", "lost-inline"}
 AFTER = {
     "lost-after.bin", "lost-move-dir", "lost-replacement.bin", "lost-conflict.bin",
     "lost-held-after", "lost-remove.bin", "lost-permissions-after.bin",
@@ -59,7 +61,9 @@ def path_name(packet):
     return Path(os.fsdecode(packet[9:9 + size])).name
 
 
-def mutation_name(packet):
+def held_name(packet):
+    if packet[0] == OPENDIR and path_name(packet) == "lost-inline":
+        return "lost-inline"
     if packet[0] == REMOVE:
         name = path_name(packet)
         return name if name == "lost-remove.bin" else None
@@ -77,7 +81,12 @@ def run(fixture, sftp_server):
         permissions_changed = False
         try:
             while (request := read_packet(sys.stdin.buffer)) is not None:
-                name = mutation_name(request)
+                if request[0] == OPENDIR and path_name(request) == "delayed-inline":
+                    delayed = fixture / "delayed-request"
+                    if not delayed.exists():
+                        delayed.touch()
+                        time.sleep(0.15)
+                name = held_name(request)
                 readback = permissions_changed and request[0] == LSTAT and path_name(request) == PERMISSIONS_READBACK
                 if readback:
                     name = PERMISSIONS_READBACK
