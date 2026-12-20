@@ -1,8 +1,8 @@
 # Install PawCommander on macOS
 
-PawCommander 0.6.0 Preview targets Apple Silicon (M-series Macs) running macOS 11 or later. On 0.5.0, choose **PawCommander → Check for Updates…** and follow the prompts. For a first installation or an upgrade from 0.4.0 or earlier, use the manual steps below.
+PawCommander 0.6.1 Preview targets Apple Silicon (M-series Macs) running macOS 11 or later. On 0.5.0 or 0.6.0, choose **PawCommander → Check for Updates…** and follow the prompts. For a first installation or an upgrade from 0.4.0 or earlier, use the manual steps below.
 
-1. Download `PawCommander-0.6.0-macOS-arm64.zip`, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` into the same folder. [Verify the download](#verify-the-download) before opening the ZIP. [Official release](https://github.com/starPaw/pawcommander/releases/tag/v0.6.0)
+1. Download `PawCommander-0.6.1-macOS-arm64.zip`, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` into the same folder. [Verify the download](#verify-the-download) before opening the ZIP. [Official release](https://github.com/starPaw/pawcommander/releases/tag/v0.6.1)
 2. Double-click the ZIP to extract it.
 3. If PawCommander is running, let all file operations finish and press `Cmd+Q` to quit.
 4. Drag **PawCommander.app** into **Applications**, replace the old copy if prompted, then open the installed app. Your settings and saved connections carry over from earlier public previews.
@@ -17,15 +17,15 @@ If you trust the official download, first attempt to open the app, then choose *
 
 ## Verify the download
 
-PawCommander signs the checksum with an Ed25519 release key. Its SHA-256 fingerprint is `SHA256:YT6I9NljjE+IWKMBYtYyN9eNC9mtUDjgJyqSPeFSONc`. Authenticate the key using a previously trusted fingerprint or the project's Git signing identity. For example, if you already trust the Git signer of `v0.5.0`, run `git verify-tag v0.6.0` in a project checkout and confirm the same signer. The signed tag contains both the release key and the verification script.
+PawCommander signs the checksum with an Ed25519 release key. Its SHA-256 fingerprint is `SHA256:YT6I9NljjE+IWKMBYtYyN9eNC9mtUDjgJyqSPeFSONc`. Authenticate the key using a previously trusted fingerprint or the project's Git signing identity. For example, if you already trust the Git signer of `v0.6.0`, run `git verify-tag v0.6.1` in a project checkout and confirm the same signer. The signed tag contains both the release key and the verification script.
 
 From that trusted checkout, verify the original ZIP beside its two checksum files. Adjust the download path to match your Mac.
 
 ```sh
-git show v0.6.0:docs/keys/macos-release-ed25519.pub > macos-release-ed25519.pub
-git show v0.6.0:scripts/verify-macos-release.sh > verify-release.sh
+git show v0.6.1:docs/keys/macos-release-ed25519.pub > macos-release-ed25519.pub
+git show v0.6.1:scripts/verify-macos-release.sh > verify-release.sh
 ssh-keygen -E sha256 -lf macos-release-ed25519.pub
-bash verify-release.sh macos-release-ed25519.pub ~/Downloads/PawCommander-0.6.0-macOS-arm64.zip
+bash verify-release.sh macos-release-ed25519.pub ~/Downloads/PawCommander-0.6.1-macOS-arm64.zip
 ```
 
 Proceed after `Verified release archive` appears. This authenticates the package with the PawCommander release key. macOS evaluates the app's code signature and notarization separately on launch.
