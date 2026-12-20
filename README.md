@@ -14,7 +14,7 @@ Built with Rust, with local files and SFTP side by side.
 [![Rust](https://img.shields.io/badge/built_with-Rust-e78284?labelColor=303446)](https://www.rust-lang.org/)
 [![Catppuccin](https://img.shields.io/badge/theme-Catppuccin-ca9ee6?labelColor=303446)](https://github.com/catppuccin/catppuccin)
 
-**[Download for Mac](https://github.com/starPaw/pawcommander/releases/download/v0.5.0/PawCommander-0.5.0-macOS-arm64.zip)** · Apple Silicon · macOS 11+ · Preview
+**[Download for Mac](https://github.com/starPaw/pawcommander/releases/download/v0.6.0/PawCommander-0.6.0-macOS-arm64.zip)** · Apple Silicon · macOS 11+ · Preview
 
 [Website](https://pawcommander.capture402.xyz/) · [Installation](docs/MACOS_INSTALL.md) · [User guide](docs/USER_GUIDE.md) · [Report a bug](https://github.com/starPaw/pawcommander/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
@@ -24,7 +24,7 @@ Built with Rust, with local files and SFTP side by side.
 
 PawCommander brings a familiar two-pane workflow to a calm, colorful desktop app. Keep a project on one side and its destination on the other. Browse with tabs, preview a file, connect to a server, and get on with your work.
 
-![PawCommander 0.5.0 on macOS showing an illustration grid, a second pane in list view, and an image preview](docs/images/workspace.png)
+![PawCommander on macOS showing an illustration grid, a second pane in list view, and an image preview](docs/images/workspace.png)
 
 <p align="center"><sub>Catppuccin Frappé · Grid and list views · Image preview · Demonstration files</sub></p>
 
@@ -73,13 +73,13 @@ In **Favorites**, choose a bookmark’s **…** menu to change its name or group
 
 ### Download for Mac — no build tools needed
 
-**[Download PawCommander 0.5.0 Preview for Apple Silicon](https://github.com/starPaw/pawcommander/releases/download/v0.5.0/PawCommander-0.5.0-macOS-arm64.zip)**
+**[Download PawCommander 0.6.0 Preview for Apple Silicon](https://github.com/starPaw/pawcommander/releases/download/v0.6.0/PawCommander-0.6.0-macOS-arm64.zip)**
 
-1. Download the ZIP and both checksum files from the [release page](https://github.com/starPaw/pawcommander/releases/tag/v0.5.0). [Verify the signature](docs/MACOS_INSTALL.md#verify-the-download), then unzip the archive.
+1. Download the ZIP and both checksum files from the [release page](https://github.com/starPaw/pawcommander/releases/tag/v0.6.0). [Verify the signature](docs/MACOS_INSTALL.md#verify-the-download), then unzip the archive.
 2. If you're upgrading from an earlier preview, finish any transfers and quit PawCommander. Drag **PawCommander.app** into **Applications** and replace the old copy if prompted.
 3. Open PawCommander.
 
-Version 0.5.0 is the first preview with Sparkle. After this manual installation, PawCommander checks for updates in the background, asks for your approval and waits for file operations to finish before restarting. You can also choose **PawCommander → Check for Updates…**. [What's new in 0.5.0](docs/releases/0.5.0.md)
+On 0.5.0, choose **PawCommander → Check for Updates…** to install this release. Sparkle asks for approval and waits for file operations to finish before restarting. For 0.4.0 or earlier, use the manual steps above. [What's new in 0.6.0](docs/releases/0.6.0.md)
 
 In **Settings → General**, you can keep transfers running in the [menu bar](docs/USER_GUIDE.md#menu-bar-access-on-macos) after closing the window. [Usage statistics](docs/USER_GUIDE.md#updates-and-usage-statistics-on-macos) are optional and off by default.
 

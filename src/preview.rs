@@ -20,6 +20,7 @@ pub(crate) mod ocr;
 mod pdf;
 #[cfg(target_os = "macos")]
 pub(crate) mod pdf_builder;
+mod quick_look;
 mod read_worker;
 mod results;
 mod source;
@@ -35,7 +36,7 @@ use crate::file_error::{
 };
 #[cfg(target_os = "macos")]
 use crate::file_error::{PdfAction, PdfError, PdfProblem};
-use crate::i18n::{file_error, text};
+use crate::i18n::file_error;
 use crate::operations::{Cancellation, TransferError};
 use crate::vfs::{self, Location};
 use std::{
@@ -349,205 +350,6 @@ impl Preview {
         }
     }
 
-    pub fn show_quick_look(
-        &mut self,
-        ui: &mut egui::Ui,
-        path: &Location,
-        fingerprint: Fingerprint,
-    ) {
-        let changed_path = self.target.as_ref().map(|target| &target.location) != Some(path);
-        let compact = ui.available_width() < 680.0 && ui.available_height() < 340.0;
-        let changed_encoding = ui
-            .horizontal_wrapped(|ui| {
-                ui.spacing_mut().button_padding = egui::vec2(8.0, 4.0);
-                ui.spacing_mut().item_spacing.x = 5.0;
-                if !path.is_archive() {
-                    let previous = self.hex_mode;
-                    ui.selectable_value(&mut self.hex_mode, false, text!("Предпросмотр"));
-                    ui.selectable_value(&mut self.hex_mode, true, "Hex");
-                    if self.hex_mode != previous {
-                        self.refresh();
-                    }
-                }
-                self.update(ui.ctx(), Some(path), Some(fingerprint));
-                if compact && self.has_quick_look_tools(path) {
-                    ui.separator();
-                    ui.toggle_value(&mut self.compact_tools_open, text!("Инструменты"));
-                    if !self.compact_tools_open {
-                        return false;
-                    }
-                }
-                self.quick_look_tools(ui, path)
-            })
-            .inner;
-        ui.separator();
-        if changed_encoding {
-            return;
-        }
-        // Paged readers have their own navigation and search rows. In a short
-        // window let those rows scroll out of the way to reach the document.
-        if ui.available_height() < 245.0 && self.paged_view() {
-            egui::ScrollArea::vertical()
-                .id_salt(("quick-look-page", self.generation))
-                .min_scrolled_height(0.0)
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.set_height(380.0);
-                    self.quick_look_content(ui, path, fingerprint, changed_path);
-                });
-        } else {
-            self.quick_look_content(ui, path, fingerprint, changed_path);
-        }
-    }
-
-    fn quick_look_content(
-        &mut self,
-        ui: &mut egui::Ui,
-        path: &Location,
-        fingerprint: Fingerprint,
-        changed_path: bool,
-    ) {
-        #[cfg(not(target_os = "macos"))]
-        let _ = (path, fingerprint);
-        let font_size = f32::from(self.text_size);
-        if let Some(hex) = &mut self.hex {
-            match hex {
-                Ok(document) => {
-                    ui.push_id(("hex", self.generation), |ui| document.show(ui, font_size));
-                }
-                Err(error) => {
-                    ui.colored_label(ui.visuals().error_fg_color, file_error(error));
-                }
-            }
-            return;
-        }
-        self.upload_texture(ui.ctx());
-        let typing = self.text_input(ui.ctx());
-        if let Some(Ok(loaded)) = &mut self.result {
-            #[cfg(target_os = "macos")]
-            if let Some(local) = path.local() {
-                if let Some(panel) = &mut self.summary {
-                    if panel.show(ui, local, fingerprint, loaded.content.encoding()) {
-                        self.summary = None;
-                        ui.ctx().request_repaint();
-                    }
-                    return;
-                }
-                if let Content::Pdf(document) = &mut loaded.content
-                    && let Some(panel) = &mut self.ocr
-                {
-                    let page = panel.show(ui, local, fingerprint);
-                    document.set_ocr(panel.open(), page);
-                }
-            }
-            match &mut loaded.content {
-                Content::Table(table) => {
-                    ui.push_id(("table-preview", self.generation), |ui| {
-                        table.show(ui, font_size)
-                    });
-                    return;
-                }
-                Content::LargeText(document) => {
-                    ui.push_id(("large-text", self.generation), |ui| {
-                        document.show(ui, font_size)
-                    });
-                    return;
-                }
-                #[cfg(target_os = "macos")]
-                Content::Pdf(document) => {
-                    ui.push_id(("pdf-preview", self.generation), |ui| document.show(ui));
-                    return;
-                }
-                #[cfg(target_os = "macos")]
-                Content::Media(player) => {
-                    ui.push_id(("media-preview", self.generation), |ui| {
-                        player.show(ui, &self.cancel)
-                    });
-                    return;
-                }
-                Content::Image {
-                    original_size,
-                    #[cfg(target_os = "macos")]
-                    exif,
-                    ..
-                } => {
-                    #[cfg(target_os = "macos")]
-                    if self.show_metadata || self.ocr.as_ref().is_some_and(|panel| panel.open()) {
-                        egui::ScrollArea::vertical()
-                            .id_salt(("image-details", self.generation))
-                            .max_height((ui.available_height() * 0.45).clamp(0.0, 200.0))
-                            .min_scrolled_height(0.0)
-                            .auto_shrink([false, true])
-                            .show(ui, |ui| {
-                                if let Some(local) = path.local()
-                                    && let Some(panel) = &mut self.ocr
-                                {
-                                    panel.show(ui, local, fingerprint);
-                                }
-                                if self.show_metadata {
-                                    metadata::show_image(ui, *original_size, exif.as_deref());
-                                }
-                            });
-                    }
-                    if let Some(texture) = &self.texture {
-                        self.image_view.show(ui, texture, *original_size, typing);
-                    }
-                    return;
-                }
-                _ => {}
-            }
-        }
-        let mut scroll = egui::ScrollArea::vertical().id_salt((
-            "quick-look-content",
-            self.generation,
-            self.text.revision,
-        ));
-        if changed_path {
-            scroll = scroll.vertical_scroll_offset(0.0);
-        }
-        scroll
-            .auto_shrink([false, false])
-            .show(ui, |ui| match &self.result {
-                None => draw_loading(ui),
-                Some(Err(error)) => {
-                    ui.colored_label(ui.visuals().error_fg_color, file_error(error));
-                }
-                Some(Ok(loaded)) => match &loaded.content {
-                    Content::Text {
-                        body,
-                        truncated,
-                        code,
-                        markup,
-                        ..
-                    } => {
-                        ui.push_id(self.generation, |ui| {
-                            draw_text(
-                                ui,
-                                body,
-                                *truncated,
-                                code,
-                                markup.as_ref(),
-                                &mut self.text,
-                                font_size,
-                            )
-                        });
-                    }
-                    Content::Unavailable(error) => {
-                        ui.label(file_error(error));
-                    }
-                    Content::TextError(_, error) => {
-                        ui.colored_label(ui.visuals().error_fg_color, file_error(error));
-                    }
-                    Content::Directory => {
-                        ui.label(&loaded.kind);
-                    }
-                    Content::Image { .. } | Content::Table(_) | Content::LargeText(_) => {}
-                    #[cfg(target_os = "macos")]
-                    Content::Pdf(_) | Content::Media(_) => {}
-                },
-            });
-    }
-
     pub fn text_input(&self, ctx: &egui::Context) -> bool {
         #[cfg(target_os = "macos")]
         if self.summary.is_some() {
@@ -702,85 +504,7 @@ impl Preview {
         }
     }
 
-    fn paged_view(&self) -> bool {
-        let Some(Ok(loaded)) = &self.result else {
-            return matches!(self.hex, Some(Ok(_)));
-        };
-        #[cfg(target_os = "macos")]
-        if matches!(loaded.content, Content::Pdf(_)) {
-            return true;
-        }
-        matches!(loaded.content, Content::Table(_) | Content::LargeText(_))
-    }
-
-    fn has_quick_look_tools(&self, path: &Location) -> bool {
-        let Some(Ok(loaded)) = &self.result else {
-            return matches!(self.hex, Some(Ok(_)));
-        };
-        #[cfg(not(target_os = "macos"))]
-        let _ = path;
-        match loaded.content {
-            #[cfg(target_os = "macos")]
-            Content::Image { .. } => true,
-            #[cfg(target_os = "macos")]
-            Content::Pdf(_) => path.local().is_some(),
-            _ => loaded.content.encoding().is_some(),
-        }
-    }
-
-    fn quick_look_tools(&mut self, ui: &mut egui::Ui, path: &Location) -> bool {
-        if matches!(self.hex, Some(Ok(_))) {
-            ui.separator();
-            text_size_controls(ui, &mut self.text_size);
-            return false;
-        }
-        if self.encoding_picker(ui) {
-            return true;
-        }
-        let Some(Ok(loaded)) = &self.result else {
-            return false;
-        };
-        let readable = matches!(loaded.content, Content::Text { .. } | Content::LargeText(_));
-        if readable || matches!(loaded.content, Content::Table(_)) {
-            ui.separator();
-            text_size_controls(ui, &mut self.text_size);
-        }
-        #[cfg(target_os = "macos")]
-        {
-            let image = matches!(loaded.content, Content::Image { .. });
-            let pdf = matches!(loaded.content, Content::Pdf(_));
-            if image || pdf {
-                ui.separator();
-            }
-            if image {
-                ui.toggle_value(&mut self.show_metadata, text!("Метаданные"));
-            }
-            if path.local().is_some() && self.summary.is_none() {
-                if (readable || pdf) && ui.button(text!("Локальное резюме")).clicked()
-                {
-                    self.ocr = None;
-                    self.summary = Some(Box::new(summary::Panel::check(ui.ctx())));
-                } else if image || pdf {
-                    self.ocr
-                        .get_or_insert_with(Default::default)
-                        .open_button(ui);
-                }
-            }
-        }
-        #[cfg(not(target_os = "macos"))]
-        let _ = path;
-        false
-    }
-
-    fn encoding_picker(&mut self, ui: &mut egui::Ui) -> bool {
-        let Some(actual) = self
-            .result
-            .as_ref()
-            .and_then(|result| result.as_ref().ok())
-            .and_then(|loaded| loaded.content.encoding())
-        else {
-            return false;
-        };
+    fn encoding_picker(&mut self, ui: &mut egui::Ui, actual: Codec) -> bool {
         let before = self.encoding;
         let caption = before.map_or_else(
             || crate::tr_format!("Auto ({})", actual.name()),
@@ -882,7 +606,10 @@ impl Preview {
                     }
                 }
                 detail(ui, crate::i18n::text!("Расположение"), &path.display());
-                if self.encoding_picker(ui) {
+                if let Some(Ok(loaded)) = &self.result
+                    && let Some(actual) = loaded.content.encoding()
+                    && self.encoding_picker(ui, actual)
+                {
                     return;
                 }
 
@@ -970,19 +697,6 @@ fn tool_clicked(response: egui::Response, label: &str, shortcut: &str) -> bool {
         response
             .on_hover_text(format!("{label}  {shortcut}"))
             .clicked()
-    }
-}
-
-fn text_size_controls(ui: &mut egui::Ui, size: &mut u8) {
-    let smaller = ui.add_enabled(*size > 10, egui::Button::new("A−"));
-    let reset = ui.button(size.to_string());
-    let larger = ui.add_enabled(*size < 30, egui::Button::new("A+"));
-    if tool_clicked(smaller, text!("Уменьшить текст"), "") {
-        *size -= 2;
-    } else if tool_clicked(larger, text!("Увеличить текст"), "") {
-        *size += 2;
-    } else if tool_clicked(reset, text!("Сбросить размер текста"), "") {
-        *size = DEFAULT_TEXT_SIZE;
     }
 }
 
@@ -2088,7 +1802,7 @@ mod tests {
             .shapes
             .iter()
             .any(|shape| matches!(&shape.shape, egui::Shape::Text(label)
-                if label.galley.job.text == text!("Инструменты")
+                if label.galley.job.text == crate::i18n::text!("Инструменты")
             )));
         assert!(compact.shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(label)
             if label.galley.job.text == "1:1" && label.pos.y + label.galley.size().y <= 240.0

@@ -594,6 +594,50 @@ mod tests {
     }
 
     #[test]
+    fn compact_quick_look_restores_pdf_search_when_the_ocr_panel_was_dropped() {
+        use crate::preview::{Content, Fingerprint, Loaded, Preview};
+
+        let location = Location::Local("/fixtures/scan.pdf".into());
+        let (requests, _requested) = mpsc::channel();
+        let (_replies, received) = mpsc::channel();
+        let mut document = Document::new(location.clone(), 3, requests, received);
+        document.set_ocr(true, Some(1));
+
+        // Returning from a summary leaves no OCR panel to render.
+        let mut preview = Preview::new_quick_look();
+        let fingerprint = Fingerprint::default();
+        preview.target = Some(location.clone().into());
+        preview.fingerprint = Some(fingerprint);
+        preview.result = Some(Ok(Loaded {
+            kind: "PDF".into(),
+            size: None,
+            modified: String::new(),
+            is_dir: false,
+            content: Content::Pdf(Box::new(document)),
+        }));
+        let output = egui::Context::default().run_test_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(600.0, 320.0),
+                )),
+                ..Default::default()
+            },
+            |ui| preview.show_quick_look(ui, &location, fingerprint),
+        );
+        assert!(preview.ocr.is_none());
+        let visible = |label: &str| {
+            output.shapes.iter().any(|clip| {
+                matches!(&clip.shape, egui::Shape::Text(run)
+                    if run.galley.job.text == label
+                        && clip.clip_rect.contains(run.pos + run.galley.size() * 0.5))
+            })
+        };
+        assert!(visible(text!("Инструменты")));
+        assert!(visible(text!("Поиск по PDF")));
+    }
+
+    #[test]
     fn pdf_disconnected_reader_keeps_the_raster_action_and_original_cause() {
         use crate::file_error::{Failure, PreviewError};
         use std::{error::Error, io};
