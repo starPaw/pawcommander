@@ -1,0 +1,25 @@
+[Unit]
+Description=PawCommander daily update check counts
+Requires=pawcommander-checks.socket
+After=pawcommander-checks.socket
+
+[Service]
+ExecStart=/usr/bin/python3 -I -B /usr/local/bin/paw-updates --listen
+DynamicUser=yes
+StateDirectory=pawcommander-checks
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX
+MemoryMax=128M
+TasksMax=8
+
+[Install]
+WantedBy=multi-user.target

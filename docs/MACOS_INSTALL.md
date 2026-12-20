@@ -40,6 +40,8 @@ Choose **Remind Me Later** to keep working or **Install Update** to download the
 
 If an update is interrupted, open the copy in **Applications** and check for updates again. If the app won't open, download and verify the ZIP from the [Releases page](https://github.com/starPaw/pawcommander/releases) and follow the manual installation steps above.
 
+The update server counts successful Sparkle checks, including manual checks, even when usage statistics are off. It converts the source IP to a keyed label and keeps daily counts by label and app version for 30 days. These counts contain no raw IP addresses or installation IDs.
+
 ## Optional usage statistics
 
 **Settings → General → Share usage statistics** is off by default. When you opt in, PawCommander sends a random installation ID and the app version at most once every 24 hours while you use the app. The server stores the last reported version and date for each ID to count active installations over 7 and 30 days. Turning the option off stops reports and removes the local ID. Update checks work independently.

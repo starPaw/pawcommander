@@ -199,6 +199,8 @@ The menu reads existing application state. It creates no history of its own. Whi
 
 Builds distributed with Sparkle check for updates in the background. You can also choose **PawCommander → Check for Updates…**. Sparkle asks before installing. After you accept, PawCommander waits for file operations and queued transfers before allowing the installer to restart it. A paused transfer or a conflict can keep the update waiting until you resolve it.
 
+The update server counts successful Sparkle checks even when usage statistics are off. It converts the source IP to a keyed label and keeps daily counts by label and app version for 30 days. These counts contain no raw IP addresses or installation IDs.
+
 When available, **Settings → General → Share usage statistics** is off by default. With your consent, PawCommander sends a random installation ID and the app version at most once per day of use. The count represents participating installations. Turning the option off stops reports and removes the local ID. Update checks are independent of this preference.
 
 ## Activity feed on macOS

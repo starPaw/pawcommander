@@ -1,0 +1,11 @@
+[Unit]
+Description=PawCommander update check datagrams from nginx
+
+[Socket]
+ListenDatagram=/run/pawcommander-checks.sock
+SocketGroup=www-data
+SocketMode=0620
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -61,7 +61,7 @@ Before reporting a release as published, check public HTTPS, the HTTP redirect, 
 
 The website's HTTPS virtual host also serves the [signed Apple Silicon appcast](https://pawcommander.capture402.xyz/updates/macos-arm64/appcast.xml) and accepts opt-in reports from the desktop app. The update feed and database live outside the static website releases.
 
-Install `deploy/pawcommander-limits.conf` in `/etc/nginx/conf.d/` and `deploy/pawcommander-services.conf` in `/etc/nginx/snippets/`. The virtual host includes the services snippet. Install `scripts/usage-metrics.py` in `/opt/pawcommander-metrics/` and `deploy/pawcommander-metrics.service` in `/etc/systemd/system/`. Run `systemctl daemon-reload` and `systemctl enable --now pawcommander-metrics.service`. Verify the service is listening on loopback, run `nginx -t`, then reload nginx.
+Install `deploy/pawcommander-limits.conf` and `deploy/pawcommander-checks.conf` in `/etc/nginx/conf.d/` and `deploy/pawcommander-services.conf` in `/etc/nginx/snippets/`. The virtual host includes the services snippet. Set up the [update check collector](#update-check-report) before reloading nginx. Install `scripts/usage-metrics.py` in `/opt/pawcommander-metrics/` and `deploy/pawcommander-metrics.service` in `/etc/systemd/system/`. Run `systemctl daemon-reload` and `systemctl enable --now pawcommander-metrics.service`. Verify the service is listening on loopback, run `nginx -t`, then reload nginx.
 
 For each release, verify the published ZIP and the [signed feed](../CONTRIBUTING.md#macos-update-and-statistics-configuration). Stage the XML as a separate file in `/var/www/pawcommander/updates/macos-arm64/` with mode 0644. Back up the current feed outside the web root and atomically rename the staged file to `appcast.xml`. Compare the HTTPS response byte for byte with the signed input and check for updates from an installed copy.
 
@@ -72,3 +72,27 @@ sudo python3 -I -B /opt/pawcommander-metrics/usage-metrics.py --db /var/lib/pawc
 ```
 
 The report counts distinct participating installations over the last 7 and 30 calendar days and groups the 30-day count by last reported version. The app reports at most once every 24 hours. An upgrade appears in the totals on the next report from that installation.
+
+### Update check report
+
+On the server, run `sudo /usr/local/bin/paw-updates` for the summary, or add either or both options for details.
+
+```sh
+sudo /usr/local/bin/paw-updates --daily --by-ip
+```
+
+Each period includes today in UTC. “Unique IPs” counts distinct source addresses across all versions. “IPs on 2+ days” counts addresses seen on at least two different dates within the period. Multiple checks on one day count once toward active days. The same address can appear under several versions. Shared networks, VPNs and changing addresses make these estimates approximate. A matching User-Agent can also be imitated. This report is independent of the opt-in installation report.
+
+The nginx rule accepts successful GETs (200 or 304) to the exact appcast path with a PawCommander and Sparkle version in the User-Agent. It uses the direct peer address. Recheck that assumption before adding any proxy or CDN. Nginx sends the address and app version over a private Unix datagram socket. Delivery is best effort so a failed collector does not prevent an update. The collector stores daily counts by HMAC-SHA256 label and version for 30 UTC dates. Keep its key and database private under `/var/lib/pawcommander-checks/`. No report endpoint is served over HTTP.
+
+On Ubuntu with nginx workers in `www-data`, install the collector from the repository root.
+
+```sh
+sudo install -m 755 scripts/update-checks.py /usr/local/bin/paw-updates
+sudo install -m 644 deploy/pawcommander-checks.service deploy/pawcommander-checks.socket /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now pawcommander-checks.socket pawcommander-checks.service
+sudo systemctl is-active pawcommander-checks.socket pawcommander-checks.service
+```
+
+Check `nginx -t` before reloading. Verify the signed feed is unchanged and that ordinary browser requests do not increase the count. To disable collection, restore `access_log off;` in the appcast location and reload the validated configuration before disabling the service and socket. Leave the heartbeat location unchanged.
