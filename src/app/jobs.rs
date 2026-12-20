@@ -1159,7 +1159,6 @@ impl PawCommander {
 
     pub(super) fn drop_enabled(&self) -> bool {
         !self.conflict_open()
-            && self.quick_look.is_none()
             && self.dialog.is_none()
             && self.properties.is_none()
             && self.comparison.is_none()

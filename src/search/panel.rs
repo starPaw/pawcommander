@@ -187,7 +187,7 @@ struct Snapshot {
     query: String,
     index_status: Option<Rc<IndexStatus>>,
     scroll_to_top: bool,
-    focused_row: Option<egui::Id>,
+    focused_row: Option<(egui::Id, usize)>,
     restore_row_focus: bool,
     selected: BTreeSet<Location>,
 }
@@ -467,8 +467,12 @@ impl Panel {
 
     pub(crate) fn preview_key(&self, ctx: &egui::Context) -> Option<super::PreviewList> {
         let snapshot = self.snapshot.as_ref()?;
-        let row = snapshot.focused_row?;
-        if self.check.is_some() || snapshot.selected.len() != 1 || !ctx.memory(|m| m.has_focus(row))
+        let (row, index) = snapshot.focused_row?;
+        let path = &snapshot.results.matches.get(index)?.path;
+        if self.check.is_some()
+            || snapshot.selected.len() != 1
+            || !snapshot.selected.contains(path)
+            || !ctx.memory(|m| m.has_focus(row))
         {
             return None;
         }
@@ -479,7 +483,7 @@ impl Panel {
         if !pressed {
             return None;
         }
-        snapshot.results.preview_list(snapshot.selected.first()?)
+        snapshot.results.preview_list(path)
     }
 
     pub(crate) fn show(
@@ -489,6 +493,7 @@ impl Panel {
         destination: Option<Location>,
         enabled: bool,
         can_copy: bool,
+        follow_preview: bool,
     ) -> Option<super::PreviewList> {
         let snapshot = self.snapshot.as_mut()?;
         let mut preview = None;
@@ -649,11 +654,16 @@ impl Panel {
                         && ui.memory(|m| m.is_above_modal_layer(ui.layer_id()))
                     {
                         snapshot.restore_row_focus = false;
-                        if let Some(row) = snapshot.focused_row {
+                        if let Some((row, _)) = snapshot.focused_row {
                             ui.memory_mut(|m| m.request_focus(row));
                         }
                     }
-                    snapshot.rows(ui);
+                    if let Some(selected) = snapshot.rows(ui)
+                        && follow_preview
+                        && action_enabled
+                    {
+                        preview = snapshot.results.preview_list(&selected);
+                    }
                 });
             });
         if close {
@@ -677,7 +687,8 @@ impl Snapshot {
         }
     }
 
-    fn rows(&mut self, ui: &mut egui::Ui) {
+    fn rows(&mut self, ui: &mut egui::Ui) -> Option<Location> {
+        let mut cursor = None;
         let excerpt_height = ui.text_style_height(&egui::TextStyle::Body);
         let row_height = self.row_height(ui, excerpt_height);
         let mut scroll = egui::ScrollArea::vertical().auto_shrink([false, false]);
@@ -703,8 +714,12 @@ impl Snapshot {
                     }
                     ui.ctx().request_repaint();
                 }
-                if response.has_focus() || response.clicked() {
-                    self.focused_row = self.selected.contains(&hit.path).then_some(response.id);
+                // Keyboard navigation moves focus without changing checkmarks.
+                // Restoring focus to the same row must not undo viewer navigation.
+                let row = (response.id, index);
+                if response.clicked() || (response.has_focus() && self.focused_row != Some(row)) {
+                    self.focused_row = Some(row);
+                    cursor = Some(hit.path.clone());
                 }
                 ui.ctx().accesskit_node_builder(response.id, |node| {
                     node.set_toggled(if self.selected.contains(&hit.path) {
@@ -715,6 +730,7 @@ impl Snapshot {
                 });
             }
         });
+        cursor
     }
 }
 
@@ -1038,35 +1054,42 @@ mod tests {
         ctx.enable_accesskit();
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("file.txt");
+        let other = root.path().join("next.txt");
         let mut panel = Panel::default();
-        panel.replace(results(&[&path, &path]), true, "match".into(), None);
+        panel.replace(results(&[&path, &path, &other]), true, "match".into(), None);
         let mut draw = |events| {
-            ctx.run_test_ui(
-                egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(960.0, 600.0),
-                    )),
-                    events,
-                    ..Default::default()
-                },
-                |root_ui| {
-                    panel.show(
-                        root_ui,
-                        TabTarget {
-                            pane: 0,
-                            tab: 0,
-                            location: root.path().to_path_buf().into(),
-                        },
-                        None,
-                        true,
-                        false,
-                    );
-                },
-            )
-            .platform_output
-            .accesskit_update
-            .unwrap()
+            let mut cursor = None;
+            let update = ctx
+                .run_test_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(960.0, 600.0),
+                        )),
+                        events,
+                        ..Default::default()
+                    },
+                    |root_ui| {
+                        if let Some(list) = panel.show(
+                            root_ui,
+                            TabTarget {
+                                pane: 0,
+                                tab: 0,
+                                location: root.path().to_path_buf().into(),
+                            },
+                            None,
+                            true,
+                            false,
+                            true,
+                        ) {
+                            cursor = Some(list.files[list.position].clone());
+                        }
+                    },
+                )
+                .platform_output
+                .accesskit_update
+                .unwrap();
+            (update, cursor)
         };
         let rows = |update: egui::accesskit::TreeUpdate| {
             update
@@ -1079,24 +1102,45 @@ mod tests {
                 })
                 .collect::<Vec<_>>()
         };
-        let unselected = rows(draw(Vec::new()));
+        let unselected = rows(draw(Vec::new()).0);
         assert_eq!(unselected.len(), 2);
         assert!(unselected
             .iter()
             .all(|(_, node)| node.toggled() == Some(Toggled::False)));
         let target = unselected[0].0;
-        let _ = draw(vec![egui::Event::AccessKitActionRequest(ActionRequest {
+        let (_, cursor) = draw(vec![egui::Event::AccessKitActionRequest(ActionRequest {
             action: Action::Click,
             target_node: target,
             target_tree: egui::accesskit::TreeId::ROOT,
             data: None,
         })]);
-        let update = draw(Vec::new());
+        assert_eq!(cursor, Some(path.into()));
+        let (update, cursor) = draw(Vec::new());
+        assert!(cursor.is_none());
         assert_eq!(update.focus, target);
+        let next = update
+            .nodes
+            .iter()
+            .find(|(_, node)| {
+                node.label()
+                    .is_some_and(|label| label.ends_with("next.txt"))
+                    && node.supports_action(Action::Click)
+            })
+            .unwrap()
+            .0;
         let selected = rows(update);
         assert_eq!(selected.len(), 2);
         assert!(selected
             .iter()
             .all(|(_, node)| node.toggled() == Some(Toggled::True)));
+        let (_, cursor) = draw(vec![egui::Event::AccessKitActionRequest(ActionRequest {
+            action: Action::Focus,
+            target_node: next,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]);
+        assert_eq!(cursor, Some(other.into()));
+        assert!(draw(Vec::new()).1.is_none());
+        assert_eq!(panel.snapshot.as_ref().unwrap().selected.len(), 1);
     }
 }

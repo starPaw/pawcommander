@@ -32,7 +32,7 @@ impl ImageView {
         ui: &mut egui::Ui,
         texture: &egui::TextureHandle,
         original: [u32; 2],
-        typing: bool,
+        shortcuts: bool,
     ) {
         let bar = ui.spacing().interact_size.y.max(30.0) + ui.spacing().item_spacing.y;
         let size = egui::vec2(ui.available_width(), (ui.available_height() - bar).max(1.0));
@@ -42,7 +42,7 @@ impl ImageView {
         let fit = (canvas.width() / points.x)
             .min(canvas.height() / points.y)
             .clamp(0.0001, MAX_SCALE);
-        if !typing {
+        if shortcuts {
             self.keyboard(ui, fit);
         }
         if let Some(pointer) = response.hover_pos() {
@@ -164,14 +164,14 @@ mod tests {
             Default::default(),
         );
         let mut view = ImageView::default();
-        let draw = |view: &mut ImageView, typing, events| {
+        let draw = |view: &mut ImageView, shortcuts, events| {
             let _ = ctx.run_test_ui(
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 300.0))),
                     events,
                     ..Default::default()
                 },
-                |ui| view.show(ui, &texture, [800, 400], typing),
+                |ui| view.show(ui, &texture, [800, 400], shortcuts),
             );
         };
         let key = |key| {
@@ -185,8 +185,8 @@ mod tests {
                 })
                 .to_vec()
         };
-        draw(&mut view, false, vec![]);
-        draw(&mut view, true, key(Key::Plus));
+        draw(&mut view, true, vec![]);
+        draw(&mut view, false, key(Key::Plus));
         assert_eq!(view.scale, None);
         draw(
             &mut view,
@@ -204,19 +204,19 @@ mod tests {
             pressed,
             modifiers: Modifiers::NONE,
         };
-        draw(&mut view, false, vec![button(true)]);
+        draw(&mut view, true, vec![button(true)]);
         draw(
             &mut view,
             false,
             vec![Event::PointerMoved(egui::pos2(280.0, 100.0))],
         );
         assert_eq!(view.offset.x, -20.0);
-        draw(&mut view, false, vec![button(false)]);
-        draw(&mut view, false, key(Key::Minus));
+        draw(&mut view, true, vec![button(false)]);
+        draw(&mut view, true, key(Key::Minus));
         assert_eq!(view.scale, Some(0.8));
-        draw(&mut view, false, key(Key::Num1));
+        draw(&mut view, true, key(Key::Num1));
         assert_eq!(view.scale, Some(1.0));
-        draw(&mut view, false, key(Key::Num0));
+        draw(&mut view, true, key(Key::Num0));
         assert!(view.scale.is_none());
         assert_eq!(view.offset, Vec2::ZERO);
         draw(

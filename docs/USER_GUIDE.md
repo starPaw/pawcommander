@@ -497,7 +497,11 @@ Grid shows thumbnails for visible PNG, JPEG, and GIF files in local folders. Ani
 
 On macOS, thumbnails on SMB shares mounted through PawCommander belong to the volume that supplied the folder listing. When a folder refresh finds a reconnected share, Grid loads thumbnails for the new volume. If the share is unavailable, the affected folder displays the connection error.
 
-Press `Space` on a file to open **Quick Look** in a separate window. Use `←` and `→` or **Previous File** and **Next File** to browse the visible files in their current sort order. Navigation skips folders and keeps the pane's selection. Press `Esc` or `Space`, or close the window, to return to the original file.
+Press `Space` on a file to open **Quick Look**. The file list keeps keyboard focus. Click another file, move with the arrow keys, or switch panes or tabs to update the same viewer. With several items selected, Quick Look follows the current row. Selecting a folder or losing the current file clears the preview until you choose another file.
+
+Drag the title bar to move the viewer. Drag an edge or corner to resize it. On macOS you can move the separate window to another display or enable **Quick Look in the main window** under **Settings → General**. Each mode remembers its own size and position. If you disconnect a display, reopening Quick Look brings it back on screen.
+
+Click inside Quick Look to use `←` and `→`, or choose **Previous File** and **Next File**. These controls skip folders and browse in the current sort order without changing the list selection. To close Quick Look, click **Close** or press `Esc` or `Space` outside a text field. The list stays at the last row you chose.
 
 Choose **Hex** in Quick Look to inspect local or SFTP file bytes. Each row shows a hexadecimal offset, 16 bytes, and their printable ASCII characters. Browse 4 KiB pages or enter a hexadecimal **Offset (hex)** and choose **Go to offset**. The optional `0x` prefix is accepted. In **Find bytes**, enter up to 256 byte pairs with optional spaces, for example `DE AD BE EF`. **Enter** finds the next match and **Shift+Enter** searches backward. Search wraps, highlights the whole match across page boundaries, and can be canceled. The mode persists while browsing files in the same Quick Look window. Choose **Preview** to return to the regular view.
 
@@ -900,7 +904,7 @@ On macOS, manifests can also be created and verified on SMB shares. Creation use
 
 In a local or connected SFTP folder, choose **Flat file view** in the command palette. One pane lists regular files throughout that folder, including hidden files. The other pane stays available for choosing a destination. Entering this view ends linked navigation. While the flat list is active, use its own selection and actions. Switch to the ordinary pane to work with the shelf. Select **Name** or **Folder** to sort by name or full path, then select the same heading again to reverse the order. Each row shows the folder relative to the starting folder. Hover over a row to read the full path.
 
-Click a row to add or remove a file from the selection. Move with ↑ and ↓ and hold Shift to select a range. With one file selected, press Space or choose **Quick Look**. Browse with ← and → in the current sort order. Press Escape or Space to return to the list with your original selection. In narrow panes, hover over a toolbar icon to see its action and shortcut.
+Click a row to add or remove a file from the selection. Move with ↑ and ↓ and hold Shift to select a range. With one file selected, press Space or choose **Quick Look**. The preview follows the current row. Inside the viewer, browse with ← and → in the current sort order. Press Escape or Space to close the viewer and keep your current selection. In narrow panes, hover over a toolbar icon to see its action and shortcut.
 
 Press Enter, double-click a row or choose **Show in folder** to return to the original folder with that file selected. **Copy to the other pane** sends up to 1,000 files to the displayed destination through the usual copy queue. Files are copied by name into a single folder. Copy files with matching names separately. **Refresh** starts a fresh scan and clears the selection. **Stop** cancels the scan or preflight check. **Close** or Esc returns to the normal pane.
 
@@ -912,7 +916,7 @@ The listing skips symbolic links below the starting folder and stops at 64 direc
 
 Use the toolbar search button or `Cmd/Ctrl+Shift+F` outside the filter to open Search. **File name** searches the indicated local or SFTP folder and its subfolders. Press Enter to search. For local names, enable **As you type** to search after a short pause once you type two or more characters. With the query field focused, use Up and Down to select a result, then Enter to reveal it in the active pane. You can also double-click a result.
 
-Choose **Quick Look** or press `Cmd/Ctrl+Y` on a selected result to preview the file without leaving Search. Space still types a space in the query. In the docked results pane, select a single file and press Space while its row has focus. Use ← and → to browse the results. Multiple matches from one file share one preview. Escape or Space closes the preview and keeps the original selection. Folders and symbolic links have no file preview.
+Choose **Quick Look** or press `Cmd/Ctrl+Y` on a selected result to preview the file without leaving Search. Space still types a space in the query. In the docked results pane, select a single file and press Space while its row has focus. Inside Quick Look, use ← and → to browse the results. Multiple matches from one file share one preview. Escape or Space closes the preview and keeps the current selection. Folders and symbolic links have no file preview.
 
 Under **Filters**, comma-separated exclusion masks skip matching names and prune matching directories. **Reset filters** also clears exclusions. Folder search skips symlink branches and returns up to 1,000 results. It reports incomplete coverage if it cannot read a branch or reaches the traversal limit. You can cancel the search and reveal a result in its parent folder.
 

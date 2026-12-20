@@ -78,6 +78,10 @@ impl FlatFiles {
         Some(view.position(index))
     }
 
+    pub(super) fn preview_cursor(&self) -> Option<Location> {
+        self.preview_file(self.view.as_ref()?.cursor?)
+    }
+
     pub(super) fn preview_file(&self, position: usize) -> Option<Location> {
         let view = self.view.as_ref()?;
         (self.worker.is_none() && position < view.files.paths.len())

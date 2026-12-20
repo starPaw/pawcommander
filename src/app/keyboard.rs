@@ -281,10 +281,13 @@ impl PawCommander {
     }
 
     pub(super) fn keyboard_blocked(&self, ctx: &egui::Context) -> bool {
+        self.search.visible || egui::Popup::is_any_open(ctx) || self.dialog_blocks_keyboard(ctx)
+    }
+
+    pub(super) fn dialog_blocks_keyboard(&self, ctx: &egui::Context) -> bool {
         let visible_panes = 1 + usize::from(self.settings.split);
         egui::DragAndDrop::has_payload_of_type::<DragTab>(ctx)
             || egui::DragAndDrop::has_payload_of_type::<DragFiles>(ctx)
-            || egui::Popup::is_any_open(ctx)
             // Legacy egui context menus are tracked separately from other popups.
             || self.panes[..visible_panes].iter().any(|pane| {
                 pane.tab_context_menu
@@ -307,12 +310,10 @@ impl PawCommander {
                 self.bookmarks.iter().any(|bookmark| bookmark.id == id)
             })
             || self.command_palette.is_some()
-            || self.quick_look.is_some()
             || self.folder_jump.is_some()
             || self.settings_window.open
             || self.show_list_columns
             || self.native_drag.active()
-            || self.search.visible
     }
 
     pub(super) fn bound_pane_command(&self, chord: egui::KeyboardShortcut) -> Option<Command> {
@@ -325,7 +326,7 @@ impl PawCommander {
 
     pub(super) fn keyboard(&mut self, ctx: &egui::Context) -> Option<Vec<egui::Event>> {
         let pane_key_presses = std::mem::take(&mut self.pane_key_presses);
-        if self.keyboard_blocked(ctx) {
+        if self.inline_keyboard() || self.keyboard_blocked(ctx) {
             #[cfg(target_os = "macos")]
             self.tab_mut().reset_type_select();
             return None;

@@ -1,4 +1,6 @@
-use super::{footer::human_size, Location, PawCommander, TabTarget};
+mod geometry;
+
+use super::{footer::human_size, state::FolderView, tabs::Tab, Location, PawCommander};
 #[cfg(test)]
 use crate::test_ui::ContextExt as _;
 use crate::{
@@ -13,24 +15,34 @@ use eframe::egui::{self, Key, Modifiers};
 
 enum List {
     Pane,
-    Search(Vec<Location>),
+    // Retry a missing cursor when the cached visible rows change, without
+    // scanning a large directory on every repaint while a filter hides it.
+    Hidden(std::rc::Weak<Vec<usize>>),
+    Search {
+        files: Vec<Location>,
+        docked: bool,
+    },
     #[cfg(target_os = "macos")]
     Flat,
 }
 
 pub(super) struct QuickLook {
     list: List,
-    origin: TabTarget,
-    original_file: Location,
-    file: Location,
+    tab: u64,
+    // Browsing inside the viewer must not change the listing's cursor.
+    cursor: Option<Location>,
+    file: Option<Location>,
     position: usize,
-    in_main_window: bool,
+    initial: egui::Rect,
+    inline: bool,
+    inline_active: bool,
+    editing: bool,
     wait_for_opening_space: bool,
     closing_key: Option<(egui::ViewportId, Key)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Action {
+pub(super) enum Action {
     Previous,
     Next,
     Close,
@@ -41,30 +53,31 @@ impl QuickLook {
         egui::ViewportId::from_hash_of("quick-look")
     }
 
-    fn window_builder() -> egui::ViewportBuilder {
+    fn inline_id() -> egui::Id {
+        egui::Id::unique("quick-look")
+    }
+
+    fn window_builder(&self, parent_focused: bool) -> egui::ViewportBuilder {
+        // Keep this builder stable. Changing the requested position or size
+        // after creation overrides the user's native drag/resize.
         egui::ViewportBuilder::default()
             .with_title(text!("Быстрый просмотр"))
-            .with_inner_size([900.0, 640.0])
-            .with_min_inner_size([360.0, 240.0])
+            // AppKit moves an attached child to its parent's display when
+            // reopening. Use a separate window and raise it only while the
+            // file manager has focus, never above unrelated applications.
+            .with_window_level(if parent_focused {
+                egui::WindowLevel::AlwaysOnTop
+            } else {
+                egui::WindowLevel::Normal
+            })
+            .with_active(false)
+            .with_resizable(true)
+            .with_position(self.initial.min)
+            .with_inner_size(self.initial.size())
+            .with_min_inner_size(geometry::MIN_SIZE.min(self.initial.size()))
     }
 
-    fn close_invalidated_window(ctx: &egui::Context) -> bool {
-        let viewport = Self::viewport_id();
-        if ctx.embed_viewports() || !ctx.input(|input| input.raw.viewports.contains_key(&viewport))
-        {
-            return false;
-        }
-        // The main window's copy of child focus may be from the previous frame.
-        let focused =
-            ctx.show_viewport_immediate(viewport, Self::window_builder(), |ctx, class| {
-                class != egui::ViewportClass::EmbeddedWindow
-                    && ctx.input(|input| input.viewport().focused == Some(true))
-            });
-        ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::Close);
-        focused
-    }
-
-    fn take_keys(&mut self, ctx: &egui::Context, typing: bool, seeking: bool) -> Option<Action> {
+    fn take_keys(&mut self, ctx: &egui::Context, typing: bool, navigate: bool) -> Option<Action> {
         let mut action = None;
         let viewport = ctx.viewport_id();
         ctx.input_mut(|input| {
@@ -108,10 +121,10 @@ impl QuickLook {
                             self.closing_key = Some((viewport, key));
                         }
                     }
-                    Key::ArrowLeft if !seeking => {
+                    Key::ArrowLeft if navigate => {
                         action.get_or_insert(Action::Previous);
                     }
-                    Key::ArrowRight if !seeking => {
+                    Key::ArrowRight if navigate => {
                         action.get_or_insert(Action::Next);
                     }
                     _ => return true,
@@ -126,89 +139,76 @@ impl QuickLook {
         &mut self,
         ctx: &egui::Context,
         preview: &mut Preview,
-        entry: Option<&FileEntry>,
-        has_previous: bool,
-        has_next: bool,
-    ) -> Option<Action> {
-        let viewport = Self::viewport_id();
-        let (action, native) = if self.in_main_window || ctx.embed_viewports() {
-            // egui now wraps embedded viewports in its own Window. Keep our
-            // modal fallback outside that API so it owns the backdrop/focus.
-            let keys = self.take_keys(ctx, preview.text_input(ctx), preview.seek_focused(ctx));
-            let modal = egui::Modal::new(egui::Id::unique("quick-look")).show(ctx, |ui| {
-                let size = ctx.content_rect().size() * 0.8;
-                ui.set_width(size.x.min(900.0));
-                ui.set_height(size.y.min(640.0));
-                self.show_content(ui, preview, entry, has_previous, has_next)
+        page: &Page<'_>,
+        enabled: bool,
+    ) -> (Option<Action>, Option<egui::Rect>) {
+        if self.inline {
+            preview.set_quick_look_shortcuts(
+                enabled && self.inline_active && !egui::Popup::is_any_open(ctx),
+            );
+            let window = egui::Window::new(text!("Быстрый просмотр"))
+                .id(Self::inline_id())
+                .default_rect(self.initial)
+                .min_size(geometry::MIN_SIZE.min(ctx.content_rect().size()))
+                .collapsible(false)
+                .resizable(true)
+                .enabled(enabled)
+                .show(ctx, |ui| {
+                    // Constrain the contents independently of their preferred
+                    // width so even a wide table can't lock the resize handles.
+                    let rect = ui.available_rect_before_wrap();
+                    let mut content = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+                    content.set_clip_rect(rect.intersect(ui.clip_rect()));
+                    let action = self.show_content(&mut content, preview, page);
+                    ui.advance_cursor_after_rect(rect);
+                    action
+                });
+            return window.map_or((None, None), |window| {
+                (window.inner.flatten(), Some(window.response.rect))
             });
-            let action = if modal.backdrop_response.clicked() {
+        }
+
+        let viewport = Self::viewport_id();
+        let builder = self.window_builder(enabled && ctx.input(|i| i.focused));
+        ctx.show_viewport_immediate(viewport, builder, |ui, _| {
+            let child = ui.ctx().clone();
+            #[cfg(target_os = "macos")]
+            {
+                // Immediate viewports bypass App::raw_input_hook.
+                child.input_mut(|input| {
+                    super::clipboard::macos_clipboard_events(&mut input.events);
+                });
+            }
+            let focused =
+                enabled && child.input(|i| i.focused) && !egui::Popup::is_any_open(&child);
+            preview.set_quick_look_shortcuts(focused);
+            let keys = self.take_keys(
+                &child,
+                !focused || preview.text_input(&child),
+                !preview.seek_focused(&child),
+            );
+            let buttons = egui::CentralPanel::default()
+                .show(ui, |ui| {
+                    if !enabled {
+                        ui.disable();
+                    }
+                    self.show_content(ui, preview, page)
+                })
+                .inner;
+            let action = if child.input(|input| input.viewport().close_requested()) {
                 Some(Action::Close)
             } else {
-                keys.or(modal.inner)
+                keys.or(buttons)
             };
-            (action, false)
-        } else {
-            ctx.show_viewport_immediate(viewport, Self::window_builder(), |ui, class| {
-                let viewport_ctx = ui.ctx().clone();
-                // Immediate viewports bypass App::raw_input_hook.
-                #[cfg(target_os = "macos")]
-                if class != egui::ViewportClass::EmbeddedWindow {
-                    viewport_ctx.input_mut(|input| {
-                        super::clipboard::macos_clipboard_events(&mut input.events);
-                    });
-                }
-                let keys = self.take_keys(
-                    &viewport_ctx,
-                    preview.text_input(&viewport_ctx),
-                    preview.seek_focused(&viewport_ctx),
-                );
-                let buttons = egui::CentralPanel::default()
-                    .show(ui, |ui| {
-                        self.show_content(ui, preview, entry, has_previous, has_next)
-                    })
-                    .inner;
-                let action = if viewport_ctx.input(|input| input.viewport().close_requested()) {
-                    Some(Action::Close)
-                } else {
-                    keys.or(buttons)
-                };
-                (action, class != egui::ViewportClass::EmbeddedWindow)
-            })
-        };
-        let mut action = action;
-        if native {
-            // The OS may activate the main window while Quick Look remains open.
-            action =
-                action.or(self.take_keys(ctx, preview.text_input(ctx), preview.seek_focused(ctx)));
-            if action != Some(Action::Close) {
-                let backdrop = egui::Modal::new(egui::Id::unique("quick-look-backdrop"))
-                    .frame(egui::Frame::new())
-                    .backdrop_color(egui::Color32::TRANSPARENT)
-                    .show(ctx, |_| {});
-                if backdrop.backdrop_response.clicked() {
-                    action = Some(Action::Close);
-                }
-            }
-        }
-        if action == Some(Action::Close) {
-            // A click on Close during a keyboard close can wait for the same key-up.
-            if self.closing_key.is_some() {
-                return None;
-            }
-            if native {
-                ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::Close);
-            }
-        }
-        action
+            (action, geometry::native_rect(&child))
+        })
     }
 
     fn show_content(
         &self,
         ui: &mut egui::Ui,
         preview: &mut Preview,
-        entry: Option<&FileEntry>,
-        has_previous: bool,
-        has_next: bool,
+        page: &Page<'_>,
     ) -> Option<Action> {
         let palette = Palette::from_ctx(ui.ctx());
         let action = egui::Frame::new()
@@ -217,10 +217,17 @@ impl QuickLook {
             .corner_radius(10)
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let previous = navigation_button(ui, Action::Previous, has_previous);
-                    let next = navigation_button(ui, Action::Next, has_next);
+                    let previous = navigation_button(ui, Action::Previous, page.previous.is_some());
+                    let next = navigation_button(ui, Action::Next, page.next.is_some());
                     ui.separator();
-                    let name = self.file.name();
+                    let Some(file) = &self.file else {
+                        return ui
+                            .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                navigation_button(ui, Action::Close, true)
+                            })
+                            .inner;
+                    };
+                    let name = file.name();
                     let icon = icons::file_icon(&name, false);
                     let (rect, _) =
                         ui.allocate_exact_size(egui::Vec2::splat(22.0), egui::Sense::hover());
@@ -228,7 +235,7 @@ impl QuickLook {
                     let close = ui
                         .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let close = navigation_button(ui, Action::Close, true);
-                            if let Some(entry) = entry
+                            if let Some(entry) = page.entry
                                 && ui.available_width() > 270.0
                             {
                                 ui.colored_label(palette.muted, human_size(entry.size));
@@ -239,7 +246,7 @@ impl QuickLook {
                                 egui::Layout::left_to_right(egui::Align::Center),
                                 |ui| {
                                     ui.add(egui::Label::new(title).truncate())
-                                        .on_hover_text(self.file.display());
+                                        .on_hover_text(file.display());
                                 },
                             );
                             close
@@ -250,10 +257,15 @@ impl QuickLook {
                 .inner
             })
             .inner;
-        if let Some(entry) = entry {
+        if let Some(entry) = page.entry {
             preview.show_quick_look(ui, &entry.path, Fingerprint::from(entry));
+        } else if let Some(file) = &self.file {
+            preview.show_result(ui, file);
         } else {
-            preview.show_result(ui, &self.file);
+            preview.clear_file(ui.ctx());
+            ui.centered_and_justified(|ui| {
+                ui.label(text!("Выберите файл для быстрого просмотра."))
+            });
         }
         action
     }
@@ -295,6 +307,153 @@ fn focus_lost(input: &egui::InputState) -> bool {
             .any(|event| matches!(event, egui::Event::WindowFocused(false)))
 }
 
+#[derive(Default)]
+struct Page<'a> {
+    entry: Option<&'a FileEntry>,
+    previous: Option<(Location, usize)>,
+    next: Option<(Location, usize)>,
+}
+
+impl QuickLook {
+    fn follow(&mut self, cursor: Option<&Location>) {
+        if self.cursor.as_ref() != cursor {
+            self.cursor = cursor.cloned();
+            self.file.clone_from(&self.cursor);
+        }
+    }
+
+    fn sync_selection(&mut self, app: &PawCommander, ctx: &egui::Context) {
+        let tab = app.tab();
+        let clicked = tab.cursor.as_ref().is_some_and(|path| {
+            ctx.input(|i| i.pointer.any_click())
+                && ctx
+                    .read_response(tab.entry_id(path))
+                    .is_some_and(|r| r.clicked())
+        });
+        if let List::Search { files, docked } = &mut self.list {
+            if *docked
+                && app.search.panel.is_open()
+                && self.tab == tab.id
+                && !clicked
+                && app.file_row_focus(ctx).is_none()
+            {
+                return;
+            }
+            if !*docked && app.search.visible {
+                let selected = app.search.preview_cursor();
+                if self.cursor.as_ref() != selected {
+                    self.cursor = selected.cloned();
+                    self.file.clone_from(&self.cursor);
+                    if let Some(list) = app.search.selected_preview() {
+                        self.position = list.position;
+                        *files = list.files;
+                    }
+                }
+                return;
+            }
+        }
+        #[cfg(target_os = "macos")]
+        if app.flat_active() {
+            if !matches!(self.list, List::Flat) {
+                self.list = List::Flat;
+                self.cursor = None;
+                self.file = None;
+            }
+            self.follow(app.flat_files.preview_cursor().as_ref());
+            return;
+        }
+        if let List::Hidden(rows) = &self.list
+            && self.tab == tab.id
+            && self.cursor == tab.cursor
+            && !clicked
+            && rows.strong_count() > 0
+        {
+            return;
+        }
+        if !matches!(self.list, List::Pane) || self.tab != tab.id || clicked {
+            self.tab = tab.id;
+            self.list = List::Pane;
+            self.cursor.clone_from(&tab.cursor);
+            self.file.clone_from(&self.cursor);
+        } else {
+            self.follow(tab.cursor.as_ref());
+        }
+    }
+
+    fn page<'a>(
+        &mut self,
+        tab: &'a Tab,
+        view: FolderView,
+        #[cfg(target_os = "macos")] flat: &super::flat_files::FlatFiles,
+    ) -> Page<'a> {
+        let Some(file) = self.file.as_ref() else {
+            return Page::default();
+        };
+        match &self.list {
+            List::Hidden(_) => Page::default(),
+            List::Pane => {
+                let visible = tab.visible(view);
+                let is_current = |&index: &usize| tab.entries[index].path == *file;
+                let row = if visible.get(self.position).is_some_and(is_current) {
+                    Some(self.position)
+                } else {
+                    visible.iter().position(is_current)
+                };
+                let Some(row) = row else {
+                    if self.file == self.cursor {
+                        self.list = List::Hidden(std::rc::Rc::downgrade(&visible));
+                    }
+                    self.file = None;
+                    return Page::default();
+                };
+                self.position = row;
+                let current = &tab.entries[visible[row]];
+                if current.is_dir {
+                    self.file = None;
+                    return Page::default();
+                }
+                let file_at = |row: usize| {
+                    let entry = &tab.entries[visible[row]];
+                    (!entry.is_dir).then(|| (entry.path.clone(), row))
+                };
+                // Only expanded folders can put directories between files.
+                let start = if tab.entries.root_len() == tab.entries.len() {
+                    row.saturating_sub(1)
+                } else {
+                    0
+                };
+                Page {
+                    entry: Some(current),
+                    previous: (start..row).rev().find_map(file_at),
+                    next: (row + 1..visible.len()).find_map(file_at),
+                }
+            }
+            List::Search { files, .. } => {
+                let file_at = |row| files.get(row).cloned().map(|file| (file, row));
+                Page {
+                    entry: None,
+                    previous: self.position.checked_sub(1).and_then(file_at),
+                    next: file_at(self.position + 1),
+                }
+            }
+            #[cfg(target_os = "macos")]
+            List::Flat => {
+                let Some(position) = flat.preview_position(file) else {
+                    self.file = None;
+                    return Page::default();
+                };
+                self.position = position;
+                let file_at = |row| flat.preview_file(row).map(|file| (file, row));
+                Page {
+                    entry: None,
+                    previous: position.checked_sub(1).and_then(file_at),
+                    next: file_at(position + 1),
+                }
+            }
+        }
+    }
+}
+
 impl PawCommander {
     pub(super) fn quick_look_entry(&self, focused: Option<&Location>) -> Option<&FileEntry> {
         let tab = self.tab();
@@ -321,7 +480,9 @@ impl PawCommander {
         let Some(entry) = self.quick_look_entry(focused.map(|(_, path)| path)) else {
             return;
         };
-        self.start_quick_look(entry.path.clone(), 0, List::Pane, ctx);
+        let file = entry.path.clone();
+        self.tab_mut().cursor = Some(file.clone());
+        self.start_quick_look(file, 0, List::Pane, ctx);
     }
 
     pub(super) fn open_search_preview(
@@ -330,7 +491,15 @@ impl PawCommander {
         ctx: &egui::Context,
     ) {
         let file = list.files[list.position].clone();
-        self.start_quick_look(file, list.position, List::Search(list.files), ctx);
+        self.start_quick_look(
+            file,
+            list.position,
+            List::Search {
+                files: list.files,
+                docked: !self.search.visible,
+            },
+            ctx,
+        );
     }
 
     #[cfg(target_os = "macos")]
@@ -347,170 +516,162 @@ impl PawCommander {
         list: List,
         ctx: &egui::Context,
     ) {
-        if self.quick_look.is_some() {
+        let tab = self.tab().id;
+        if let Some(viewer) = self.quick_look.as_mut() {
+            viewer.tab = tab;
+            viewer.list = list;
+            viewer.cursor = Some(file.clone());
+            viewer.file = Some(file);
+            viewer.position = position;
+            ctx.request_repaint();
             return;
         }
-        let tab = self.tab();
+        let inline = ctx.embed_viewports();
+        #[cfg(target_os = "macos")]
+        let inline = inline || self.settings.inline_quick_look;
         self.quick_look = Some(QuickLook {
             list,
-            origin: TabTarget {
-                pane: self.active,
-                tab: tab.id,
-                location: tab.path.clone(),
-            },
-            original_file: file.clone(),
-            file,
+            tab,
+            cursor: Some(file.clone()),
+            file: Some(file),
             position,
-            #[cfg(target_os = "macos")]
-            in_main_window: self.settings.inline_quick_look,
-            #[cfg(not(target_os = "macos"))]
-            in_main_window: false,
+            initial: geometry::initial(
+                ctx,
+                &self.settings,
+                self.active,
+                inline,
+                self.tab().file_list_id(),
+            ),
+            inline,
+            inline_active: false,
+            editing: false,
             wait_for_opening_space: ctx.input(|input| input.key_down(Key::Space)),
             closing_key: None,
         });
-        Self::restore_focus(ctx, None);
         ctx.request_repaint();
     }
 
-    pub(super) fn show_quick_look(&mut self, ctx: &egui::Context) -> Option<egui::Id> {
-        let mut quick_look = self.quick_look.take()?;
-        let cancelled_open = quick_look.wait_for_opening_space && ctx.input(focus_lost);
-        if quick_look.wait_for_opening_space && !cancelled_open {
-            // Create the window after key-up so an opening hold cannot reach it as a close.
-            if ctx.input(|input| input.key_down(Key::Space)) {
-                self.quick_look = Some(quick_look);
-                return None;
-            }
-            quick_look.wait_for_opening_space = false;
-        }
-        let mut closed_window = false;
-        if !cancelled_open && self.quick_look_origin_visible(&quick_look.origin) {
-            let position = quick_look.position;
-            let current = if matches!(quick_look.list, List::Pane) {
-                let pane = quick_look.origin.pane;
-                let tab = self.panes[pane].tab();
-                let visible = tab.visible(self.folder_view(pane));
-                let file_at = |row: usize| {
-                    let entry = &tab.entries[visible[row]];
-                    (!entry.is_dir).then(|| (entry.path.clone(), row))
-                };
-                let is_current = |&index: &usize| {
-                    let entry = &tab.entries[index];
-                    !entry.is_dir && entry.path == quick_look.file
-                };
-                // A background refresh can reorder a regular tab while the viewer is open.
-                let current = if visible.get(position).is_some_and(is_current) {
-                    Some(position)
-                } else {
-                    visible.iter().position(is_current)
-                };
-                current.map(|row| {
-                    quick_look.position = row;
-                    // Only expanded folders can put directories between files.
-                    // Avoid rescanning every root folder before the first file.
-                    let start = if tab.entries.root_len() == tab.entries.len() {
-                        row.saturating_sub(1)
-                    } else {
-                        0
-                    };
-                    (
-                        Some(&tab.entries[visible[row]]),
-                        (start..row).rev().find_map(file_at),
-                        (row + 1..visible.len()).find_map(file_at),
-                    )
-                })
-            } else {
-                let file_at = |row: usize| {
-                    let file = match &quick_look.list {
-                        List::Pane => None,
-                        List::Search(files) => files.get(row).cloned(),
-                        #[cfg(target_os = "macos")]
-                        List::Flat => self.flat_files.preview_file(row),
-                    }?;
-                    Some((file, row))
-                };
-                file_at(position)
-                    .filter(|(path, _)| *path == quick_look.file)
-                    .map(|_| {
-                        (
-                            None,
-                            position.checked_sub(1).and_then(file_at),
-                            file_at(position + 1),
-                        )
-                    })
-            };
-            if let Some((entry, previous, next)) = current {
-                let preview = self
-                    .quick_look_preview
-                    .get_or_insert_with(Preview::new_quick_look);
-                let action =
-                    quick_look.show(ctx, preview, entry, previous.is_some(), next.is_some());
-                if action != Some(Action::Close) {
-                    let target = match action {
-                        Some(Action::Previous) => previous,
-                        Some(Action::Next) => next,
-                        _ => None,
-                    };
-                    if let Some((file, row)) = target {
-                        quick_look.file = file;
-                        quick_look.position = row;
-                        ctx.request_repaint();
-                    }
-                    self.quick_look = Some(quick_look);
-                    return None;
-                }
-                closed_window = true;
-            }
-        }
-        if let Some(preview) = &mut self.quick_look_preview {
-            preview.clear(ctx);
-        }
-        if !quick_look.in_main_window
-            && !ctx.embed_viewports()
-            && (closed_window || (!cancelled_open && QuickLook::close_invalidated_window(ctx)))
+    pub(super) fn inline_keyboard(&self) -> bool {
+        self.quick_look.as_ref().is_some_and(|q| q.inline_active)
+    }
+
+    pub(super) fn route_quick_look_focus(&mut self, ctx: &egui::Context, input: &egui::RawInput) {
+        let Some(viewer) = self.quick_look.as_mut() else {
+            return;
+        };
+        // Escape releases a text edit before the UI pass. A focused button
+        // or search result, on the other hand, should allow Escape and Space.
+        viewer.editing = ctx.text_edit_focused();
+        if !viewer.inline {
+            return;
+        };
+        let layer = egui::LayerId::new(egui::Order::Middle, QuickLook::inline_id());
+        if let Some(pos) = input.events.iter().rev().find_map(|e| match e {
+            egui::Event::PointerButton {
+                pos, pressed: true, ..
+            } => Some(*pos),
+            _ => None,
+        }) {
+            viewer.inline_active = ctx.layer_id_at(pos) == Some(layer);
+        } else if let Some(id) = ctx.memory(|m| m.focused())
+            && let Some(response) = ctx.read_response(id)
         {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-        }
-        ctx.request_repaint();
-        match quick_look.list {
-            List::Pane => self.restore_quick_look_cursor(&quick_look),
-            List::Search(_) => {
-                self.search.resume_after_preview();
-                None
-            }
-            #[cfg(target_os = "macos")]
-            List::Flat => None,
+            viewer.inline_active = response.layer_id == layer;
         }
     }
 
-    fn quick_look_origin_visible(&self, origin: &TabTarget) -> bool {
-        (origin.pane == 0 || self.settings.split) && {
-            let tab = self.panes[origin.pane].tab();
-            tab.id == origin.tab && tab.path == origin.location
-        }
-    }
-
-    fn restore_quick_look_cursor(&mut self, quick_look: &QuickLook) -> Option<egui::Id> {
-        if !self.quick_look_origin_visible(&quick_look.origin) {
+    // Consume viewer keys before pane shortcuts, including the Escape that
+    // would otherwise clear selection or dismiss the flat list.
+    pub(super) fn quick_look_keys(&mut self, ctx: &egui::Context) -> Option<Action> {
+        let viewer = self.quick_look.as_ref()?;
+        if viewer.wait_for_opening_space
+            || self.viewer_blocked(ctx)
+            || egui::Popup::is_any_open(ctx)
+        {
             return None;
         }
-        self.active = quick_look.origin.pane;
-        let view = self.folder_view(self.active);
-        let tab = self.tab_mut();
-        let visible = tab.visible(view);
-        let paths = || visible.iter().map(|&index| &tab.entries[index].path);
-        let target = paths()
-            .find(|path| **path == quick_look.original_file)
-            .or_else(|| paths().find(|path| Some(*path) == tab.cursor.as_ref()))
-            .or_else(|| paths().find(|path| tab.rendered_rows.contains_key(&tab.entry_id(path))))
-            .cloned();
-        tab.cursor.clone_from(&target);
-        let target = target?;
-        let id = tab.entry_id(&target);
-        if !tab.rendered_rows.contains_key(&id) {
-            tab.scroll_to = Some(target);
+        let preview = self.quick_look_preview.as_ref();
+        let navigate = viewer.inline_active && !preview.is_some_and(|p| p.seek_focused(ctx));
+        let typing =
+            viewer.editing || (viewer.inline_active && preview.is_some_and(|p| p.text_input(ctx)));
+        self.quick_look.as_mut()?.take_keys(ctx, typing, navigate)
+    }
+
+    fn viewer_blocked(&self, ctx: &egui::Context) -> bool {
+        self.dialog_blocks_keyboard(ctx)
+            || ctx.memory(|m| m.top_modal_layer().is_some())
+            || (self.search.visible && !self.search_preview_open())
+    }
+
+    pub(super) fn search_preview_open(&self) -> bool {
+        self.quick_look
+            .as_ref()
+            .is_some_and(|q| matches!(q.list, List::Search { docked: false, .. }))
+    }
+
+    pub(super) fn show_quick_look(&mut self, ctx: &egui::Context, keys: Option<Action>) {
+        if self.quick_look.is_none() {
+            return;
         }
-        Some(id)
+        let enabled = !self.viewer_blocked(ctx);
+        let mut viewer = self.quick_look.take().unwrap();
+        if viewer.wait_for_opening_space {
+            if ctx.input(focus_lost) {
+                return;
+            }
+            // Create the window after key-up so an opening hold cannot reach it as a close.
+            if ctx.input(|input| input.key_down(Key::Space)) {
+                self.quick_look = Some(viewer);
+                return;
+            }
+            viewer.wait_for_opening_space = false;
+        }
+        viewer.sync_selection(self, ctx);
+        let page = viewer.page(
+            self.panes[self.active].tab(),
+            self.folder_view(self.active),
+            #[cfg(target_os = "macos")]
+            &self.flat_files,
+        );
+        let preview = self
+            .quick_look_preview
+            .get_or_insert_with(Preview::new_quick_look);
+        let (buttons, rect) = viewer.show(ctx, preview, &page, enabled);
+        if let Some(rect) = rect {
+            geometry::remember(&mut self.settings, viewer.inline, rect);
+        }
+        if keys == Some(Action::Close) || buttons == Some(Action::Close) {
+            preview.clear(ctx);
+            if !viewer.inline {
+                ctx.send_viewport_cmd_to(QuickLook::viewport_id(), egui::ViewportCommand::Close);
+            }
+            if matches!(viewer.list, List::Search { .. }) {
+                self.search.resume_after_preview();
+            } else if viewer.inline_active {
+                // No cursor or scroll writes on close. A scrolled-away row
+                // stays offscreen until the user actually navigates again.
+                let id = self
+                    .tab()
+                    .cursor
+                    .as_ref()
+                    .map(|path| self.tab().entry_id(path))
+                    .filter(|id| self.tab().rendered_rows.contains_key(id));
+                Self::restore_focus(ctx, id);
+            }
+            ctx.request_repaint();
+            return;
+        }
+        let target = match keys.or(buttons) {
+            Some(Action::Previous) => page.previous,
+            Some(Action::Next) => page.next,
+            _ => None,
+        };
+        if let Some((file, row)) = target {
+            viewer.file = Some(file);
+            viewer.position = row;
+            ctx.request_repaint();
+        }
+        self.quick_look = Some(viewer);
     }
 }
 
@@ -559,21 +720,160 @@ mod tests {
         });
     }
 
+    fn click(pos: egui::Pos2) -> Vec<Event> {
+        let button = |pressed| Event::PointerButton {
+            pos,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers: Modifiers::NONE,
+        };
+        vec![Event::PointerMoved(pos), button(true), button(false)]
+    }
+
+    fn focus_viewer(app: &mut PawCommander, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        render(app, ctx, frame, vec![]);
+        let rect = app.settings.inline_quick_look_rect.unwrap();
+        render(
+            app,
+            ctx,
+            frame,
+            click(rect.center_top() + egui::vec2(0., 12.)),
+        );
+        assert!(app.inline_keyboard());
+    }
+
+    #[test]
+    fn quick_look_follows_clicks_keys_and_panes_without_moving_or_restoring_old_selection() {
+        for grid in [false, true] {
+            let root = tempfile::tempdir().unwrap();
+            let location = Location::from(root.path().to_path_buf());
+            let [a, b, c] = ["a.txt", "b.pdf", "c.png"].map(|name| location.join(name));
+            for file in [&a, &b, &c] {
+                std::fs::write(file.path(), b"fixture").unwrap();
+            }
+            let folder = location.join("folder");
+            std::fs::create_dir(folder.path()).unwrap();
+            let ctx = egui::Context::default();
+            let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+            let mut frame = eframe::Frame::_new_kittest();
+            let mut app = PawCommander::new(&cc, Some(root.path().into()));
+            app.settings.grid = grid;
+            app.settings.split = true;
+            app.settings.preview = false;
+            app.panes[1].tab_mut().navigate(location, &ctx);
+            wait_for_directory(app.panes[1].tab_mut());
+            app.panes[1].tab_mut().select_revealed(a.clone());
+            wait_for_directory(app.tab_mut());
+            app.tab_mut().select_revealed(a.clone());
+            let current = |app: &PawCommander| app.quick_look.as_ref().unwrap().file.clone();
+            let draw = |app: &mut PawCommander, frame: &mut eframe::Frame, events| {
+                render(app, &ctx, frame, events)
+            };
+            draw(&mut app, &mut frame, vec![]);
+            app.tab().focus_cursor(&ctx);
+            draw(&mut app, &mut frame, tap(Key::Space));
+            draw(&mut app, &mut frame, vec![]);
+            assert_eq!(current(&app), Some(a.clone()));
+            assert!(app.tab().focused_cursor(&ctx).is_some());
+            let original = app.settings.inline_quick_look_rect;
+            let row = |app: &PawCommander, path| {
+                ctx.read_response(app.tab().entry_id(path)).unwrap().rect
+            };
+            let pos = row(&app, &b).center();
+            assert!(!original.unwrap().contains(pos));
+            draw(&mut app, &mut frame, click(pos));
+            assert_eq!(current(&app), Some(b.clone()));
+            assert_eq!(app.selected(), std::slice::from_ref(&b));
+            draw(
+                &mut app,
+                &mut frame,
+                vec![
+                    key(Key::ArrowDown, true, Modifiers::SHIFT),
+                    key(Key::ArrowDown, false, Modifiers::SHIFT),
+                ],
+            );
+            assert_eq!(current(&app), Some(c.clone()));
+            assert_eq!(app.selected(), [b.clone(), c.clone()]);
+            draw(&mut app, &mut frame, tap(Key::Space));
+            assert!(app.quick_look.is_none());
+            assert_eq!(app.tab().cursor.as_ref(), Some(&c));
+            assert_eq!(app.selected(), [b.clone(), c.clone()]);
+            draw(&mut app, &mut frame, tap(Key::Space));
+            let folder_pos = row(&app, &folder).center();
+            draw(&mut app, &mut frame, click(folder_pos));
+            assert_eq!(current(&app), None);
+            draw(&mut app, &mut frame, tap(Key::ArrowDown));
+            assert_eq!(current(&app), Some(a.clone()));
+            draw(&mut app, &mut frame, tap(Key::ArrowDown));
+            assert_eq!(current(&app), Some(b.clone()));
+            draw(&mut app, &mut frame, tap(Key::Tab));
+            assert_eq!(app.active, 1);
+            assert_eq!(current(&app), Some(a.clone()));
+            assert_eq!(app.settings.inline_quick_look_rect, original);
+            draw(&mut app, &mut frame, tap(Key::Escape));
+            assert!(app.quick_look.is_none());
+            assert_eq!(app.active, 1);
+            assert_eq!(app.selected(), [a]);
+        }
+    }
+
+    #[test]
+    fn quick_look_yields_to_fields_and_modal_dialogs_and_closes_once_on_key_up() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("test note.txt");
+        std::fs::write(&file, "fixture").unwrap();
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut app = PawCommander::new(&cc, Some(root.path().into()));
+        wait_for_directory(app.tab_mut());
+        app.tab_mut().select_revealed(file.clone().into());
+        let mut draw = |app: &mut PawCommander, events| render(app, &ctx, &mut frame, events);
+        draw(&mut app, vec![]);
+        draw(&mut app, tap(Key::Space));
+        app.tab_mut().focus_filter = true;
+        draw(&mut app, vec![]);
+        let mut events = tap(Key::Space);
+        events.insert(1, Event::Text(" ".into()));
+        draw(&mut app, events);
+        assert_eq!(app.tab().filter, " ");
+        draw(&mut app, tap(Key::Escape));
+        assert!(app.quick_look.is_some());
+        app.open_settings(&ctx, None);
+        draw(&mut app, vec![]);
+        draw(&mut app, tap(Key::Escape));
+        assert!(!app.settings_window.open);
+        assert!(app.quick_look.is_some());
+        draw(&mut app, vec![]);
+        app.tab().focus_cursor(&ctx);
+        assert!(app.file_row_focus(&ctx).is_some());
+        assert!(!app.viewer_blocked(&ctx));
+        for _ in 0..3 {
+            draw(&mut app, vec![key(Key::Space, true, Modifiers::NONE)]);
+            assert_eq!(
+                app.quick_look.as_ref().unwrap().closing_key,
+                Some((egui::ViewportId::ROOT, Key::Space))
+            );
+        }
+        draw(&mut app, vec![key(Key::Space, false, Modifiers::NONE)]);
+        assert!(app.quick_look.is_none());
+        assert_eq!(app.selected(), [Location::Local(file)]);
+    }
+
     #[test]
     fn quick_look_preserves_preview_text_field_keys() {
         let directory = tempfile::tempdir().unwrap();
         let location = Location::from(directory.path().to_path_buf());
         let mut quick_look = QuickLook {
             list: List::Pane,
-            origin: TabTarget {
-                pane: 0,
-                tab: 0,
-                location: location.clone(),
-            },
-            original_file: location.clone(),
-            file: location,
+            tab: 0,
+            cursor: Some(location.clone()),
+            file: Some(location),
             position: 0,
-            in_main_window: false,
+            initial: egui::Rect::ZERO,
+            inline: false,
+            inline_active: false,
+            editing: false,
             wait_for_opening_space: false,
             closing_key: None,
         };
@@ -627,11 +927,15 @@ mod tests {
         app.tab_mut().select_revealed(first.clone());
         render(&mut app, &ctx, &mut frame, vec![]);
         render(&mut app, &ctx, &mut frame, tap(Key::Space));
-        assert_eq!(app.quick_look.as_ref().unwrap().file, first);
+        assert_eq!(app.quick_look.as_ref().unwrap().file.as_ref(), Some(&first));
+        focus_viewer(&mut app, &ctx, &mut frame);
         render(&mut app, &ctx, &mut frame, tap(Key::ArrowRight));
-        assert_eq!(app.quick_look.as_ref().unwrap().file, second);
+        assert_eq!(
+            app.quick_look.as_ref().unwrap().file.as_ref(),
+            Some(&second)
+        );
         render(&mut app, &ctx, &mut frame, tap(Key::ArrowLeft));
-        assert_eq!(app.quick_look.as_ref().unwrap().file, first);
+        assert_eq!(app.quick_look.as_ref().unwrap().file.as_ref(), Some(&first));
         render(&mut app, &ctx, &mut frame, tap(Key::Escape));
         assert_eq!(app.selected(), [first]);
     }
@@ -667,7 +971,7 @@ mod tests {
             &mut frame,
             vec![key(Key::Space, true, Modifiers::NONE)],
         );
-        assert_eq!(app.quick_look.as_ref().unwrap().file, b);
+        assert_eq!(app.quick_look.as_ref().unwrap().file.as_ref(), Some(&b));
         assert!(app.quick_look_preview.is_none());
         render(
             &mut app,
@@ -675,14 +979,15 @@ mod tests {
             &mut frame,
             vec![key(Key::Space, false, Modifiers::NONE)],
         );
-        assert_eq!(app.quick_look.as_ref().unwrap().file, b);
+        assert_eq!(app.quick_look.as_ref().unwrap().file.as_ref(), Some(&b));
         assert!(app.quick_look_preview.is_some());
+        focus_viewer(&mut app, &ctx, &mut frame);
         render(&mut app, &ctx, &mut frame, tap(Key::ArrowRight));
-        assert_eq!(app.quick_look.as_ref().unwrap().file, b);
+        assert_eq!(app.quick_look.as_ref().unwrap().file.as_ref(), Some(&b));
         render(&mut app, &ctx, &mut frame, tap(Key::ArrowLeft));
-        assert_eq!(app.quick_look.as_ref().unwrap().file, a);
+        assert_eq!(app.quick_look.as_ref().unwrap().file.as_ref(), Some(&a));
         render(&mut app, &ctx, &mut frame, tap(Key::ArrowRight));
-        assert_eq!(app.quick_look.as_ref().unwrap().file, b);
+        assert_eq!(app.quick_look.as_ref().unwrap().file.as_ref(), Some(&b));
         render(&mut app, &ctx, &mut frame, tap(Key::ArrowLeft));
         render(&mut app, &ctx, &mut frame, tap(Key::Escape));
         assert!(app.quick_look.is_none());
@@ -765,14 +1070,20 @@ mod tests {
         assert!(app.quick_look.is_none());
         assert!(app.quick_look_preview.is_none());
 
-        app.tab_mut().cursor = Some(file);
+        app.tab_mut().cursor = Some(file.clone());
         app.tab_mut().focus_cursor(&ctx);
         render(&mut app, &ctx, &mut frame, tap(Key::Space));
         assert!(app.quick_look.is_some());
+        app.tab_mut().filter = "folder".into();
+        render(&mut app, &ctx, &mut frame, vec![]);
+        assert!(app.quick_look.as_ref().unwrap().file.is_none());
+        app.tab_mut().filter.clear();
+        render(&mut app, &ctx, &mut frame, vec![]);
+        assert_eq!(app.quick_look.as_ref().unwrap().file.as_ref(), Some(&file));
         app.tab_mut().navigate(folder, &ctx);
         wait_for_directory(app.tab_mut());
         render(&mut app, &ctx, &mut frame, tap(Key::ArrowRight));
-        assert!(app.quick_look.is_none());
+        assert!(app.quick_look.as_ref().unwrap().file.is_none());
         assert!(app.tab().cursor.is_none());
     }
 }

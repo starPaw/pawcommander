@@ -68,6 +68,11 @@ impl Layout {
 }
 
 impl Preview {
+    /// Only the active viewer may consume shortcuts shared with the file list.
+    pub(crate) fn set_quick_look_shortcuts(&mut self, enabled: bool) {
+        self.quick_look_shortcuts = enabled;
+    }
+
     fn quick_look_layout(&self, path: &Location) -> Layout {
         if matches!(self.hex, Some(Ok(_))) {
             return Layout {
@@ -152,8 +157,10 @@ impl Preview {
         if changed_encoding {
             return;
         }
-        // Paged readers have their own navigation and search rows. In a short
-        // window let those rows scroll out of the way to reach the document.
+        // Paged readers and the summary panel have their own controls. In a
+        // short window let those rows scroll out of the way to reach the document.
+        #[cfg(target_os = "macos")]
+        let paged = paged || self.summary.is_some();
         if ui.available_height() < 245.0 && paged {
             egui::ScrollArea::vertical()
                 .id_salt(("quick-look-page", self.generation))
@@ -190,7 +197,7 @@ impl Preview {
             return;
         }
         self.upload_texture(ui.ctx());
-        let typing = self.text_input(ui.ctx());
+        let image_shortcuts = self.quick_look_shortcuts && !self.text_input(ui.ctx());
         if let Some(Ok(loaded)) = &mut self.result {
             #[cfg(target_os = "macos")]
             if let Some(local) = path.local() {
@@ -227,7 +234,9 @@ impl Preview {
                 }
                 #[cfg(target_os = "macos")]
                 Content::Pdf(document) => {
-                    ui.push_id(("pdf-preview", self.generation), |ui| document.show(ui));
+                    ui.push_id(("pdf-preview", self.generation), |ui| {
+                        document.show(ui, self.quick_look_shortcuts)
+                    });
                     return;
                 }
                 #[cfg(target_os = "macos")]
@@ -262,7 +271,8 @@ impl Preview {
                             });
                     }
                     if let Some(texture) = &self.texture {
-                        self.image_view.show(ui, texture, *original_size, typing);
+                        self.image_view
+                            .show(ui, texture, *original_size, image_shortcuts);
                     }
                     return;
                 }

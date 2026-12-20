@@ -235,7 +235,8 @@ impl Panel {
     }
 
     pub(in crate::preview) fn text_input(&self, ctx: &egui::Context) -> bool {
-        self.field.is_some_and(|id| ctx.memory(|m| m.has_focus(id)))
+        self.field
+            .is_some_and(|id| crate::preview::editor_focused(ctx, id))
     }
 
     fn start(&mut self, ctx: &egui::Context, path: &Path, expected: Fingerprint) {
@@ -297,11 +298,13 @@ impl Panel {
         let mut close = false;
         ui.horizontal_wrapped(|ui| {
             let label = ui.label(text!("Локальный OCR"));
+            let id = egui::Id::unique("quick-look-ocr-query");
+            let was_focused = ui.memory(|memory| memory.has_focus(id));
             let edit = ui
                 .add_enabled(
                     self.job.is_none(),
                     egui::TextEdit::singleline(&mut self.draft)
-                        .id(egui::Id::unique("quick-look-ocr-query"))
+                        .id(id)
                         .desired_width(200.0)
                         .hint_text(text!("Фраза на снимке или скане"))
                         .char_limit(QUERY_CHARS),
@@ -324,8 +327,11 @@ impl Panel {
                 }
             } else {
                 let enabled = !self.draft.trim().is_empty();
-                let enter =
-                    edit.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                // A field may still report lost_focus on the next pass, when
+                // Enter already belongs to the underlying list.
+                let enter = was_focused
+                    && edit.lost_focus()
+                    && ui.input(|input| input.key_pressed(egui::Key::Enter));
                 if ui
                     .add_enabled(enabled, egui::Button::new(text!("Найти через OCR")))
                     .clicked()
@@ -382,6 +388,39 @@ mod tests {
             }
         }
         assert_eq!(panel.draft, "доставка завтра");
+    }
+
+    #[test]
+    fn enter_after_leaving_the_query_does_not_start_ocr() {
+        let ctx = egui::Context::default();
+        let mut panel = Panel {
+            open: true,
+            focus: true,
+            draft: "receipt".into(),
+            ..Default::default()
+        };
+        let mut draw = |events| {
+            let _ = ctx.run_test_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    panel.show(ui, Path::new("/sample.pdf"), Fingerprint::default());
+                },
+            );
+        };
+        draw(vec![]);
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        draw(vec![key(egui::Key::Escape)]);
+        draw(vec![key(egui::Key::Enter)]);
+        assert!(panel.job.is_none());
     }
 
     #[test]

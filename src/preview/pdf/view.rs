@@ -117,12 +117,10 @@ impl Document {
     }
 
     pub(in crate::preview) fn text_input(&self, ctx: &egui::Context) -> bool {
-        ctx.memory(|memory| {
-            [self.search.field, self.page_field]
-                .into_iter()
-                .flatten()
-                .any(|id| memory.has_focus(id))
-        })
+        [self.search.field, self.page_field]
+            .into_iter()
+            .flatten()
+            .any(|id| crate::preview::editor_focused(ctx, id))
     }
 
     pub(in crate::preview) fn thumbnail(&mut self, ui: &mut egui::Ui) {
@@ -142,11 +140,11 @@ impl Document {
         }
     }
 
-    pub(in crate::preview) fn show(&mut self, ui: &mut egui::Ui) {
+    pub(in crate::preview) fn show(&mut self, ui: &mut egui::Ui, shortcuts: bool) {
         self.update(ui.ctx());
-        self.controls(ui);
+        self.controls(ui, shortcuts);
         if !self.ocr_open {
-            self.search_bar(ui);
+            self.search_bar(ui, shortcuts);
         }
         ui.separator();
         let viewport_size = ui.available_size().max(egui::Vec2::splat(1.0));
@@ -164,8 +162,10 @@ impl Document {
             });
     }
 
-    fn controls(&mut self, ui: &mut egui::Ui) {
-        if !(self.text_input(ui.ctx()) || self.ocr_open && ui.ctx().egui_wants_keyboard_input()) {
+    fn controls(&mut self, ui: &mut egui::Ui, shortcuts: bool) {
+        if shortcuts
+            && !(self.text_input(ui.ctx()) || self.ocr_open && ui.ctx().egui_wants_keyboard_input())
+        {
             let (previous, next) = ui.input_mut(|input| {
                 (
                     input.consume_key(egui::Modifiers::NONE, egui::Key::PageUp),
@@ -227,13 +227,14 @@ impl Document {
         });
     }
 
-    fn search_bar(&mut self, ui: &mut egui::Ui) {
+    fn search_bar(&mut self, ui: &mut egui::Ui, shortcuts: bool) {
         ui.horizontal_wrapped(|ui| {
             let id = ui.make_persistent_id("pdf-find");
             self.search.field = Some(id);
-            let focus_search =
-                ui.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::F));
+            let focus_search = shortcuts
+                && ui.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::F));
             let label = ui.label(text!("Поиск по PDF"));
+            let was_focused = ui.memory(|memory| memory.has_focus(id));
             let input = ui
                 .add(
                     egui::TextEdit::singleline(&mut self.search.draft)
@@ -245,7 +246,10 @@ impl Document {
             if focus_search {
                 input.request_focus();
             }
-            let enter = input.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+            let enter = shortcuts
+                && was_focused
+                && input.lost_focus()
+                && ui.input(|input| input.key_pressed(egui::Key::Enter));
             let can_search = self.stopped.is_none() && !self.search.draft.trim().is_empty();
             let find = ui
                 .add_enabled(can_search, egui::Button::new(text!("Найти")))
@@ -594,17 +598,19 @@ mod tests {
     }
 
     #[test]
-    fn compact_quick_look_restores_pdf_search_when_the_ocr_panel_was_dropped() {
+    fn quick_look_pdf_keeps_page_and_zoom_during_resize_and_inactive_shortcuts() {
         use crate::preview::{Content, Fingerprint, Loaded, Preview};
 
         let location = Location::Local("/fixtures/scan.pdf".into());
-        let (requests, _requested) = mpsc::channel();
+        let (requests, requested) = mpsc::channel();
         let (_replies, received) = mpsc::channel();
         let mut document = Document::new(location.clone(), 3, requests, received);
         document.set_ocr(true, Some(1));
+        document.zoom = Zoom::Percent(150);
 
         // Returning from a summary leaves no OCR panel to render.
         let mut preview = Preview::new_quick_look();
+        preview.set_quick_look_shortcuts(false);
         let fingerprint = Fingerprint::default();
         preview.target = Some(location.clone().into());
         preview.fingerprint = Some(fingerprint);
@@ -615,17 +621,42 @@ mod tests {
             is_dir: false,
             content: Content::Pdf(Box::new(document)),
         }));
-        let output = egui::Context::default().run_test_ui(
-            egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(600.0, 320.0),
-                )),
-                ..Default::default()
-            },
-            |ui| preview.show_quick_look(ui, &location, fingerprint),
+        let ctx = egui::Context::default();
+        let draw = |preview: &mut Preview, size, events| {
+            ctx.run_test_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    events,
+                    ..Default::default()
+                },
+                |ui| preview.show_quick_look(ui, &location, fingerprint),
+            )
+        };
+        let output = draw(
+            &mut preview,
+            egui::vec2(600.0, 320.0),
+            tap(Key::PageDown, Modifiers::NONE),
         );
         assert!(preview.ocr.is_none());
+        draw(
+            &mut preview,
+            egui::vec2(320.0, 185.0),
+            tap(Key::F, Modifiers::COMMAND),
+        );
+        assert!(ctx.input(|input| input.key_pressed(Key::F)));
+        assert!(!preview.text_input(&ctx));
+        draw(&mut preview, egui::vec2(900.0, 640.0), vec![]);
+        assert!(preview.reader.is_none());
+        assert_eq!(requested.try_iter().count(), 1);
+        let Some(Ok(Loaded {
+            content: Content::Pdf(document),
+            ..
+        })) = &preview.result
+        else {
+            panic!("resizing replaced the PDF");
+        };
+        assert_eq!(document.page, 1);
+        assert!(document.zoom == Zoom::Percent(150));
         let visible = |label: &str| {
             output.shapes.iter().any(|clip| {
                 matches!(&clip.shape, egui::Shape::Text(run)
@@ -690,6 +721,18 @@ mod tests {
         assert!(!message.contains("fixture text"));
     }
 
+    fn tap(key: Key, modifiers: Modifiers) -> Vec<Input> {
+        [true, false]
+            .map(|pressed| Input::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers,
+            })
+            .to_vec()
+    }
+
     #[test]
     fn pdf_view_turns_pages_and_applies_the_current_search_and_scale() {
         let ctx = egui::Context::default();
@@ -706,19 +749,8 @@ mod tests {
                     events,
                     ..Default::default()
                 },
-                |ui| view.show(ui),
+                |ui| view.show(ui, true),
             );
-        };
-        let tap = |key, modifiers| {
-            [true, false]
-                .map(|pressed| Input::Key {
-                    key,
-                    physical_key: None,
-                    pressed,
-                    repeat: false,
-                    modifiers,
-                })
-                .to_vec()
         };
         let page = || {
             Answer::Page(Image {
@@ -743,6 +775,11 @@ mod tests {
 
         draw(&mut view, tap(Key::F, Modifiers::COMMAND));
         assert!(view.text_input(&ctx));
+        draw(&mut view, tap(Key::Escape, Modifiers::NONE));
+        assert!(view.text_input(&ctx), "Escape belongs to the field");
+        draw(&mut view, vec![]);
+        assert!(!view.text_input(&ctx));
+        draw(&mut view, tap(Key::F, Modifiers::COMMAND));
         draw(&mut view, vec![Input::Text("needle".into())]);
         draw(&mut view, tap(Key::Enter, Modifiers::NONE));
         let search = requested

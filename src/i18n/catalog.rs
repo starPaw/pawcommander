@@ -2007,6 +2007,7 @@ catalog! {
     "Zed: установите редактор; для нестандартного пути — cli: install cli binary." => ("Zed: install the editor; for a custom path, run cli: install cli binary.", "Zed: nainstalujte editor. Pro vlastní cestu spusťte cli: install cli binary."),
     "Проверить снова" => ("Check again", "Zkontrolovat znovu"),
     "Панель сведений" => ("Details panel", "Panel podrobností"),
+    "Выберите файл для быстрого просмотра." => ("Select a file for Quick Look.", "Vyberte soubor pro Rychlý náhled."),
     "Быстрый просмотр" => ("Quick Look", "Rychlý náhled"),
     "Увеличить изображение" => ("Zoom in", "Přiblížit"),
     "Уменьшить изображение" => ("Zoom out", "Oddálit"),

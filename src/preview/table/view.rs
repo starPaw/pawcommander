@@ -63,7 +63,7 @@ impl Document {
 
     pub(in crate::preview) fn text_input(&self, ctx: &egui::Context) -> bool {
         self.filter_id
-            .is_some_and(|id| ctx.memory(|memory| memory.has_focus(id)))
+            .is_some_and(|id| crate::preview::editor_focused(ctx, id))
     }
 
     pub(in crate::preview) fn show(&mut self, ui: &mut egui::Ui, font_size: f32) {

@@ -155,7 +155,6 @@ use crate::file_clipboard::SystemClipboard;
 use crate::folder_jump::FolderJump;
 use crate::preview::Preview;
 use crate::result_history::History;
-use crate::search::panel::TabTarget;
 use crate::shortcuts::{Command, ShortcutEditor};
 use crate::tab_drag::TabDropTargets;
 use crate::theme::Palette;
@@ -519,6 +518,11 @@ impl eframe::App for PawCommander {
             }
             _ => true,
         });
+        self.route_quick_look_focus(ctx, input);
+        if self.inline_keyboard() {
+            self.tab_held = false;
+            return;
+        }
         #[cfg(target_os = "macos")]
         if input.viewport_id == egui::ViewportId::ROOT
             && !self.keyboard_blocked(ctx)
@@ -684,8 +688,8 @@ impl eframe::App for PawCommander {
         } else {
             Vec::new()
         };
+        let quick_look_keys = self.quick_look_keys(ctx);
         let opening_palette_input = self.keyboard(ctx);
-        let quick_look_focus = self.show_quick_look(ctx);
         let mut actions = vec![];
         let mut drop_targets = DropTargets::default();
         let mut tab_targets = TabDropTargets::default();
@@ -818,7 +822,6 @@ impl eframe::App for PawCommander {
             && !self.recovery.is_open()
             && self.shortcut_editor.is_none()
             && self.command_palette.is_none()
-            && self.quick_look.is_none()
             && self.folder_jump.is_none()
             && !self.settings_window.open
             && !self.show_list_columns
@@ -852,6 +855,8 @@ impl eframe::App for PawCommander {
         if let Some(action) = self.search.panel.poll(ctx) {
             self.dispatch_search_result(action, ctx);
         }
+        // Selection changes from both keyboard and pointer are now committed.
+        self.show_quick_look(ctx, quick_look_keys);
         #[cfg(target_os = "macos")]
         if self.protection.active() {
             self.protection.show(ctx, self.jobs.is_busy());
@@ -879,13 +884,6 @@ impl eframe::App for PawCommander {
             return;
         }
         self.restore_dialog_file_focus(ctx);
-        if let Some(id) = quick_look_focus
-            && !self.keyboard_blocked(ctx)
-            && self.tab().rendered_rows.contains_key(&id)
-        {
-            ctx.memory_mut(|memory| memory.request_focus(id));
-            ctx.request_repaint();
-        }
         if let Some(id) = self.palette_focus_to_restore.take()
             && !self.keyboard_blocked(ctx)
             && !ctx.egui_wants_keyboard_input()
@@ -953,10 +951,11 @@ impl eframe::App for PawCommander {
                 false,
             ));
         }
-        if let Some(path) =
-            self.search
-                .show(ctx, self.tools.locate.as_deref(), self.quick_look.is_some())
-        {
+        if let Some(path) = self.search.show(
+            ctx,
+            self.tools.locate.as_deref(),
+            self.search_preview_open(),
+        ) {
             self.reveal_search_result(path, ctx);
         }
         if let Some(list) = self.search.preview_requested.take()

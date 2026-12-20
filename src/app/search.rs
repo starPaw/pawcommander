@@ -58,11 +58,14 @@ impl PawCommander {
             .filter(|path| !path.is_archive());
         let enabled = !self.keyboard_blocked(ctx);
         let can_copy = !self.conflict_open();
-        if let Some(list) = self
-            .search
-            .panel
-            .show(ui, target, destination, enabled, can_copy)
-        {
+        if let Some(list) = self.search.panel.show(
+            ui,
+            target,
+            destination,
+            enabled,
+            can_copy,
+            self.quick_look.is_some(),
+        ) {
             self.open_search_preview(list, ctx);
         }
     }

@@ -154,6 +154,7 @@ pub struct Preview {
     reader: Option<PreviewReader>,
     result_check: Option<Box<results::Check>>,
     quick_look: bool,
+    quick_look_shortcuts: bool,
     target: Option<Target>,
     generation: u64,
     result: Option<Result<Loaded, TransferError>>,
@@ -267,6 +268,7 @@ impl Preview {
             reader: None,
             result_check: None,
             quick_look,
+            quick_look_shortcuts: true,
             target: None,
             generation: 0,
             result: None,
@@ -396,6 +398,11 @@ impl Preview {
         {
             self.show_metadata = false;
         }
+        self.clear_file(ctx);
+    }
+
+    /// Cancel document work and playback without resetting viewer preferences.
+    pub(crate) fn clear_file(&mut self, ctx: &egui::Context) {
         self.result_check = None;
         self.update(ctx, None, None);
     }
@@ -685,6 +692,14 @@ impl Default for Preview {
     fn default() -> Self {
         Self::new()
     }
+}
+
+fn editor_focused(ctx: &egui::Context, id: egui::Id) -> bool {
+    // Escape clears egui focus at the start of the pass. Let it dismiss the
+    // active field without also closing the enclosing Quick Look window.
+    ctx.memory(|memory| {
+        memory.has_focus(id) || memory.focused().is_none() && memory.had_focus_last_frame(id)
+    })
 }
 
 fn tool_clicked(response: egui::Response, label: &str, shortcut: &str) -> bool {
@@ -1286,6 +1301,65 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(4));
         }
         panic!("the preview reader did not restart on refresh");
+    }
+
+    #[test]
+    fn quick_look_rejects_late_documents_even_after_revisiting_the_same_path() {
+        let ctx = egui::Context::default();
+        let (requests, reader) = mpsc::channel();
+        let (reply, responses) = mpsc::channel();
+        let mut preview = Preview::new_quick_look();
+        preview.reader = Some(PreviewReader {
+            requests,
+            responses,
+        });
+        let mut select = |name| {
+            let path = Location::Local(name);
+            preview.update(&ctx, Some(&path), Some(Fingerprint::default()));
+            let request = reader.try_recv().unwrap();
+            assert_eq!(request.target.location, path);
+            request
+        };
+        let first = select("photo.txt".into());
+        let second = select("notes.txt".into());
+        let current = select("photo.txt".into());
+        assert!(first.cancel.is_requested() && second.cancel.is_requested());
+        let respond = |request: &Request, body: &str| {
+            reply
+                .send(Response {
+                    generation: request.generation,
+                    result: Ok(Loaded {
+                        kind: "Text".into(),
+                        size: None,
+                        modified: String::new(),
+                        is_dir: false,
+                        content: text_content(
+                            &request.target,
+                            body.as_bytes().to_vec(),
+                            true,
+                            None,
+                        ),
+                    }),
+                })
+                .unwrap();
+        };
+        respond(&second, "unrelated");
+        preview.poll_reader();
+        assert!(preview.result.is_none());
+        respond(&current, "current");
+        respond(&first, "obsolete");
+        preview.poll_reader();
+        assert!(matches!(
+            &preview.result,
+            Some(Ok(Loaded { content: Content::Text { body, .. }, .. })) if body == "current"
+        ));
+        preview.text_size = 24;
+        preview.clear_file(&ctx);
+        assert!(current.cancel.is_requested());
+        assert!(preview.result.is_none() && preview.target.is_none());
+        assert_eq!(preview.text_size, 24);
+        preview.clear(&ctx);
+        assert_eq!(preview.text_size, DEFAULT_TEXT_SIZE);
     }
 
     #[test]

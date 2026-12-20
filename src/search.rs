@@ -625,6 +625,14 @@ impl Search {
             .is_some_and(|check| check.path.is_some())
     }
 
+    pub(crate) fn preview_cursor(&self) -> Option<&Location> {
+        Some(&self.results.as_ref()?.matches.get(self.selected?)?.path)
+    }
+
+    pub(crate) fn selected_preview(&self) -> Option<PreviewList> {
+        self.results.as_ref()?.preview_list(self.preview_cursor()?)
+    }
+
     pub(crate) fn resume_after_preview(&mut self) {
         if self.visible {
             self.focus = true;
@@ -659,7 +667,6 @@ impl Search {
         );
         let window = egui::Window::new(crate::i18n::text!("Поиск файлов"))
             .id(egui::Id::unique("file_search"))
-            .enabled(!preview_open)
             .open(&mut visible)
             .collapsible(false)
             .default_size(size)
