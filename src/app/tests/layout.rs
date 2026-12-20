@@ -191,6 +191,81 @@ fn pane_layout_drag_is_bounded_and_remembers_both_orientations() {
 }
 
 #[test]
+fn arrow_navigation_scrolls_only_at_the_visible_edges() {
+    use egui::Key::{ArrowDown, ArrowUp};
+
+    for (count, mode) in [
+        (3, FolderMode::List),
+        (20, FolderMode::List),
+        (20, FolderMode::Columns),
+        (20, FolderMode::Grid),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        for i in 0..count {
+            std::fs::write(root.path().join(format!("row{i:02}")), []).unwrap();
+        }
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = PawCommander::new(&cc, Some(root.path().into()));
+        for pane in &mut app.panes {
+            wait_for_directory(pane.tab_mut());
+        }
+        app.settings.preview = false;
+        app.change_folder_view(0, FolderViewChange::Mode(mode));
+        let paths: Vec<_> = (0..count)
+            .map(|i| app.tab().path.join(format!("row{i:02}")))
+            .collect();
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut draw = |app: &mut PawCommander, events, index: usize| {
+            let mut input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(960.0, 520.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            eframe::App::raw_input_hook(app, &ctx, &mut input);
+            let mut row = None;
+            let _ = ctx.run_test_ui(input, |ui| {
+                eframe::App::ui(app, ui, &mut frame);
+                row = ctx.read_response(app.tab().entry_id(&paths[index]));
+            });
+            row.unwrap().rect
+        };
+        app.tab_mut().select_revealed(paths[0].clone());
+        let first = draw(&mut app, vec![], 0);
+        let viewport = ctx.read_response(app.tab().file_list_id()).unwrap().rect;
+        let (columns, _) = app.tab().file_scroll_geometry.unwrap();
+        let pitch = draw(&mut app, vec![], columns).top() - first.top();
+        let mut y = first.top();
+        let mut previous = 0;
+        for i in (1..count).chain((0..count - 1).rev()) {
+            let key = if i > previous { ArrowDown } else { ArrowUp };
+            let delta = (i / columns) as f32 - (previous / columns) as f32;
+            previous = i;
+            let press = egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: true,
+                modifiers: egui::Modifiers::NONE,
+            };
+            y = (y + delta * pitch).clamp(viewport.top(), viewport.bottom() - first.height());
+            // An excessive offset can be clamped after painting, hiding a one-frame jump.
+            for events in [vec![press], vec![]] {
+                let row = draw(&mut app, events, i);
+                assert_eq!(app.selected(), [paths[i].clone()]);
+                assert!(
+                    (row.top() - y).abs() < 1.0,
+                    "{mode:?} {key:?} {i}: {row:?}, expected {y}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn custom_columns_scroll_without_losing_rows_or_compact_headers() {
     let ctx = egui::Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx.clone());

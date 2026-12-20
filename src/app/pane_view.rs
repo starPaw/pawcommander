@@ -1,7 +1,7 @@
 use super::actions::Action;
 use super::address_bar::address_bar;
 use super::column_view;
-use super::entry_widget::{entry_widget, EntryOptions, COMPACT_FILE_ROW_HEIGHT};
+use super::entry_widget::{entry_widget, file_row_height, EntryOptions};
 use super::state::{
     Density, FileOrder, FolderMode, FolderView, FolderViewChange, FolderViews, PaneOrientation,
     Settings, Sort,
@@ -454,13 +454,7 @@ pub(super) fn render_pane(
                         }
                     });
                 }
-                let row_height = if compact_rows {
-                    COMPACT_FILE_ROW_HEIGHT
-                } else if grid {
-                    104.0
-                } else {
-                    36.0
-                };
+                let row_height = file_row_height(grid, compact_rows);
                 let columns = if grid {
                     (ui.available_width() / 108.0).floor().max(1.0) as usize
                 } else {
@@ -483,14 +477,10 @@ pub(super) fn render_pane(
                         tab.scroll_restore.get_or_insert(tab.scroll_offset);
                     }
                     tab.file_scroll_scope = Some(scope);
-                    if let Some(position) = tab
-                        .scroll_to
-                        .take()
-                        .and_then(|path| visible.iter().position(|i| tab.entries[*i].path == path))
+                    if let Some(offset) =
+                        tab.take_reveal_offset(&visible, columns, row_height, spacing, files_height)
                     {
-                        tab.scroll_restore = None;
-                        scroll =
-                            scroll.vertical_scroll_offset((position / columns) as f32 * row_pitch);
+                        scroll = scroll.vertical_scroll_offset(offset);
                     } else if tab.has_complete_listing {
                         // Progressive batches can initially be too short to hold
                         // the offset or may still change which rows are at that offset.

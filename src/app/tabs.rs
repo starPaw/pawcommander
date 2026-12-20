@@ -409,6 +409,35 @@ impl Tab {
         self.scroll_to = Some(path);
     }
 
+    pub(super) fn take_reveal_offset(
+        &mut self,
+        visible: &[usize],
+        columns: usize,
+        row_height: f32,
+        spacing: f32,
+        viewport_height: f32,
+    ) -> Option<f32> {
+        let target = self.scroll_to.take()?;
+        let position = visible
+            .iter()
+            .position(|&i| self.entries[i].path == target)?;
+        self.scroll_restore = None;
+
+        // Keep a visible row still. Clamp before show_rows paints the virtual list,
+        // since egui only corrects an out-of-bounds offset after that frame.
+        let pitch = row_height + spacing;
+        let top = (position / columns) as f32 * pitch;
+        let bottom = top + row_height;
+        let content_height = visible.len().div_ceil(columns) as f32 * pitch - spacing;
+        let maximum = (content_height - viewport_height).max(0.0);
+        Some(
+            self.scroll_offset
+                .max(bottom - viewport_height)
+                .min(top)
+                .min(maximum),
+        )
+    }
+
     pub(super) fn navigate_column(
         &mut self,
         path: Location,

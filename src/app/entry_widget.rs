@@ -13,6 +13,17 @@ use eframe::egui::{Color32, FontId, Sense, Stroke, Vec2};
 
 pub(super) const COMPACT_FILE_ROW_HEIGHT: f32 = 24.0;
 
+// ScrollArea::show_rows adds the spacing between rows itself.
+pub(super) fn file_row_height(grid: bool, compact: bool) -> f32 {
+    if compact {
+        COMPACT_FILE_ROW_HEIGHT
+    } else if grid {
+        98.0
+    } else {
+        36.0
+    }
+}
+
 pub(super) struct EntryOptions<'a> {
     pub(super) columns: Option<&'a ColumnLayout>,
     pub(super) thumbnails: Option<&'a mut Thumbnails>,
@@ -89,14 +100,8 @@ pub(super) fn entry_widget(
     let archive_member = path.is_archive();
     let selected = tab.selected.contains(&path);
     let list_width = columns.map_or_else(|| ui.available_width(), |columns| columns.width);
-    let size = if compact {
-        let width = if grid { 100.0 } else { list_width };
-        Vec2::new(width, COMPACT_FILE_ROW_HEIGHT)
-    } else if grid {
-        Vec2::new(100.0, 98.0)
-    } else {
-        Vec2::new(list_width, 36.0)
-    };
+    let width = if grid { 100.0 } else { list_width };
+    let size = Vec2::new(width, file_row_height(grid, compact));
     let (_, rect) = ui.allocate_space(size);
     let sense = if archive_member {
         Sense::click()

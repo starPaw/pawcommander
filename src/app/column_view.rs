@@ -523,20 +523,11 @@ fn show_current(
             tab.scroll_restore.get_or_insert(tab.scroll_offset);
         }
         tab.file_scroll_geometry = Some((1, pitch));
-        let reveal = tab.scroll_to.take().and_then(|path| {
-            visible
-                .iter()
-                .position(|&index| tab.entries[index].path == path)
-        });
-        let offset = if let Some(row) = reveal {
-            tab.scroll_restore = None;
-            Some(row as f32 * pitch)
-        } else if tab.has_complete_listing {
-            tab.scroll_restore.take()
-        } else {
-            None
-        };
-        if let Some(offset) = offset {
+        if let Some(offset) = tab.take_reveal_offset(&visible, 1, row_height, spacing, height) {
+            scroll = scroll.vertical_scroll_offset(offset);
+        } else if tab.has_complete_listing
+            && let Some(offset) = tab.scroll_restore.take()
+        {
             let maximum = (visible.len() as f32 * pitch - spacing - height).max(0.0);
             scroll = scroll.vertical_scroll_offset(offset.min(maximum));
         }
