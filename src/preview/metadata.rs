@@ -119,7 +119,7 @@ pub(super) fn dimensions([width, height]: [u32; 2]) -> String {
 }
 
 pub(super) fn show_image(ui: &mut egui::Ui, size: [u32; 2], exif: Option<&Exif>) {
-    section(ui, true, |ui| {
+    rows(ui, false, |ui| {
         field(ui, crate::i18n::key!("Разрешение"), Some(&dimensions(size)));
         exif_fields(ui, exif);
     });
@@ -135,25 +135,29 @@ pub(super) fn exif_fields(ui: &mut egui::Ui, exif: Option<&Exif>) {
 
 pub(super) fn section(ui: &mut egui::Ui, scroll_rows: bool, fields: impl FnOnce(&mut egui::Ui)) {
     egui::CollapsingHeader::new(text!("Метаданные")).show(ui, |ui| {
-        let rows = |ui: &mut egui::Ui| {
-            egui::Grid::new("metadata-fields")
-                .num_columns(2)
-                .min_col_width(88.0)
-                .spacing([12.0, 5.0])
-                .show(ui, fields);
-        };
-        if scroll_rows {
-            let height = (ui.ctx().content_rect().height() * 0.4).clamp(36.0, 180.0);
-            egui::ScrollArea::vertical()
-                .id_salt("metadata-rows")
-                .max_height(height)
-                .min_scrolled_height(0.0)
-                .auto_shrink([false, true])
-                .show(ui, rows);
-        } else {
-            rows(ui);
-        }
+        rows(ui, scroll_rows, fields);
     });
+}
+
+fn rows(ui: &mut egui::Ui, scroll_rows: bool, fields: impl FnOnce(&mut egui::Ui)) {
+    let rows = |ui: &mut egui::Ui| {
+        egui::Grid::new("metadata-fields")
+            .num_columns(2)
+            .min_col_width(88.0)
+            .spacing([12.0, 5.0])
+            .show(ui, fields);
+    };
+    if scroll_rows {
+        let height = (ui.ctx().content_rect().height() * 0.4).clamp(36.0, 180.0);
+        egui::ScrollArea::vertical()
+            .id_salt("metadata-rows")
+            .max_height(height)
+            .min_scrolled_height(0.0)
+            .auto_shrink([false, true])
+            .show(ui, rows);
+    } else {
+        rows(ui);
+    }
 }
 
 pub(super) fn field(ui: &mut egui::Ui, label: crate::i18n::MessageKey, value: Option<&str>) {

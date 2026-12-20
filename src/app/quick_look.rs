@@ -1,11 +1,12 @@
-use super::{Location, PawCommander, TabTarget};
+use super::{footer::human_size, Location, PawCommander, TabTarget};
 #[cfg(test)]
 use crate::test_ui::ContextExt as _;
 use crate::{
     i18n::text,
+    icons::{self, Icon},
     preview::{Fingerprint, Preview},
     shortcuts,
-    theme::paint_focus,
+    theme::Palette,
     vfs::FileEntry,
 };
 use eframe::egui::{self, Key, Modifiers};
@@ -43,7 +44,7 @@ impl QuickLook {
     fn window_builder() -> egui::ViewportBuilder {
         egui::ViewportBuilder::default()
             .with_title(text!("Быстрый просмотр"))
-            .with_inner_size([760.0, 540.0])
+            .with_inner_size([900.0, 640.0])
             .with_min_inner_size([360.0, 240.0])
     }
 
@@ -136,9 +137,8 @@ impl QuickLook {
             let keys = self.take_keys(ctx, preview.text_input(ctx), preview.seek_focused(ctx));
             let modal = egui::Modal::new(egui::Id::unique("quick-look")).show(ctx, |ui| {
                 let size = ctx.content_rect().size() * 0.8;
-                ui.set_width(size.x.min(760.0));
-                ui.set_height(size.y.min(540.0));
-                ui.heading(text!("Быстрый просмотр"));
+                ui.set_width(size.x.min(900.0));
+                ui.set_height(size.y.min(640.0));
                 self.show_content(ui, preview, entry, has_previous, has_next)
             });
             let action = if modal.backdrop_response.clicked() {
@@ -210,47 +210,46 @@ impl QuickLook {
         has_previous: bool,
         has_next: bool,
     ) -> Option<Action> {
-        let action = ui
-            .horizontal(|ui| {
-                let previous = ui
-                    .add_enabled(has_previous, egui::Button::new(text!("Предыдущий файл")))
-                    .on_hover_text(ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
-                        Modifiers::NONE,
-                        Key::ArrowLeft,
-                    )));
-                let next = ui
-                    .add_enabled(has_next, egui::Button::new(text!("Следующий файл")))
-                    .on_hover_text(ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
-                        Modifiers::NONE,
-                        Key::ArrowRight,
-                    )));
-                let close = ui.button(text!("Закрыть"));
-                for button in [&previous, &next, &close] {
-                    paint_focus(ui, button, 5);
-                    if button.has_focus() {
-                        ui.memory_mut(|memory| {
-                            memory.set_focus_lock_filter(
-                                button.id,
-                                egui::EventFilter {
-                                    horizontal_arrows: true,
-                                    ..Default::default()
+        let palette = Palette::from_ctx(ui.ctx());
+        let action = egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(8, 6))
+            .fill(palette.surface)
+            .corner_radius(10)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let previous = navigation_button(ui, Action::Previous, has_previous);
+                    let next = navigation_button(ui, Action::Next, has_next);
+                    ui.separator();
+                    let name = self.file.name();
+                    let icon = icons::file_icon(&name, false);
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::Vec2::splat(22.0), egui::Sense::hover());
+                    icons::paint(ui, rect, icon, icons::tint(icon, palette));
+                    let close = ui
+                        .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let close = navigation_button(ui, Action::Close, true);
+                            if let Some(entry) = entry
+                                && ui.available_width() > 270.0
+                            {
+                                ui.colored_label(palette.muted, human_size(entry.size));
+                                ui.add_space(6.0);
+                            }
+                            let title = egui::RichText::new(name).size(16.0).strong();
+                            ui.with_layout(
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.add(egui::Label::new(title).truncate())
+                                        .on_hover_text(self.file.display());
                                 },
                             );
-                        });
-                    }
-                }
-                if close.clicked() {
-                    Some(Action::Close)
-                } else if previous.clicked() {
-                    Some(Action::Previous)
-                } else if next.clicked() {
-                    Some(Action::Next)
-                } else {
-                    None
-                }
+                            close
+                        })
+                        .inner;
+                    close.or(previous).or(next)
+                })
+                .inner
             })
             .inner;
-        ui.separator();
         if let Some(entry) = entry {
             preview.show_quick_look(ui, &entry.path, Fingerprint::from(entry));
         } else {
@@ -258,6 +257,34 @@ impl QuickLook {
         }
         action
     }
+}
+
+fn navigation_button(ui: &mut egui::Ui, action: Action, enabled: bool) -> Option<Action> {
+    let (icon, label, key) = match action {
+        Action::Previous => (Icon::Back, text!("Предыдущий файл"), Key::ArrowLeft),
+        Action::Next => (Icon::Forward, text!("Следующий файл"), Key::ArrowRight),
+        Action::Close => (Icon::Close, text!("Закрыть"), Key::Escape),
+    };
+    let shortcut = ui
+        .ctx()
+        .format_shortcut(&egui::KeyboardShortcut::new(Modifiers::NONE, key));
+    let button = ui
+        .add_enabled_ui(enabled, |ui| {
+            icons::compact_button(ui, icon, &format!("{label}  {shortcut}"), false)
+        })
+        .inner;
+    if button.has_focus() {
+        ui.memory_mut(|memory| {
+            memory.set_focus_lock_filter(
+                button.id,
+                egui::EventFilter {
+                    horizontal_arrows: true,
+                    ..Default::default()
+                },
+            );
+        });
+    }
+    button.clicked().then_some(action)
 }
 
 fn focus_lost(input: &egui::InputState) -> bool {

@@ -41,7 +41,7 @@ impl Document {
         self.encoding
     }
 
-    pub(in crate::preview) fn show(&mut self, ui: &mut egui::Ui) {
+    pub(in crate::preview) fn show(&mut self, ui: &mut egui::Ui, font_size: f32) {
         if let Some(markup) = &self.markup {
             let previous = self.source;
             super::super::source_controls(ui, &mut self.source);
@@ -55,7 +55,7 @@ impl Document {
                 if changed {
                     scroll = scroll.vertical_scroll_offset(0.0);
                 }
-                scroll.show(ui, |ui| markup.show(ui, 14.0));
+                scroll.show(ui, |ui| markup.show(ui, font_size));
                 return;
             }
         }
@@ -63,7 +63,7 @@ impl Document {
             .viewer
             .get_or_insert_with(|| Viewer::new(self.target.clone(), self.encoding, ui.ctx()));
         match viewer {
-            Ok(viewer) => viewer.show(ui),
+            Ok(viewer) => viewer.show(ui, font_size),
             Err(error) => {
                 ui.colored_label(ui.visuals().error_fg_color, file_error(error));
             }
@@ -124,7 +124,7 @@ impl Viewer {
         })
     }
 
-    fn show(&mut self, ui: &mut egui::Ui) {
+    fn show(&mut self, ui: &mut egui::Ui, font_size: f32) {
         let line = self.page_controls(ui);
         let query = self.find_controls(ui);
         self.update();
@@ -144,7 +144,7 @@ impl Viewer {
             let reset = std::mem::take(&mut self.reset_page);
             let response = page
                 .code
-                .show_text(ui, &page.text.text, 14.0, highlights, reset);
+                .show_text(ui, &page.text.text, font_size, highlights, reset);
             if let Some(response) = response {
                 editor = response.id;
             }
@@ -382,7 +382,7 @@ mod tests {
                     events,
                     ..Default::default()
                 },
-                |ui| document.show(ui),
+                |ui| document.show(ui, 14.0),
             );
         };
         let settle = |document: &mut Document| {

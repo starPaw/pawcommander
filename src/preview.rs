@@ -5,6 +5,7 @@ pub(crate) mod encoding;
 #[cfg(target_os = "macos")]
 pub(crate) mod helper;
 mod hex;
+mod image_view;
 mod large_text;
 mod markup;
 #[cfg(target_os = "macos")]
@@ -34,7 +35,7 @@ use crate::file_error::{
 };
 #[cfg(target_os = "macos")]
 use crate::file_error::{PdfAction, PdfError, PdfProblem};
-use crate::i18n::file_error;
+use crate::i18n::{file_error, text};
 use crate::operations::{Cancellation, TransferError};
 use crate::vfs::{self, Location};
 use std::{
@@ -63,6 +64,7 @@ pub(crate) use pdf::{run_pdf_worker, PDF_WORKER_ARG};
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use tests::{check_sftp_image_metadata, photo_fixture};
 
+const DEFAULT_TEXT_SIZE: u8 = 14;
 const TEXT_LIMIT: usize = 32 * 1024;
 const IMAGE_LIMIT: u64 = 20 * 1024 * 1024;
 const IMAGE_EDGE_LIMIT: u32 = 8192;
@@ -99,9 +101,8 @@ enum Content {
         markup: Option<markup::Document>,
     },
     Image {
-        size: [usize; 2],
+        image: Option<egui::ColorImage>,
         original_size: [u32; 2],
-        rgba: Vec<u8>,
         #[cfg(target_os = "macos")]
         exif: Option<Box<metadata::Exif>>,
     },
@@ -156,6 +157,11 @@ pub struct Preview {
     generation: u64,
     result: Option<Result<Loaded, TransferError>>,
     texture: Option<egui::TextureHandle>,
+    image_view: image_view::ImageView,
+    #[cfg(target_os = "macos")]
+    show_metadata: bool,
+    compact_tools_open: bool,
+    text_size: u8,
     text: TextView,
     encoding: Option<Codec>,
     dirty: bool,
@@ -169,13 +175,39 @@ pub struct Preview {
     cancel: Cancellation,
 }
 
+#[derive(Clone, Copy)]
+enum PreviewMode {
+    Details,
+    QuickLook { texture_limit: usize },
+}
+
+impl PreviewMode {
+    fn quick_look(self) -> bool {
+        matches!(self, Self::QuickLook { .. })
+    }
+
+    fn image_size(self, source: [u32; 2]) -> [u32; 2] {
+        // An RGBA texture occupies at most 32 MiB, even on a large display.
+        const MAX_PIXELS: f64 = 8_388_608.0;
+        let edge = match self {
+            Self::Details => 1200,
+            Self::QuickLook { texture_limit } => texture_limit.clamp(1, 4096) as u32,
+        };
+        let [w, h] = source.map(f64::from);
+        let scale = (f64::from(edge) / w.max(h))
+            .min((MAX_PIXELS / (w * h)).sqrt())
+            .min(1.0);
+        [w, h].map(|v| ((v * scale) as u32).max(1))
+    }
+}
+
 struct PreviewReader {
     requests: Sender<Request>,
     responses: Receiver<Response>,
 }
 
 impl PreviewReader {
-    fn start(quick_look: bool) -> std::io::Result<Self> {
+    fn start(mode: PreviewMode) -> std::io::Result<Self> {
         let (requests, receiver) = mpsc::channel::<Request>();
         let (sender, responses) = mpsc::channel();
         thread::Builder::new()
@@ -189,12 +221,8 @@ impl PreviewReader {
                     if request.cancel.is_requested() {
                         continue;
                     }
-                    let result = load_location(
-                        &request.target,
-                        &request.cancel,
-                        quick_look,
-                        request.encoding,
-                    );
+                    let result =
+                        load_location(&request.target, &request.cancel, mode, request.encoding);
                     if request.cancel.is_requested() {
                         continue;
                     }
@@ -242,6 +270,11 @@ impl Preview {
             generation: 0,
             result: None,
             texture: None,
+            image_view: image_view::ImageView::default(),
+            #[cfg(target_os = "macos")]
+            show_metadata: false,
+            compact_tools_open: false,
+            text_size: DEFAULT_TEXT_SIZE,
             text: TextView::default(),
             encoding: None,
             dirty: false,
@@ -323,27 +356,64 @@ impl Preview {
         fingerprint: Fingerprint,
     ) {
         let changed_path = self.target.as_ref().map(|target| &target.location) != Some(path);
-        ui.add(egui::Label::new(RichText::new(path.name()).heading()).truncate());
-        if !path.is_archive() {
-            let previous = self.hex_mode;
-            ui.horizontal(|ui| {
-                ui.selectable_value(
-                    &mut self.hex_mode,
-                    false,
-                    crate::i18n::text!("Предпросмотр"),
-                );
-                ui.selectable_value(&mut self.hex_mode, true, "Hex");
-            });
-            if self.hex_mode != previous {
-                self.refresh();
-            }
+        let compact = ui.available_width() < 680.0 && ui.available_height() < 340.0;
+        let changed_encoding = ui
+            .horizontal_wrapped(|ui| {
+                ui.spacing_mut().button_padding = egui::vec2(8.0, 4.0);
+                ui.spacing_mut().item_spacing.x = 5.0;
+                if !path.is_archive() {
+                    let previous = self.hex_mode;
+                    ui.selectable_value(&mut self.hex_mode, false, text!("Предпросмотр"));
+                    ui.selectable_value(&mut self.hex_mode, true, "Hex");
+                    if self.hex_mode != previous {
+                        self.refresh();
+                    }
+                }
+                self.update(ui.ctx(), Some(path), Some(fingerprint));
+                if compact && self.has_quick_look_tools(path) {
+                    ui.separator();
+                    ui.toggle_value(&mut self.compact_tools_open, text!("Инструменты"));
+                    if !self.compact_tools_open {
+                        return false;
+                    }
+                }
+                self.quick_look_tools(ui, path)
+            })
+            .inner;
+        ui.separator();
+        if changed_encoding {
+            return;
         }
-        ui.add_space(8.0);
-        self.update(ui.ctx(), Some(path), Some(fingerprint));
+        // Paged readers have their own navigation and search rows. In a short
+        // window let those rows scroll out of the way to reach the document.
+        if ui.available_height() < 245.0 && self.paged_view() {
+            egui::ScrollArea::vertical()
+                .id_salt(("quick-look-page", self.generation))
+                .min_scrolled_height(0.0)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_height(380.0);
+                    self.quick_look_content(ui, path, fingerprint, changed_path);
+                });
+        } else {
+            self.quick_look_content(ui, path, fingerprint, changed_path);
+        }
+    }
+
+    fn quick_look_content(
+        &mut self,
+        ui: &mut egui::Ui,
+        path: &Location,
+        fingerprint: Fingerprint,
+        changed_path: bool,
+    ) {
+        #[cfg(not(target_os = "macos"))]
+        let _ = (path, fingerprint);
+        let font_size = f32::from(self.text_size);
         if let Some(hex) = &mut self.hex {
             match hex {
                 Ok(document) => {
-                    ui.push_id(("hex", self.generation), |ui| document.show(ui));
+                    ui.push_id(("hex", self.generation), |ui| document.show(ui, font_size));
                 }
                 Err(error) => {
                     ui.colored_label(ui.visuals().error_fg_color, file_error(error));
@@ -352,23 +422,10 @@ impl Preview {
             return;
         }
         self.upload_texture(ui.ctx());
-        if self.encoding_picker(ui) {
-            return;
-        }
+        let typing = self.text_input(ui.ctx());
         if let Some(Ok(loaded)) = &mut self.result {
             #[cfg(target_os = "macos")]
-            if let Some(local) = path.local()
-                && matches!(
-                    loaded.content,
-                    Content::Text { .. } | Content::LargeText(_) | Content::Pdf(_)
-                )
-            {
-                if self.summary.is_none()
-                    && ui.button(crate::i18n::text!("Локальное резюме")).clicked()
-                {
-                    self.ocr = None;
-                    self.summary = Some(Box::new(summary::Panel::check(ui.ctx())));
-                }
+            if let Some(local) = path.local() {
                 if let Some(panel) = &mut self.summary {
                     if panel.show(ui, local, fingerprint, loaded.content.encoding()) {
                         self.summary = None;
@@ -376,24 +433,24 @@ impl Preview {
                     }
                     return;
                 }
-            }
-            #[cfg(target_os = "macos")]
-            if let Some(local) = path.local()
-                && matches!(loaded.content, Content::Image { .. } | Content::Pdf(_))
-            {
-                let panel = self.ocr.get_or_insert_with(Default::default);
-                let page = panel.show(ui, local, fingerprint);
-                if let Content::Pdf(document) = &mut loaded.content {
+                if let Content::Pdf(document) = &mut loaded.content
+                    && let Some(panel) = &mut self.ocr
+                {
+                    let page = panel.show(ui, local, fingerprint);
                     document.set_ocr(panel.open(), page);
                 }
             }
             match &mut loaded.content {
                 Content::Table(table) => {
-                    ui.push_id(("table-preview", self.generation), |ui| table.show(ui));
+                    ui.push_id(("table-preview", self.generation), |ui| {
+                        table.show(ui, font_size)
+                    });
                     return;
                 }
                 Content::LargeText(document) => {
-                    ui.push_id(("large-text", self.generation), |ui| document.show(ui));
+                    ui.push_id(("large-text", self.generation), |ui| {
+                        document.show(ui, font_size)
+                    });
                     return;
                 }
                 #[cfg(target_os = "macos")]
@@ -408,23 +465,38 @@ impl Preview {
                     });
                     return;
                 }
+                Content::Image {
+                    original_size,
+                    #[cfg(target_os = "macos")]
+                    exif,
+                    ..
+                } => {
+                    #[cfg(target_os = "macos")]
+                    if self.show_metadata || self.ocr.as_ref().is_some_and(|panel| panel.open()) {
+                        egui::ScrollArea::vertical()
+                            .id_salt(("image-details", self.generation))
+                            .max_height((ui.available_height() * 0.45).clamp(0.0, 200.0))
+                            .min_scrolled_height(0.0)
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| {
+                                if let Some(local) = path.local()
+                                    && let Some(panel) = &mut self.ocr
+                                {
+                                    panel.show(ui, local, fingerprint);
+                                }
+                                if self.show_metadata {
+                                    metadata::show_image(ui, *original_size, exif.as_deref());
+                                }
+                            });
+                    }
+                    if let Some(texture) = &self.texture {
+                        self.image_view.show(ui, texture, *original_size, typing);
+                    }
+                    return;
+                }
                 _ => {}
             }
         }
-        #[cfg(target_os = "macos")]
-        if let Some(Ok(Loaded {
-            content:
-                Content::Image {
-                    original_size,
-                    exif,
-                    ..
-                },
-            ..
-        })) = &self.result
-        {
-            metadata::show_image(ui, *original_size, exif.as_deref());
-        }
-        let image_height = ui.available_height().max(1.0);
         let mut scroll = egui::ScrollArea::vertical().id_salt((
             "quick-look-content",
             self.generation,
@@ -456,14 +528,9 @@ impl Preview {
                                 code,
                                 markup.as_ref(),
                                 &mut self.text,
-                                14.0,
+                                font_size,
                             )
                         });
-                    }
-                    Content::Image { .. } => {
-                        if let Some(texture) = &self.texture {
-                            draw_image(ui, texture, image_height);
-                        }
                     }
                     Content::Unavailable(error) => {
                         ui.label(file_error(error));
@@ -474,7 +541,7 @@ impl Preview {
                     Content::Directory => {
                         ui.label(&loaded.kind);
                     }
-                    Content::Table(_) | Content::LargeText(_) => {}
+                    Content::Image { .. } | Content::Table(_) | Content::LargeText(_) => {}
                     #[cfg(target_os = "macos")]
                     Content::Pdf(_) | Content::Media(_) => {}
                 },
@@ -521,6 +588,12 @@ impl Preview {
 
     pub fn clear(&mut self, ctx: &egui::Context) {
         self.hex_mode = false;
+        self.compact_tools_open = false;
+        self.text_size = DEFAULT_TEXT_SIZE;
+        #[cfg(target_os = "macos")]
+        {
+            self.show_metadata = false;
+        }
         self.result_check = None;
         self.update(ctx, None, None);
     }
@@ -552,6 +625,7 @@ impl Preview {
                 self.summary = None;
             }
             self.text = TextView::default();
+            self.image_view = image_view::ImageView::default();
             self.texture = None;
             if let Some(target) = &self.target {
                 let path = &target.location;
@@ -578,7 +652,14 @@ impl Preview {
 
     fn request_read(&mut self, request: Request) -> Result<(), TransferError> {
         if self.reader.is_none() {
-            self.reader = Some(PreviewReader::start(self.quick_look).map_err(|source| {
+            let mode = if self.quick_look {
+                PreviewMode::QuickLook {
+                    texture_limit: request.context.input(|i| i.max_texture_side),
+                }
+            } else {
+                PreviewMode::Details
+            };
+            self.reader = Some(PreviewReader::start(mode).map_err(|source| {
                 PreviewWorkerError::Start(source)
                     .at(&request.target.location, PreviewWorkerKind::File)
             })?);
@@ -621,6 +702,76 @@ impl Preview {
         }
     }
 
+    fn paged_view(&self) -> bool {
+        let Some(Ok(loaded)) = &self.result else {
+            return matches!(self.hex, Some(Ok(_)));
+        };
+        #[cfg(target_os = "macos")]
+        if matches!(loaded.content, Content::Pdf(_)) {
+            return true;
+        }
+        matches!(loaded.content, Content::Table(_) | Content::LargeText(_))
+    }
+
+    fn has_quick_look_tools(&self, path: &Location) -> bool {
+        let Some(Ok(loaded)) = &self.result else {
+            return matches!(self.hex, Some(Ok(_)));
+        };
+        #[cfg(not(target_os = "macos"))]
+        let _ = path;
+        match loaded.content {
+            #[cfg(target_os = "macos")]
+            Content::Image { .. } => true,
+            #[cfg(target_os = "macos")]
+            Content::Pdf(_) => path.local().is_some(),
+            _ => loaded.content.encoding().is_some(),
+        }
+    }
+
+    fn quick_look_tools(&mut self, ui: &mut egui::Ui, path: &Location) -> bool {
+        if matches!(self.hex, Some(Ok(_))) {
+            ui.separator();
+            text_size_controls(ui, &mut self.text_size);
+            return false;
+        }
+        if self.encoding_picker(ui) {
+            return true;
+        }
+        let Some(Ok(loaded)) = &self.result else {
+            return false;
+        };
+        let readable = matches!(loaded.content, Content::Text { .. } | Content::LargeText(_));
+        if readable || matches!(loaded.content, Content::Table(_)) {
+            ui.separator();
+            text_size_controls(ui, &mut self.text_size);
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let image = matches!(loaded.content, Content::Image { .. });
+            let pdf = matches!(loaded.content, Content::Pdf(_));
+            if image || pdf {
+                ui.separator();
+            }
+            if image {
+                ui.toggle_value(&mut self.show_metadata, text!("Метаданные"));
+            }
+            if path.local().is_some() && self.summary.is_none() {
+                if (readable || pdf) && ui.button(text!("Локальное резюме")).clicked()
+                {
+                    self.ocr = None;
+                    self.summary = Some(Box::new(summary::Panel::check(ui.ctx())));
+                } else if image || pdf {
+                    self.ocr
+                        .get_or_insert_with(Default::default)
+                        .open_button(ui);
+                }
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = path;
+        false
+    }
+
     fn encoding_picker(&mut self, ui: &mut egui::Ui) -> bool {
         let Some(actual) = self
             .result
@@ -635,7 +786,7 @@ impl Preview {
             || crate::tr_format!("Auto ({})", actual.name()),
             |codec| codec.name().to_owned(),
         );
-        ui.horizontal_wrapped(|ui| {
+        let picker = |ui: &mut egui::Ui| {
             let label = ui.label(crate::i18n::text!("Кодировка"));
             egui::ComboBox::from_id_salt("preview-text-encoding")
                 .selected_text(caption)
@@ -647,7 +798,13 @@ impl Preview {
                 })
                 .response
                 .labelled_by(label.id);
-        });
+        };
+        if self.quick_look {
+            ui.separator();
+            picker(ui);
+        } else {
+            ui.horizontal_wrapped(picker);
+        }
         if self.encoding != before {
             self.refresh();
             ui.ctx().request_repaint();
@@ -660,19 +817,16 @@ impl Preview {
         // Upload once; subsequent frames reuse the texture.
         if self.texture.is_none()
             && let Some(Ok(Loaded {
-                content: Content::Image { size, rgba, .. },
+                content: Content::Image { image, .. },
                 ..
             })) = &mut self.result
-            && !rgba.is_empty()
+            && let Some(image) = image.take()
         {
-            let image = egui::ColorImage::from_rgba_unmultiplied(*size, rgba);
             self.texture = Some(ctx.load_texture(
                 format!("file-preview-{}", self.generation),
                 image,
                 egui::TextureOptions::LINEAR,
             ));
-            // The texture owns its pixels now; keep only the small metadata.
-            *rgba = Vec::new();
         }
     }
 
@@ -806,6 +960,32 @@ impl Default for Preview {
     }
 }
 
+fn tool_clicked(response: egui::Response, label: &str, shortcut: &str) -> bool {
+    response
+        .ctx
+        .accesskit_node_builder(response.id, |node| node.set_label(label));
+    if shortcut.is_empty() {
+        response.on_hover_text(label).clicked()
+    } else {
+        response
+            .on_hover_text(format!("{label}  {shortcut}"))
+            .clicked()
+    }
+}
+
+fn text_size_controls(ui: &mut egui::Ui, size: &mut u8) {
+    let smaller = ui.add_enabled(*size > 10, egui::Button::new("A−"));
+    let reset = ui.button(size.to_string());
+    let larger = ui.add_enabled(*size < 30, egui::Button::new("A+"));
+    if tool_clicked(smaller, text!("Уменьшить текст"), "") {
+        *size -= 2;
+    } else if tool_clicked(larger, text!("Увеличить текст"), "") {
+        *size += 2;
+    } else if tool_clicked(reset, text!("Сбросить размер текста"), "") {
+        *size = DEFAULT_TEXT_SIZE;
+    }
+}
+
 fn draw_loading(ui: &mut egui::Ui) {
     let muted = Palette::from_ctx(ui.ctx()).muted;
     ui.horizontal(|ui| {
@@ -909,7 +1089,7 @@ fn draw_icon(ui: &mut egui::Ui, is_dir: bool, name: &str) {
 fn load_location(
     target: &Target,
     cancel: &Cancellation,
-    quick_look: bool,
+    mode: PreviewMode,
     encoding: Option<Codec>,
 ) -> Result<Loaded, TransferError> {
     cancel.check()?;
@@ -917,9 +1097,10 @@ fn load_location(
     if location.local().is_some() {
         #[cfg(target_os = "macos")]
         target.capture_mount()?;
-        return target.checked(load_local(target, cancel, quick_look, encoding));
+        return target.checked(load_local(target, cancel, mode, encoding));
     }
-    let separator = quick_look
+    let separator = mode
+        .quick_look()
         .then(|| table::Separator::from_path(location.path()))
         .flatten();
     let limit = if separator.is_some() {
@@ -948,7 +1129,7 @@ fn load_location(
         )))
     } else {
         let length = stat.size.unwrap_or(bytes.len() as u64);
-        remote_file_preview(target, bytes, length, cancel, quick_look, encoding)
+        remote_file_preview(target, bytes, length, cancel, mode, encoding)
             .unwrap_or_else(Content::Unavailable)
     };
     Ok(Loaded {
@@ -979,7 +1160,7 @@ fn remote_file_preview(
     bytes: Vec<u8>,
     length: u64,
     cancel: &Cancellation,
-    quick_look: bool,
+    mode: PreviewMode,
     encoding: Option<Codec>,
 ) -> Result<Content, TransferError> {
     let location = &target.location;
@@ -992,18 +1173,18 @@ fn remote_file_preview(
         return pdf_content(location, bytes, length, cancel);
     }
     if image_path_format(location.path()).is_none() {
-        return Ok(text_content(target, bytes, quick_look, encoding));
+        return Ok(text_content(target, bytes, mode.quick_look(), encoding));
     }
     if length > IMAGE_LIMIT {
         return Err(image_too_large(location));
     }
-    image_content(location, &bytes, cancel)
+    image_content(location, &bytes, cancel, mode)
 }
 
 fn load_local(
     target: &Target,
     cancel: &Cancellation,
-    quick_look: bool,
+    mode: PreviewMode,
     encoding: Option<Codec>,
 ) -> Result<Loaded, TransferError> {
     let location = &target.location;
@@ -1041,7 +1222,9 @@ fn load_local(
     } else if !metadata.is_file() {
         // Do not open sockets, devices or named pipes: a read may never finish.
         Content::Unavailable(PreviewError::UnsupportedFile(location.clone()).into())
-    } else if quick_look && let Some(separator) = table::Separator::from_path(path) {
+    } else if mode.quick_look()
+        && let Some(separator) = table::Separator::from_path(path)
+    {
         match read_bounded(target, 3, cancel) {
             Ok(prefix) => Content::Table(Box::new(table::Document::new(
                 target.clone(),
@@ -1051,7 +1234,7 @@ fn load_local(
             Err(error) => Content::Unavailable(error),
         }
     } else {
-        load_content(target, metadata.len(), cancel, quick_look, encoding)
+        load_content(target, metadata.len(), cancel, mode, encoding)
             .unwrap_or_else(Content::Unavailable)
     };
     #[cfg(target_os = "macos")]
@@ -1086,7 +1269,7 @@ fn load_content(
     target: &Target,
     length: u64,
     cancel: &Cancellation,
-    quick_look: bool,
+    mode: PreviewMode,
     encoding: Option<Codec>,
 ) -> Result<Content, TransferError> {
     cancel.check()?;
@@ -1108,12 +1291,12 @@ fn load_content(
             return Err(image_too_large(&target.location));
         }
         let bytes = read_bounded(target, IMAGE_LIMIT as usize, cancel)?;
-        return image_content(&target.location, &bytes, cancel);
+        return image_content(&target.location, &bytes, cancel, mode);
     }
     Ok(text_content(
         target,
         read_bounded(target, TEXT_LIMIT, cancel)?,
-        quick_look,
+        mode.quick_look(),
         encoding,
     ))
 }
@@ -1128,6 +1311,7 @@ fn image_content(
     location: &Location,
     bytes: &[u8],
     cancel: &Cancellation,
+    mode: PreviewMode,
 ) -> Result<Content, TransferError> {
     cancel.check()?;
     if bytes.len() > IMAGE_LIMIT as usize {
@@ -1145,12 +1329,19 @@ fn image_content(
     cancel.check()?;
     let decoded = decoded.map_err(|e| ImagePreviewError::Decode(e).at(location))?;
     let original_size = [decoded.width(), decoded.height()];
-    let thumbnail = decoded.thumbnail(1200, 1200).to_rgba8();
+    let size = mode.image_size(original_size);
+    let decoded = if size == original_size {
+        decoded
+    } else {
+        decoded.thumbnail_exact(size[0], size[1])
+    };
+    let pixels = decoded.into_rgba8();
+    cancel.check()?;
+    let image = egui::ColorImage::from_rgba_unmultiplied(size.map(|v| v as usize), &pixels);
     cancel.check()?;
     Ok(Content::Image {
-        size: [thumbnail.width() as usize, thumbnail.height() as usize],
+        image: Some(image),
         original_size,
-        rgba: thumbnail.into_raw(),
         #[cfg(target_os = "macos")]
         exif: metadata::Exif::read(bytes),
     })
@@ -1293,7 +1484,13 @@ mod tests {
     use super::*;
     fn load_test_file(path: &Path) -> Loaded {
         let target = Location::Local(path.into()).into();
-        load_location(&target, &Cancellation::default(), false, None).unwrap()
+        load_location(
+            &target,
+            &Cancellation::default(),
+            PreviewMode::Details,
+            None,
+        )
+        .unwrap()
     }
 
     #[test]
@@ -1765,7 +1962,9 @@ mod tests {
         let loaded = load_location(
             &location.clone().into(),
             &Cancellation::default(),
-            true,
+            PreviewMode::QuickLook {
+                texture_limit: 4096,
+            },
             None,
         )
         .unwrap();
@@ -1872,6 +2071,28 @@ mod tests {
             .iter()
             .any(|(label, _)| label == crate::i18n::text!("Недоступно")));
         assert!(labels.iter().all(|(label, _)| label != "Paw Labs PC-70"));
+        let compact = ctx.run_test_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(360.0, 240.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                ui.add_space(48.0); // Quick Look header
+                preview.show_quick_look(ui, &plain_location, Fingerprint::default());
+            },
+        );
+        assert!(compact
+            .shapes
+            .iter()
+            .any(|shape| matches!(&shape.shape, egui::Shape::Text(label)
+                if label.galley.job.text == text!("Инструменты")
+            )));
+        assert!(compact.shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(label)
+            if label.galley.job.text == "1:1" && label.pos.y + label.galley.size().y <= 240.0
+        )), "metadata must leave room for zoom in a short window");
         assert_eq!(fs::read(photo).unwrap(), fixture);
     }
 
@@ -1890,6 +2111,25 @@ mod tests {
                 assert_eq!(body.chars().count(), code::LINE_BYTES / 2);
             }
             _ => panic!("Expected a text preview"),
+        }
+    }
+
+    #[test]
+    fn quick_look_keeps_image_detail_within_the_renderer_and_memory_limits() {
+        let mode = PreviewMode::QuickLook {
+            texture_limit: 8192,
+        };
+        assert_eq!(mode.image_size([24, 30]), [24, 30]);
+        assert_eq!(mode.image_size([3200, 1600]), [3200, 1600]);
+        assert_eq!(mode.image_size([8192, 1]), [4096, 1]);
+        assert_eq!(PreviewMode::Details.image_size([3200, 1600]), [1200, 600]);
+        let compact = PreviewMode::QuickLook {
+            texture_limit: 2048,
+        };
+        assert_eq!(compact.image_size([1600, 3200]), [1024, 2048]);
+        for size in [[3000, 2811], [4096, 4096], [8192, 4096]] {
+            let [w, h] = mode.image_size(size);
+            assert!(w * h <= 8_388_608);
         }
     }
 
@@ -1940,7 +2180,9 @@ mod tests {
             broken.to_vec(),
             broken.len() as u64,
             &Cancellation::default(),
-            true,
+            PreviewMode::QuickLook {
+                texture_limit: 4096,
+            },
             None,
         ) else {
             panic!("expected a decoder failure");
@@ -1964,7 +2206,7 @@ mod tests {
             checks == 2
         });
         assert!(matches!(
-            image_content(&location, broken, &cancel),
+            image_content(&location, broken, &cancel, PreviewMode::Details),
             Err(TransferError::Cancelled)
         ));
     }

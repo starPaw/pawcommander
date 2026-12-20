@@ -13,7 +13,7 @@ pub(in crate::preview) struct Document {
     pages: usize,
     page: usize,
     page_field: Option<egui::Id>,
-    zoom: Option<u16>,
+    zoom: Zoom,
     search: Search,
     ocr_open: bool,
     requests: mpsc::Sender<Request>,
@@ -23,6 +23,13 @@ pub(in crate::preview) struct Document {
     frame: Option<Page>,
     failed_page: Option<(Raster, TransferError)>,
     stopped: Option<TransferError>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Zoom {
+    Page,
+    Width,
+    Percent(u16),
 }
 
 #[derive(Default)]
@@ -96,7 +103,7 @@ impl Document {
             pages,
             page: 0,
             page_field: None,
-            zoom: None,
+            zoom: Zoom::Page,
             search: Search::default(),
             ocr_open: false,
             requests,
@@ -143,10 +150,18 @@ impl Document {
         }
         ui.separator();
         let viewport_size = ui.available_size().max(egui::Vec2::splat(1.0));
-        egui::ScrollArea::both()
+        let scroll = if self.zoom == Zoom::Width {
+            egui::ScrollArea::vertical().horizontal_scroll_offset(0.0)
+        } else {
+            egui::ScrollArea::both()
+        };
+        scroll
             .id_salt(("pdf-page", self.page))
             .auto_shrink([false, false])
-            .show(ui, |ui| self.draw_page(ui, viewport_size, false));
+            .show(ui, |ui| {
+                let size = egui::vec2(ui.available_width().min(viewport_size.x), viewport_size.y);
+                self.draw_page(ui, size, false);
+            });
     }
 
     fn controls(&mut self, ui: &mut egui::Ui) {
@@ -193,14 +208,20 @@ impl Document {
                 self.go(self.page + 1);
             }
             egui::ComboBox::from_id_salt("pdf-zoom")
-                .selected_text(self.zoom.map_or_else(
-                    || text!("Вписать страницу").into(),
-                    |percent| format!("{percent}%"),
-                ))
+                .selected_text(match self.zoom {
+                    Zoom::Page => text!("Вписать страницу").into(),
+                    Zoom::Width => text!("По ширине").into(),
+                    Zoom::Percent(percent) => format!("{percent}%"),
+                })
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.zoom, None, text!("Вписать страницу"));
+                    ui.selectable_value(&mut self.zoom, Zoom::Page, text!("Вписать страницу"));
+                    ui.selectable_value(&mut self.zoom, Zoom::Width, text!("По ширине"));
                     for percent in [25, 50, 75, 100, 125, 150, 200, 250, 300] {
-                        ui.selectable_value(&mut self.zoom, Some(percent), format!("{percent}%"));
+                        ui.selectable_value(
+                            &mut self.zoom,
+                            Zoom::Percent(percent),
+                            format!("{percent}%"),
+                        );
                     }
                 });
         });
@@ -299,7 +320,7 @@ impl Document {
             page_extent(
                 frame.points,
                 available,
-                if thumbnail { None } else { self.zoom },
+                if thumbnail { Zoom::Page } else { self.zoom },
             )
         });
         let desired_edge = display_size.map_or(if thumbnail { 600 } else { 1200 }, |area| {
@@ -462,11 +483,13 @@ fn show_error(ui: &mut egui::Ui, error: &TransferError) {
     ui.colored_label(ui.visuals().error_fg_color, file_error(error));
 }
 
-fn page_extent(points: egui::Vec2, available: egui::Vec2, zoom: Option<u16>) -> egui::Vec2 {
-    let scale = zoom.map_or_else(
-        || (available.x / points.x).min(available.y / points.y),
-        |percent| f32::from(percent) / 100.0,
-    );
+fn page_extent(points: egui::Vec2, available: egui::Vec2, zoom: Zoom) -> egui::Vec2 {
+    let scale = match zoom {
+        Zoom::Page => (available.x / points.x).min(available.y / points.y),
+        // Extreme page ratios must stay within the existing 300% / 100,000 pt limit.
+        Zoom::Width => (available.x / points.x).min(300_000.0 / points.y),
+        Zoom::Percent(percent) => f32::from(percent) / 100.0,
+    };
     (points * scale).max(egui::Vec2::splat(1.0))
 }
 
@@ -528,6 +551,20 @@ mod tests {
     use super::*;
     use crate::{preview::pdf::Image, test_ui::ContextExt as _};
     use egui::{Event as Input, Key, Modifiers};
+
+    #[test]
+    fn fit_width_fills_the_column_and_allows_vertical_scrolling() {
+        let page = egui::vec2(600.0, 900.0);
+        let area = egui::vec2(800.0, 450.0);
+        assert_eq!(
+            page_extent(page, area, Zoom::Width),
+            egui::vec2(800.0, 1200.0)
+        );
+        assert_eq!(
+            page_extent(page, area, Zoom::Page),
+            egui::vec2(300.0, 450.0)
+        );
+    }
 
     #[test]
     fn optical_match_reveals_its_page_and_ignores_a_stale_text_search() {
@@ -680,7 +717,7 @@ mod tests {
         replies
             .send(Event::Result(highlighted.ticket, page()))
             .unwrap();
-        view.zoom = Some(200);
+        view.zoom = Zoom::Percent(200);
         draw(&mut view, vec![]);
         assert!(matches!(
             requested.try_recv().unwrap().command,

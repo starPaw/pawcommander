@@ -297,11 +297,6 @@ impl Find {
         code: &Code,
         font_size: f32,
     ) -> egui::Id {
-        ui.label(
-            RichText::new(code.name())
-                .small()
-                .color(Palette::from_ctx(ui.ctx()).muted),
-        );
         let search = ui
             .horizontal_wrapped(|ui| {
                 let id = ui.make_persistent_id("code-find");
@@ -358,6 +353,7 @@ impl Find {
                     },
                     self.matches.len()
                 ));
+                ui.label(RichText::new(code.name()).color(Palette::from_ctx(ui.ctx()).teal));
                 id
             })
             .inner;

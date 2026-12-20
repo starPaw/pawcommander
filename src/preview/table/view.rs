@@ -66,7 +66,7 @@ impl Document {
             .is_some_and(|id| ctx.memory(|memory| memory.has_focus(id)))
     }
 
-    pub(in crate::preview) fn show(&mut self, ui: &mut egui::Ui) {
+    pub(in crate::preview) fn show(&mut self, ui: &mut egui::Ui, font_size: f32) {
         let format_changed = self.format_controls(ui);
         let filter_id = ui.scope_id().with("table-filter");
         self.filter_id = Some(filter_id);
@@ -111,6 +111,9 @@ impl Document {
         if let Some(start) = &self.page.start
             && self.page.columns != 0
         {
+            ui.style_mut()
+                .text_styles
+                .insert(egui::TextStyle::Body, egui::FontId::proportional(font_size));
             show_table(ui, &self.page, &start.layout.headers, self.reset_scroll);
             self.reset_scroll = false;
         }

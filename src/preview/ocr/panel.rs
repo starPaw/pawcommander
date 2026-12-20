@@ -227,6 +227,13 @@ impl Panel {
         self.open
     }
 
+    pub(in crate::preview) fn open_button(&mut self, ui: &mut egui::Ui) {
+        if !self.open && ui.button(text!("Искать на сканах (OCR)")).clicked() {
+            self.open = true;
+            self.focus = true;
+        }
+    }
+
     pub(in crate::preview) fn text_input(&self, ctx: &egui::Context) -> bool {
         self.field.is_some_and(|id| ctx.memory(|m| m.has_focus(id)))
     }
@@ -284,11 +291,7 @@ impl Panel {
         expected: Fingerprint,
     ) -> Option<usize> {
         if !self.open {
-            if !ui.button(text!("Искать на сканах (OCR)")).clicked() {
-                return None;
-            }
-            self.open = true;
-            self.focus = true;
+            return None;
         }
         let mut go = self.poll(ui);
         let mut close = false;

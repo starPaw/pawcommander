@@ -58,7 +58,7 @@ impl Document {
         })
     }
 
-    pub(in crate::preview) fn show(&mut self, ui: &mut egui::Ui) {
+    pub(in crate::preview) fn show(&mut self, ui: &mut egui::Ui, font_size: f32) {
         let offset = self.navigation(ui);
         let query = self.search(ui);
         self.update();
@@ -78,7 +78,7 @@ impl Document {
                     last = last,
                 ));
                 ui.separator();
-                show_bytes(ui, page, std::mem::take(&mut self.reset_scroll));
+                show_bytes(ui, page, std::mem::take(&mut self.reset_scroll), font_size);
             }
         }
         let ids = [offset, query];
@@ -285,8 +285,8 @@ impl Document {
     }
 }
 
-fn show_bytes(ui: &mut egui::Ui, page: &Page, reset: bool) {
-    let font = FontId::monospace(13.0);
+fn show_bytes(ui: &mut egui::Ui, page: &Page, reset: bool, font_size: f32) {
+    let font = FontId::monospace(font_size);
     let height = ui.fonts_mut(|fonts| fonts.row_height(&font)) + 2.0;
     let viewport_height = ui.available_height().max(1.0);
     let mut scroll = egui::ScrollArea::both()

@@ -2,8 +2,10 @@ use super::{session::Session, Command, Frame, Metadata, Mode, Snapshot, State};
 use crate::{
     file_error::{MediaAction, MediaError},
     i18n::{file_error, text},
+    icons::{self, Icon},
     operations::{Cancellation, TransferError},
     preview::{metadata, source::Target},
+    theme::{paint_focus, Palette},
 };
 use eframe::egui;
 use std::{
@@ -82,6 +84,11 @@ impl Player {
                     ui.available_height()
                 };
                 super::super::draw_image(ui, texture, height.max(1.0));
+            } else if !scroll_preview
+                && self.metadata.video.is_none()
+                && let Some(audio) = self.metadata.audio
+            {
+                self.audio_disc(ui, audio);
             }
         };
         if scroll_preview {
@@ -93,6 +100,65 @@ impl Player {
         } else {
             draw(ui);
         }
+    }
+
+    fn audio_disc(&self, ui: &mut egui::Ui, audio: super::AudioMetadata) {
+        let p = Palette::from_ctx(ui.ctx());
+        let size = ui.available_size();
+        let radius = (size.y - 60.0).min(size.x - 30.0).min(250.0) * 0.5;
+        if radius < 36.0 {
+            return;
+        }
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        let center = rect.center() - egui::vec2(0.0, 16.0);
+        let painter = ui.painter_at(rect);
+        painter.circle_filled(center, radius, p.surface);
+        for i in 0..10 {
+            painter.circle_stroke(center, radius * (0.50 + i as f32 * 0.05), (1.0, p.raised));
+        }
+        painter.circle_filled(
+            center,
+            radius * 0.43,
+            p.surface.lerp_to_gamma(p.mauve, 0.22),
+        );
+        icons::paint(
+            ui,
+            egui::Rect::from_center_size(center, egui::Vec2::splat(radius * 0.44)),
+            Icon::Music,
+            p.mauve,
+        );
+        if let Some(duration) = self.state.duration {
+            let fraction = (self.state.position / duration).clamp(0.0, 1.0) as f32;
+            let point =
+                |t: f32| center + egui::Vec2::angled((t - 0.25) * std::f32::consts::TAU) * radius;
+            if fraction > 0.0 {
+                let arc = (0..=96)
+                    .map(|i| point(fraction * i as f32 / 96.0))
+                    .collect();
+                painter.add(egui::Shape::line(arc, (3.0, p.mauve)));
+            }
+            painter.circle_filled(point(fraction), 4.0, p.mauve);
+        }
+        let info = [
+            audio.codec.and_then(codec),
+            audio
+                .sample_rate
+                .map(|rate| format!("{} {}", crate::i18n::display::decimal(rate, 0), text!("Гц"))),
+            audio
+                .channels
+                .map(|count| format!("{} {count}", text!("Каналы"))),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("   ·   ");
+        painter.text(
+            center + egui::vec2(0.0, radius + 24.0),
+            egui::Align2::CENTER_CENTER,
+            info,
+            egui::FontId::proportional(14.0),
+            p.muted,
+        );
     }
 
     fn show_metadata(&self, ui: &mut egui::Ui, scroll_rows: bool) {
@@ -159,6 +225,11 @@ impl Player {
     }
 
     fn controls(&mut self, ui: &mut egui::Ui) {
+        // Repeated clicks build on the last requested position, even before AVPlayer catches up.
+        let mut seconds = self
+            .dragging_to
+            .or(self.seek.map(|(_, value)| value))
+            .unwrap_or(self.state.position);
         ui.horizontal_wrapped(|ui| {
             let playing = self
                 .button
@@ -168,7 +239,9 @@ impl Player {
             } else {
                 text!("Воспроизвести")
             };
-            if ui.button(label).clicked() {
+            let play = ui.button(label);
+            paint_focus(ui, &play, 5);
+            if play.clicked() {
                 let command = if playing {
                     Command::Pause
                 } else {
@@ -176,17 +249,34 @@ impl Player {
                 };
                 self.button = self.send(command).map(|ticket| (ticket, !playing));
             }
+            if let Some(duration) = self.state.duration {
+                seconds = seconds.min(duration);
+                for (delta, description) in [
+                    (-10, text!("На 10 секунд назад")),
+                    (10, text!("На 10 секунд вперёд")),
+                ] {
+                    let target = (seconds + f64::from(delta)).clamp(0.0, duration);
+                    let caption =
+                        crate::tr_format!("{seconds} s", seconds = format_args!("{delta:+}"));
+                    let step = ui.add_enabled(
+                        self.dragging_to.is_none() && target != seconds,
+                        egui::Button::new(caption),
+                    );
+                    ui.ctx()
+                        .accesskit_node_builder(step.id, |node| node.set_label(description));
+                    paint_focus(ui, &step, 5);
+                    if step.on_hover_text(description).clicked() {
+                        seconds = target;
+                        self.seek_to(seconds);
+                    }
+                }
+            }
             if self.state.mode == Mode::Buffering {
                 ui.spinner();
                 ui.label(text!("Буферизация…"));
             }
         });
-        let mut seconds = self
-            .dragging_to
-            .or(self.seek.map(|(_, value)| value))
-            .unwrap_or(self.state.position);
         if let Some(duration) = self.state.duration {
-            seconds = seconds.min(duration);
             ui.horizontal(|ui| {
                 ui.spacing_mut().slider_width = (ui.available_width() - 132.0).max(40.0);
                 let response = ui.add(
@@ -202,9 +292,7 @@ impl Player {
                 }
                 if response.drag_stopped() || (response.changed() && !response.dragged()) {
                     seconds = self.dragging_to.take().unwrap_or(seconds);
-                    self.seek = self
-                        .send(Command::Seek(seconds))
-                        .map(|ticket| (ticket, seconds));
+                    self.seek_to(seconds);
                 }
                 ui.label(format!("{} / {}", timestamp(seconds), timestamp(duration)));
             });
@@ -215,6 +303,12 @@ impl Player {
                 timestamp(seconds)
             ));
         }
+    }
+
+    fn seek_to(&mut self, seconds: f64) {
+        self.seek = self
+            .send(Command::Seek(seconds))
+            .map(|ticket| (ticket, seconds));
     }
 
     fn send(&mut self, command: Command) -> Option<u64> {
@@ -438,6 +532,81 @@ mod tests {
     use crate::test_ui::ContextExt as _;
     use crate::vfs::Location;
 
+    fn visible(frame: &egui::FullOutput, name: &str) -> Option<egui::Pos2> {
+        frame
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(label) if label.galley.job.text == name => {
+                    let center = label.pos + label.galley.size() * 0.5;
+                    clipped.clip_rect.contains(center).then_some(center)
+                }
+                _ => None,
+            })
+    }
+
+    fn click(pos: egui::Pos2) -> Vec<egui::Event> {
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        vec![egui::Event::PointerMoved(pos), button(true), button(false)]
+    }
+
+    #[test]
+    fn skip_buttons_accumulate_pending_seeks_and_stop_at_both_ends() {
+        let ctx = egui::Context::default();
+        let (commands, requested) = mpsc::channel();
+        let mut player = Player::new(Location::Local("fixture.wav".into()).into());
+        player.controller = Some(Controller {
+            commands,
+            latest: Arc::new(Mutex::new(Update::default())),
+            cancel: Cancellation::default(),
+        });
+        player.state.mode = Mode::Paused;
+        let draw = |player: &mut Player, events| {
+            ctx.run_test_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(310.0, 100.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| player.controls(ui),
+            )
+        };
+        let back = crate::tr_format!("{seconds} s", seconds = "-10");
+        let forward = crate::tr_format!("{seconds} s", seconds = "+10");
+        let unknown = draw(&mut player, vec![]);
+        assert!(visible(&unknown, &back).is_none());
+        assert!(visible(&unknown, &forward).is_none());
+        player.state.duration = Some(12.5);
+        for (caption, target) in [
+            (&back, None),
+            (&forward, Some(10.0)),
+            (&forward, Some(12.5)),
+            (&forward, None),
+            (&back, Some(2.5)),
+            (&back, Some(0.0)),
+            (&back, None),
+        ] {
+            let pos = visible(&draw(&mut player, vec![]), caption).unwrap();
+            draw(&mut player, click(pos));
+            if let Some(target) = target {
+                let (ticket, Command::Seek(seconds)) = requested.try_recv().unwrap() else {
+                    panic!("expected a seek without changing playback");
+                };
+                assert_eq!(seconds, target);
+                assert_eq!(player.seek, Some((ticket, target)));
+            }
+            assert!(requested.try_recv().is_err());
+        }
+    }
+
     #[test]
     fn short_media_preview_scrolls_to_channels_and_back_to_play() {
         let ctx = egui::Context::default();
@@ -483,32 +652,9 @@ mod tests {
                 },
             )
         };
-        let visible = |frame: &egui::FullOutput, name: &str| {
-            frame
-                .shapes
-                .iter()
-                .find_map(|clipped| match &clipped.shape {
-                    egui::Shape::Text(label) if label.galley.job.text == name => {
-                        let center = label.pos + label.galley.size() * 0.5;
-                        clipped.clip_rect.contains(center).then_some(center)
-                    }
-                    _ => None,
-                })
-        };
         draw(&mut player, vec![]);
         let header = visible(&draw(&mut player, vec![]), text!("Метаданные")).unwrap();
-        draw(&mut player, vec![egui::Event::PointerMoved(header)]);
-        for pressed in [true, false] {
-            draw(
-                &mut player,
-                vec![egui::Event::PointerButton {
-                    pos: header,
-                    button: egui::PointerButton::Primary,
-                    pressed,
-                    modifiers: egui::Modifiers::NONE,
-                }],
-            );
-        }
+        draw(&mut player, click(header));
         let scroll = |player: &mut Player, delta| {
             draw(
                 player,
