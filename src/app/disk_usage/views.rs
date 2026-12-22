@@ -41,7 +41,7 @@ impl Display {
         let node = &analysis.nodes[folder];
         let path = analysis
             .folder
-            .join(&node.path)
+            .join(&self.browser.path)
             .display()
             .escape_debug()
             .to_string();
@@ -54,8 +54,9 @@ impl Display {
                 self.browser.open(analysis, parent);
                 self.hovered = None;
             }
-            ui.strong(row_size(node))
-                .on_hover_text(node_detail(analysis, node));
+            ui.strong(row_size(node)).on_hover_ui(|ui| {
+                ui.label(node_detail(analysis, folder));
+            });
             ui.add(egui::Label::new(&path).selectable(true).truncate())
                 .on_hover_text(&path);
         });
@@ -97,7 +98,7 @@ impl Display {
             let mut plot = map_area;
             if self.view == View::Tree
                 && !self.files
-                && !self.browser.files.is_empty()
+                && !analysis.largest_three(self.browser.folder).is_empty()
                 && map_area.height() >= 315.0
             {
                 let top = map_area.bottom() - 132.0;
@@ -129,14 +130,14 @@ impl Display {
             self.hovered = None;
             match action {
                 Action::Open(id) => self.browser.open(analysis, id),
-                Action::Toggle(entry) => self.browser.toggle(analysis, entry),
+                Action::Toggle(entry) => self.browser.toggle(entry),
             }
         }
         if let Some(id) = self.hovered.or(self.browser.selected) {
             let node = &analysis.nodes[id];
             let path = analysis
                 .folder
-                .join(&node.path)
+                .join(analysis.path(id))
                 .display()
                 .escape_debug()
                 .to_string();
@@ -147,7 +148,9 @@ impl Display {
                 .truncate()
                 .selectable(true),
             )
-            .on_hover_text(node_detail(analysis, node));
+            .on_hover_ui(|ui| {
+                ui.label(node_detail(analysis, id));
+            });
         } else {
             let note =
                 text!("Размеры по выделенным блокам. Клоны APFS могут использовать общие блоки.");
@@ -221,8 +224,12 @@ impl Panel<'_> {
             _ => self.browser.columns.last(),
         }
         .expect("a scanned folder always has a column");
-        let files = matches!(list, List::Files | List::TopFiles);
-        let title = if files {
+        let files = match list {
+            List::TopFiles => Some(self.analysis.largest_three(folder)),
+            List::Files => Some(self.browser.files(self.analysis)),
+            _ => None,
+        };
+        let title = if files.is_some() {
             text!("Крупнейшие файлы").to_owned()
         } else {
             node_name(self.analysis, &self.analysis.nodes[column.folder])
@@ -241,18 +248,12 @@ impl Panel<'_> {
             body.add_sized(size, egui::Label::new(heading).truncate())
                 .on_hover_text(&title);
         }
-        let rows = if list == List::Tree {
-            &self.browser.tree
-        } else {
-            &column.rows
-        };
-        let count = match list {
-            List::TopFiles => self.browser.files.len().min(3),
-            List::Files => self.browser.files.len(),
-            _ => rows.len(),
-        };
+        let browser = self.browser;
+        let analysis = self.analysis;
+        let rows = || browser.rows(analysis, column, list == List::Tree);
+        let count = files.map_or_else(|| rows().len(), <[NodeId]>::len);
         if count == 0 {
-            let empty = match (files, self.analysis.nodes[folder].coverage) {
+            let empty = match (files.is_some(), self.analysis.nodes[folder].coverage) {
                 (true, Coverage::Complete) => text!("Обычные файлы не найдены"),
                 (true, _) => text!("Обычные файлы пока не учтены"),
                 (false, Coverage::Complete) => text!("Папка пуста"),
@@ -282,7 +283,7 @@ impl Panel<'_> {
             });
             if changed
                 && let Some(child) = path_child
-                && let Some(index) = rows.iter().position(|row| row.entry == Entry::Node(child))
+                && let Some(index) = rows().position(self.analysis, child)
             {
                 let offset = (height + body.spacing().item_spacing.y) * index as f32;
                 scroll = scroll.vertical_scroll_offset(
@@ -292,13 +293,13 @@ impl Panel<'_> {
         }
         scroll.show_rows(&mut body, height, count, |ui, range| {
             for index in range {
-                let row = if files {
+                let row = if let Some(files) = files {
                     Row {
-                        entry: Entry::Node(self.browser.files[index]),
+                        entry: Entry::Node(files[index]),
                         depth: 0,
                     }
                 } else {
-                    rows[index]
+                    rows().get(self.analysis, index)
                 };
                 let (_, rect) = ui.allocate_space(vec2(ui.available_width(), height));
                 let id = ui.make_persistent_id((list, row.entry));
@@ -327,7 +328,6 @@ impl Panel<'_> {
         let node = &self.analysis.nodes[id];
         let label = node_name(self.analysis, node);
         let size = row_size(node);
-        let detail = node_detail(self.analysis, node);
         let color = self
             .browser
             .color_index(self.analysis, id)
@@ -461,10 +461,10 @@ impl Panel<'_> {
             if selected { p.blue } else { p.ink },
         );
         if list == List::Files {
-            let path = node
-                .path
-                .strip_prefix(&self.analysis.nodes[folder].path)
-                .unwrap_or(&node.path)
+            let full = self.analysis.path(id);
+            let path = full
+                .strip_prefix(&self.browser.path)
+                .unwrap_or(&full)
                 .to_string_lossy()
                 .escape_debug()
                 .to_string();
@@ -479,7 +479,9 @@ impl Panel<'_> {
                 p.raised,
             );
         }
-        resp.on_hover_text(detail);
+        resp.on_hover_ui(|ui| {
+            ui.label(node_detail(self.analysis, id));
+        });
     }
 
     fn group_row(&mut self, ui: &mut Ui, area: Rect, entry: Entry) {

@@ -126,6 +126,12 @@ impl DiskUsage {
                         crate::i18n::key!("Проверяем занятое место…"),
                         crate::i18n::key!("Остановка…"),
                     );
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(text!("Просмотрено элементов"));
+                        ui.strong(crate::i18n::display::integer(
+                            worker.progress.snapshot().scanned_entries,
+                        ));
+                    });
                 }
                 Phase::Failed(error) => {
                     let message = egui::RichText::new(error.message(Command::DiskUsage.label()))
@@ -278,7 +284,6 @@ fn show_summary(ui: &mut egui::Ui, analysis: &Analysis, run: u64) {
     });
     let status = match &analysis.finish {
         Finish::Stopped => Some(text!("Анализ места остановлен").into()),
-        Finish::Limit(limit) => Some(crate::i18n::disk_usage_limit(limit)),
         Finish::VolumeUnverified(error) => Some(crate::tr_format!(
             "Disk usage analysis stopped. {error}",
             error = crate::i18n::file_error(error)
@@ -345,10 +350,12 @@ fn show_issues(ui: &mut egui::Ui, analysis: &Analysis, run: u64) {
 }
 
 fn node_name(analysis: &Analysis, node: &Node) -> String {
-    node.path.file_name().map_or_else(
-        || analysis.folder.name().escape_debug().to_string(),
-        |name| name.to_string_lossy().escape_debug().to_string(),
-    )
+    let name = analysis.name(node);
+    if name.is_empty() {
+        analysis.folder.name().escape_debug().to_string()
+    } else {
+        name.to_string_lossy().escape_debug().to_string()
+    }
 }
 
 fn row_size(node: &Node) -> String {
@@ -364,12 +371,13 @@ fn row_size(node: &Node) -> String {
     }
 }
 
-fn node_detail(analysis: &Analysis, node: &Node) -> String {
+fn node_detail(analysis: &Analysis, id: NodeId) -> String {
+    let node = &analysis.nodes[id];
     let mut detail = match &node.issue {
         Some(Issue::Failure(error)) => crate::i18n::file_error(error),
         _ => analysis
             .folder
-            .join(&node.path)
+            .join(analysis.path(id))
             .display()
             .escape_debug()
             .to_string(),

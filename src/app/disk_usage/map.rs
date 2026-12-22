@@ -34,7 +34,7 @@ impl Sector {
 
     fn detail(&self, analysis: &Analysis, total: u64) -> String {
         let detail = match self.part {
-            Part::Entry(id) => node_detail(analysis, &analysis.nodes[id]),
+            Part::Entry(id) => node_detail(analysis, id),
             Part::Smaller => text!("Остальные объекты").into(),
             Part::OwnBlocks => text!("Блоки самой папки").into(),
         };
@@ -393,7 +393,7 @@ pub(super) fn show(
             if node.parent.is_some() {
                 ui.strong(text!("В родительскую папку"));
             }
-            ui.label(node_detail(analysis, node));
+            ui.label(node_detail(analysis, folder));
         });
     } else if chart.sectors.is_empty() {
         response.on_hover_text(text!("В этой папке пока нет учтённых блоков"));
@@ -406,9 +406,8 @@ mod tests {
     use super::*;
 
     fn node(allocated: u64, parent: Option<NodeId>, children: Vec<NodeId>) -> Node {
-        Node {
-            path: Default::default(),
-            kind: if children.is_empty() {
+        Node::sample(
+            if children.is_empty() {
                 Kind::File
             } else {
                 Kind::Folder
@@ -416,12 +415,7 @@ mod tests {
             parent,
             children,
             allocated,
-            own_blocks: 0,
-            logical: 0,
-            hard_link: false,
-            issue: None,
-            coverage: Coverage::Complete,
-        }
+        )
     }
 
     #[test]

@@ -27,10 +27,14 @@ fn sample() -> Analysis {
 }
 
 fn find(a: &Analysis, name: &str) -> NodeId {
-    a.nodes
-        .iter()
-        .position(|node| node.path == std::path::Path::new(name))
+    (0..a.nodes.len())
+        .find(|&id| a.path(id) == std::path::Path::new(name))
         .unwrap()
+}
+
+fn entries(a: &Analysis, b: &Browser, tree: bool) -> Vec<Entry> {
+    let rows = b.rows(a, b.columns.last().unwrap(), tree);
+    (0..rows.len()).map(|i| rows.get(a, i).entry).collect()
 }
 
 #[test]
@@ -41,10 +45,8 @@ fn groups_are_disjoint_expandable_and_follow_an_opened_branch() {
         (Group::Small, vec!["tiny1", "tiny2"]),
         (Group::Hidden, vec![".cache"]),
     ] {
-        let entry = b
-            .tree
-            .iter()
-            .map(|row| row.entry)
+        let entry = entries(&a, &b, true)
+            .into_iter()
             .find(|entry| matches!(entry,Entry::Group{kind:k,..} if *k==kind))
             .unwrap();
         let Entry::Group { bytes, count, .. } = entry else {
@@ -57,11 +59,12 @@ fn groups_are_disjoint_expandable_and_follow_an_opened_branch() {
             ids.iter().map(|&id| a.nodes[id].allocated).sum::<u64>()
         );
         for open in [true, false] {
-            b.toggle(&a, entry);
+            b.toggle(entry);
             for &id in &ids {
-                for rows in [&b.tree, &b.columns[0].rows] {
+                for tree in [true, false] {
+                    let rows = entries(&a, &b, tree);
                     assert_eq!(
-                        rows.iter().filter(|r| r.entry == Entry::Node(id)).count(),
+                        rows.iter().filter(|&&r| r == Entry::Node(id)).count(),
                         usize::from(open)
                     );
                 }
@@ -70,7 +73,7 @@ fn groups_are_disjoint_expandable_and_follow_an_opened_branch() {
     }
     b.open(&a, find(&a, ".cache"));
     assert!(b.groups.contains(&(0, Group::Hidden)));
-    assert_eq!(b.files, [find(&a, ".cache/a")]);
+    assert_eq!(b.files(&a), [find(&a, ".cache/a")]);
 }
 
 #[test]
@@ -81,24 +84,24 @@ fn largest_files_and_colors_belong_to_current_branch_and_expansion_survives_navi
     let build = find(&a, "Projects/Build");
     let output = find(&a, "Projects/Build/output.bin");
     let notes = find(&a, "Projects/notes.txt");
-    b.toggle(&a, Entry::Node(projects));
-    b.toggle(&a, Entry::Node(build));
-    let initial = b.tree.iter().map(|r| r.entry).collect::<Vec<_>>();
+    b.toggle(Entry::Node(projects));
+    b.toggle(Entry::Node(build));
+    let initial = entries(&a, &b, true);
     assert!(initial.contains(&Entry::Node(output)));
     b.open(&a, projects);
-    assert_eq!(b.files, [output, notes]);
+    assert_eq!(b.files(&a), [output, notes]);
     assert_eq!(b.color_index(&a, output), b.color_index(&a, build));
     b.open(&a, build);
     assert_eq!(
         b.columns.iter().map(|c| c.folder).collect::<Vec<_>>(),
         [0, projects, build]
     );
-    assert_eq!(b.files, [output]);
+    assert_eq!(b.files(&a), [output]);
     b.open(&a, notes);
     assert_eq!((b.folder, b.selected), (projects, Some(notes)));
     b.open(&a, 0);
-    assert_eq!(b.tree.iter().map(|r| r.entry).collect::<Vec<_>>(), initial);
-    assert_eq!(b.files, a.files);
+    assert_eq!(entries(&a, &b, true), initial);
+    assert!(std::ptr::eq(b.files(&a), a.files.as_slice()));
 }
 
 #[test]

@@ -467,6 +467,8 @@ impl std::error::Error for TransferError {
 #[derive(Clone, Default)]
 pub(crate) struct Snapshot {
     pub item: Option<PathBuf>,
+    #[cfg(target_os = "macos")]
+    pub scanned_entries: usize,
     pub waiting_for_conflict: bool,
     pub transfer: Option<Transfer>,
     pub verification: Option<Verification>,
@@ -731,6 +733,21 @@ impl Progress {
 
     pub fn item(&mut self, path: &Path) {
         self.set_item(path, false);
+    }
+
+    /// Avoid cloning the current path and locking the view for every folder.
+    #[cfg(target_os = "macos")]
+    pub fn scan_progress(&mut self, path: &Path, entries: usize, force: bool) {
+        if self.view.is_none()
+            || (!force
+                && self
+                    .last_update
+                    .is_some_and(|last| last.elapsed() < UPDATE_INTERVAL))
+        {
+            return;
+        }
+        self.current.scanned_entries = entries;
+        self.item(path);
     }
 
     pub fn waiting_for_conflict(&mut self, path: &Path) {
