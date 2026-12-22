@@ -230,4 +230,84 @@ fn switching_views_and_file_ranking_keeps_the_same_scan_and_folder() {
         assert!(matches!(dialog.phase, Phase::Finished(_)));
         assert_eq!(dialog.run, 7);
     }
+
+    click(&mut dialog, "Build");
+    assert_eq!(dialog.display.browser.trail.len(), 3);
+    click(&mut dialog, text!("Крупнейшие файлы"));
+    click(&mut dialog, "Projects");
+    assert_eq!(dialog.display.browser.trail, [0, projects]);
+    assert!(dialog.display.files);
+    assert_eq!(dialog.run, 7);
+}
+
+#[test]
+fn reveal_expands_a_group_and_invalidates_cached_rows() {
+    let a = sample();
+    let mut b = Browser::new(&a);
+    b.toggle(Entry::Node(find(&a, "Projects")));
+    let tiny = find(&a, "tiny2");
+    for tree in [false, true] {
+        assert!(!entries(&a, &b, tree).contains(&Entry::Node(tiny)));
+    }
+    b.reveal(&a, tiny);
+    assert_eq!(b.selected, Some(tiny));
+    for tree in [false, true] {
+        assert!(entries(&a, &b, tree).contains(&Entry::Node(tiny)));
+    }
+    let hidden = find(&a, ".cache/a");
+    b.reveal(&a, hidden);
+    assert_eq!(b.trail, [0, find(&a, ".cache")]);
+    assert_eq!(b.selected, Some(hidden));
+    assert!(b.groups.contains(&(0, Group::Hidden)));
+}
+
+#[test]
+fn revealed_file_scrolls_into_view_even_in_a_collapsed_group() {
+    let root = tempfile::tempdir().unwrap();
+    for i in 0..70 {
+        fs::write(root.path().join(format!(".item-{i:02}")), []).unwrap();
+    }
+    let a = usage::analyze(
+        &Location::Local(root.path().to_owned()),
+        &mut Progress::default(),
+    )
+    .unwrap();
+    let target = find(&a, ".item-62");
+    for view in [View::Columns, View::Tree, View::Map] {
+        let mut d = Display {
+            view,
+            browser: Browser::new(&a),
+            scroll_to: Some(target),
+            ..Default::default()
+        };
+        d.browser.reveal(&a, target);
+        let ctx = egui::Context::default();
+        for _ in 0..2 {
+            let frame = ctx.run_test_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        Pos2::ZERO,
+                        egui::vec2(1024.0, 720.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| d.show(ui, &a, 1, 300.0),
+            );
+            assert!(
+                frame.shapes.iter().any(|clip| {
+                    let egui::Shape::Text(label) = &clip.shape else {
+                        return false;
+                    };
+                    let center = label.pos + label.galley.size() * 0.5;
+                    let list = if view == View::Map {
+                        center.x > 550.0
+                    } else {
+                        center.x < 500.0
+                    };
+                    list && label.galley.job.text == ".item-62" && clip.clip_rect.contains(center)
+                }),
+                "file missing in {view:?}"
+            );
+        }
+    }
 }

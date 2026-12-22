@@ -456,6 +456,8 @@ catalog! {
     "Анализировать папку" => ("Analyze folder", "Analyzovat složku"),
     "Сведения о томе недоступны" => ("Volume information unavailable", "Údaje o svazku nejsou k dispozici"),
     "Крупнейшие файлы" => ("Largest files", "Největší soubory"),
+    "Доля" => ("Share", "Podíl"),
+    "Содержимое папки" => ("Folder contents", "Obsah složky"),
     "Карта места" => ("Disk map", "Mapa disku"),
     "Начать анализ" => ("Start analysis", "Spustit analýzu"),
     "Размеры по выделенным блокам. Клоны APFS могут использовать общие блоки." => ("Sizes reflect allocated blocks. APFS clones may share blocks.", "Velikosti odpovídají přiděleným blokům. Klony APFS mohou bloky sdílet."),

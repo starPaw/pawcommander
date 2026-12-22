@@ -1,5 +1,6 @@
 mod browser;
 mod map;
+mod navigation;
 #[cfg(test)]
 mod tests;
 mod views;
@@ -36,9 +37,11 @@ struct Display {
     files: bool,
     browser: Browser,
     hovered: Option<NodeId>,
+    scroll_to: Option<NodeId>,
 }
 
 fn accent(p: &Palette, index: usize) -> egui::Color32 {
+    use egui::Color32;
     let colors = [
         p.blue,
         p.mauve,
@@ -50,7 +53,41 @@ fn accent(p: &Palette, index: usize) -> egui::Color32 {
         p.success,
         p.muted,
     ];
-    colors[index % colors.len()]
+    let i = index % colors.len();
+    // Preserve the system's high contrast and light palettes.
+    if p.bg.intensity() > 0.5 || p.ink == p.muted {
+        return colors[i];
+    }
+    let vivid = [
+        0x80aaff, 0xb096ff, 0x4ddcba, 0xffaa64, 0xff88ae, 0x65cfef, 0xfada76, 0xa5df80, 0x97a8c3,
+    ][i];
+    let color = Color32::from_rgb((vivid >> 16) as u8, (vivid >> 8) as u8, vivid as u8);
+    colors[i].lerp_to_gamma(color, 0.85)
+}
+
+fn folder_icon(ui: &egui::Ui, rect: egui::Rect, color: egui::Color32) {
+    // Match the hue of the corresponding branch, including the folder tab.
+    let tab = rect.shrink2(rect.size() * egui::vec2(0.055, 0.15));
+    let back = color.lerp_to_gamma(egui::Color32::BLACK, 0.32);
+    let front = tab.with_min_y(tab.top() + tab.height() * 0.32);
+    let painter = ui.painter();
+    painter.rect_filled(tab.with_max_x(tab.center().x), 2, back);
+    painter.rect_filled(tab.with_min_y(tab.top() + tab.height() * 0.13), 2, back);
+    painter.rect_filled(front, 2, color);
+}
+
+fn chevron(ui: &egui::Ui, center: egui::Pos2, open: bool, color: egui::Color32) {
+    let path = [
+        egui::vec2(-2.0, -4.0),
+        egui::vec2(2.0, 0.0),
+        egui::vec2(-2.0, 4.0),
+    ];
+    let points = path
+        .into_iter()
+        .map(|v| center + if open { -v.rot90() } else { v })
+        .collect();
+    ui.painter()
+        .add(egui::Shape::line(points, egui::Stroke::new(1.4, color)));
 }
 
 pub(super) struct DiskUsage {
@@ -99,8 +136,13 @@ impl DiskUsage {
             let bounds = ctx.content_rect().size();
             ui.set_width((bounds.x - 50.0).clamp(230.0, if finished { 1240.0 } else { 780.0 }));
             let top = ui.next_widget_position().y;
+            let wide = ui.available_width() >= 1050.0;
             ui.horizontal_wrapped(|ui| {
                 ui.heading(Command::DiskUsage.label());
+                if finished && wide {
+                    ui.add_space(12.0);
+                    self.display.view_selector(ui);
+                }
                 match &self.volume {
                     Phase::Finished(Some(v)) => volume_info(ui, v),
                     Phase::Running(_) => {
@@ -142,30 +184,18 @@ impl DiskUsage {
                     ui.label(text!("Анализ места остановлен"));
                 }
                 Phase::Finished(analysis) => {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.selectable_value(
-                            &mut self.display.view,
-                            View::Columns,
-                            text!("Колонки"),
-                        );
-                        ui.selectable_value(&mut self.display.view, View::Map, text!("Карта"));
-                        ui.selectable_value(&mut self.display.view, View::Tree, text!("Дерево"));
-                        ui.separator();
-                        ui.selectable_value(&mut self.display.files, false, text!("Папки"));
-                        ui.selectable_value(
-                            &mut self.display.files,
-                            true,
-                            text!("Крупнейшие файлы"),
-                        );
-                    });
-                    self.display.path_bar(ui, analysis);
-                    egui::ScrollArea::vertical()
-                        .id_salt(("usage-summary", self.run))
-                        .max_height((bounds.y * 0.18).clamp(60.0, 145.0))
-                        .show(ui, |ui| show_summary(ui, analysis, self.run));
+                    self.display.navigation(ui, analysis, wide);
+                    let partial = analysis.is_partial();
+                    if partial {
+                        egui::ScrollArea::vertical()
+                            .id_salt(("usage-summary", self.run))
+                            .max_height((bounds.y * 0.18).clamp(60.0, 145.0))
+                            .show(ui, |ui| show_summary(ui, analysis, self.run));
+                    }
                     let used = ui.next_widget_position().y - top;
                     let height = (bounds.y
                         - used
+                        - if partial { 0.0 } else { 31.0 }
                         - if ui.available_width() < 550.0 {
                             155.0
                         } else {
@@ -173,6 +203,9 @@ impl DiskUsage {
                         })
                     .clamp(100.0, 600.0);
                     self.display.show(ui, analysis, self.run, height);
+                    if !partial {
+                        show_summary(ui, analysis, self.run);
+                    }
                 }
             }
             ui.add_space(4.0);
@@ -219,6 +252,7 @@ impl DiskUsage {
             let folder = self.folder.clone();
             self.display.browser = Browser::default();
             self.display.hovered = None;
+            self.display.scroll_to = None;
             let target = match &self.volume {
                 Phase::Finished(Some(v)) if whole => Some(v.clone()),
                 _ => None,
@@ -238,27 +272,45 @@ impl DiskUsage {
 
 fn volume_info(ui: &mut egui::Ui, v: &Volume) {
     let p = Palette::from_ctx(ui.ctx());
-    ui.separator();
+    let name = v.name.escape_debug().to_string();
+    let capacity = crate::tr_format!(
+        "{available} available of {capacity}",
+        available = human_size(v.available),
+        capacity = human_size(v.total)
+    );
+    let width = |s: &str| {
+        ui.painter()
+            .layout_no_wrap(
+                s.to_owned(),
+                egui::TextStyle::Body.resolve(ui.style()),
+                p.ink,
+            )
+            .size()
+            .x
+    };
+    let name_width = width(&name).min(165.0);
+    let bar = v.total > 0 && ui.max_rect().width() > 650.0;
+    let spare = ui.available_size_before_wrap().x
+        - name_width
+        - 3.0
+        - width(&capacity)
+        - if bar { 109.0 } else { 21.0 }
+        - ui.spacing().item_spacing.x * if bar { 4.0 } else { 3.0 };
+    if spare > 0.0 {
+        ui.add_space(spare);
+    }
     let (icon, _) = ui.allocate_exact_size(egui::Vec2::splat(21.0), egui::Sense::hover());
     icons::paint(ui, icon, Icon::Drive, p.muted);
-    let name = v.name.escape_debug().to_string();
-    ui.add_sized(
-        [ui.max_rect().width().min(190.0), 24.0],
-        egui::Label::new(&name).truncate(),
-    )
-    .on_hover_text(&name);
-    if v.total > 0 && ui.max_rect().width() > 650.0 {
+    ui.add_sized([name_width + 1.0, 24.0], egui::Label::new(&name).truncate())
+        .on_hover_text(&name);
+    if bar {
         let (bar, _) = ui.allocate_exact_size(egui::vec2(88.0, 7.0), egui::Sense::hover());
         ui.painter().rect_filled(bar, 3.0, p.raised);
         let used = v.total.saturating_sub(v.available) as f32 / v.total as f32;
         ui.painter()
             .rect_filled(bar.with_max_x(bar.left() + used * bar.width()), 3.0, p.blue);
     }
-    ui.label(crate::tr_format!(
-        "{available} available of {capacity}",
-        available = human_size(v.available),
-        capacity = human_size(v.total)
-    ));
+    ui.label(capacity);
 }
 
 fn show_summary(ui: &mut egui::Ui, analysis: &Analysis, run: u64) {
@@ -275,12 +327,26 @@ fn show_summary(ui: &mut egui::Ui, analysis: &Analysis, run: u64) {
             ui.strong(total);
         }
         ui.separator();
-        ui.weak(crate::tr_format!(
-            "Files counted: {} · symbolic links skipped: {} · extra hard links excluded: {}",
-            analysis.files.len(),
-            analysis.symlinks,
-            analysis.hard_links,
-        ));
+        let files = crate::i18n::display::integer(analysis.files.len());
+        let counts = if analysis.symlinks == 0 && analysis.hard_links == 0 {
+            crate::tr_format!("Files counted: {}", files)
+        } else {
+            crate::tr_format!(
+                "Files counted: {} · symbolic links skipped: {} · extra hard links excluded: {}",
+                files,
+                crate::i18n::display::integer(analysis.symlinks),
+                crate::i18n::display::integer(analysis.hard_links),
+            )
+        };
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(&counts)
+                    .size(13.0)
+                    .color(Palette::from_ctx(ui.ctx()).muted),
+            )
+            .truncate(),
+        )
+        .on_hover_text(&counts);
     });
     let status = match &analysis.finish {
         Finish::Stopped => Some(text!("Анализ места остановлен").into()),

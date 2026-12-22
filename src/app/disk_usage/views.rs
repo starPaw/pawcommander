@@ -1,3 +1,5 @@
+mod files;
+
 use super::{
     accent,
     browser::{Browser, Entry, Group, Row},
@@ -14,6 +16,7 @@ use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Rect, Sense, Ui, V
 #[derive(Clone, Copy)]
 enum Action {
     Open(NodeId),
+    Reveal(NodeId),
     Toggle(Entry),
 }
 
@@ -33,35 +36,10 @@ struct Panel<'a> {
     active: Option<NodeId>,
     hovered: Option<NodeId>,
     action: Option<Action>,
+    scroll_to: Option<NodeId>,
 }
 
 impl Display {
-    pub(super) fn path_bar(&mut self, ui: &mut Ui, analysis: &Analysis) {
-        let folder = self.browser.folder;
-        let node = &analysis.nodes[folder];
-        let path = analysis
-            .folder
-            .join(&self.browser.path)
-            .display()
-            .escape_debug()
-            .to_string();
-        ui.horizontal(|ui| {
-            if let Some(parent) = node.parent
-                && icons::button(ui, Icon::Up, "", false)
-                    .on_hover_text(text!("На уровень выше"))
-                    .clicked()
-            {
-                self.browser.open(analysis, parent);
-                self.hovered = None;
-            }
-            ui.strong(row_size(node)).on_hover_ui(|ui| {
-                ui.label(node_detail(analysis, folder));
-            });
-            ui.add(egui::Label::new(&path).selectable(true).truncate())
-                .on_hover_text(&path);
-        });
-    }
-
     pub(super) fn show(&mut self, ui: &mut Ui, analysis: &Analysis, run: u64, height: f32) {
         let (body, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
         let mut panel = Panel {
@@ -71,6 +49,7 @@ impl Display {
             active: self.hovered.or(self.browser.selected),
             hovered: None,
             action: None,
+            scroll_to: self.scroll_to.take(),
         };
         let mut content = ui.new_child(
             egui::UiBuilder::new()
@@ -78,11 +57,30 @@ impl Display {
                 .max_rect(body),
         );
         content.shrink_clip_rect(body);
-        content.painter().rect_filled(body, 7.0, panel.palette.bg);
+        let p = panel.palette;
+        content.painter().rect_filled(body, 8.0, p.bg);
+        content.painter().rect_stroke(
+            body,
+            8.0,
+            egui::Stroke::new(1.0, p.line),
+            egui::StrokeKind::Inside,
+        );
         if self.files && self.view == View::Columns {
             panel.list(&mut content, body, List::Files, None);
         } else {
             let (list, map_area) = layout(body, self.view);
+            let stroke = egui::Stroke::new(1.0, p.line);
+            if list.top() > map_area.top() {
+                content
+                    .painter()
+                    .hline(body.x_range(), list.top() - 2.0, stroke);
+            } else {
+                content.painter().vline(
+                    list.left().max(map_area.left()) - 2.0,
+                    body.y_range(),
+                    stroke,
+                );
+            }
             let mode = if self.files {
                 List::Files
             } else if self.view == View::Tree {
@@ -101,7 +99,7 @@ impl Display {
                 && !analysis.largest_three(self.browser.folder).is_empty()
                 && map_area.height() >= 315.0
             {
-                let top = map_area.bottom() - 132.0;
+                let top = map_area.bottom() - 144.0;
                 panel.list(&mut content, map_area.with_min_y(top), List::TopFiles, None);
                 plot.set_bottom(top - 4.0);
             }
@@ -114,9 +112,14 @@ impl Display {
                 &self.browser,
                 panel.hovered.or(self.browser.selected),
                 plot.height(),
+                self.view == View::Map,
             );
             if let Some(id) = clicked {
-                panel.action = Some(Action::Open(id));
+                panel.action = Some(if analysis.nodes[id].kind == Kind::File {
+                    Action::Reveal(id)
+                } else {
+                    Action::Open(id)
+                });
             }
             panel.hovered = hovered.or(panel.hovered);
         }
@@ -130,8 +133,14 @@ impl Display {
             self.hovered = None;
             match action {
                 Action::Open(id) => self.browser.open(analysis, id),
+                Action::Reveal(id) => {
+                    self.browser.reveal(analysis, id);
+                    self.files = false;
+                    self.scroll_to = Some(id);
+                }
                 Action::Toggle(entry) => self.browser.toggle(entry),
             }
+            ui.ctx().request_repaint();
         }
         if let Some(id) = self.hovered.or(self.browser.selected) {
             let node = &analysis.nodes[id];
@@ -143,7 +152,7 @@ impl Display {
                 .to_string();
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new(format!("{}   ·   {path}", row_size(node))).small(),
+                    egui::RichText::new(format!("{}   ·   {path}", row_size(node))).size(12.0),
                 )
                 .truncate()
                 .selectable(true),
@@ -154,8 +163,10 @@ impl Display {
         } else {
             let note =
                 text!("Размеры по выделенным блокам. Клоны APFS могут использовать общие блоки.");
-            ui.add(egui::Label::new(egui::RichText::new(note).small().weak()).truncate())
-                .on_hover_text(note);
+            ui.add(
+                egui::Label::new(egui::RichText::new(note).size(12.0).color(p.muted)).truncate(),
+            )
+            .on_hover_text(note);
         }
     }
 }
@@ -167,7 +178,7 @@ fn layout(body: Rect, view: View) -> (Rect, Rect) {
     }
     let fraction = match view {
         View::Columns => 0.58,
-        View::Map => 0.53,
+        View::Map => 0.54,
         View::Tree => 0.64,
     };
     let x = body.left() + body.width() * fraction;
@@ -229,29 +240,11 @@ impl Panel<'_> {
             List::Files => Some(self.browser.files(self.analysis)),
             _ => None,
         };
-        let title = if files.is_some() {
-            text!("Крупнейшие файлы").to_owned()
-        } else {
-            node_name(self.analysis, &self.analysis.nodes[column.folder])
-        };
-        let heading = egui::RichText::new(&title).strong();
-        let size = [body.available_width(), 25.0];
-        if path_child.is_some() {
-            if body
-                .add_sized(size, egui::Button::new(heading).frame(false).truncate())
-                .on_hover_text(&title)
-                .clicked()
-            {
-                self.action = Some(Action::Open(column.folder));
-            }
-        } else {
-            body.add_sized(size, egui::Label::new(heading).truncate())
-                .on_hover_text(&title);
-        }
         let browser = self.browser;
         let analysis = self.analysis;
         let rows = || browser.rows(analysis, column, list == List::Tree);
         let count = files.map_or_else(|| rows().len(), <[NodeId]>::len);
+        self.header(&mut body, list, count, path_child.is_some());
         if count == 0 {
             let empty = match (files.is_some(), self.analysis.nodes[folder].coverage) {
                 (true, Coverage::Complete) => text!("Обычные файлы не найдены"),
@@ -263,8 +256,10 @@ impl Panel<'_> {
             return;
         }
         let height = match list {
-            List::Files => 46.0,
-            List::Ranking => 40.0,
+            List::Files => 59.0,
+            List::Ranking => 49.0,
+            List::TopFiles => 32.0,
+            List::Column(_) => 34.0,
             _ => 30.0,
         };
         let mut scroll = egui::ScrollArea::vertical()
@@ -272,6 +267,9 @@ impl Panel<'_> {
             .max_height(body.available_height())
             .min_scrolled_height(0.0)
             .auto_shrink([false, false]);
+        let mut target = self
+            .scroll_to
+            .filter(|_| owner == folder && files.is_none());
         if matches!(list, List::Column(_)) {
             let key = body.make_persistent_id("path-child");
             let changed = body.data_mut(|data| {
@@ -281,15 +279,17 @@ impl Panel<'_> {
                 }
                 last != path_child
             });
-            if changed
-                && let Some(child) = path_child
-                && let Some(index) = rows().position(self.analysis, child)
-            {
-                let offset = (height + body.spacing().item_spacing.y) * index as f32;
-                scroll = scroll.vertical_scroll_offset(
-                    (offset - (body.available_height() - height) * 0.5).max(0.0),
-                );
+            if changed && path_child.is_some() {
+                target = path_child;
             }
+        }
+        if let Some(id) = target
+            && let Some(index) = rows().position(self.analysis, id)
+        {
+            let offset = (height + body.spacing().item_spacing.y) * index as f32;
+            scroll = scroll.vertical_scroll_offset(
+                (offset - (body.available_height() - height) * 0.5).max(0.0),
+            );
         }
         scroll.show_rows(&mut body, height, count, |ui, range| {
             for index in range {
@@ -305,9 +305,82 @@ impl Panel<'_> {
                 let id = ui.make_persistent_id((list, row.entry));
                 let mut line = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(rect));
                 line.shrink_clip_rect(rect);
-                self.row(&mut line, rect, row, list, path_child);
+                if list == List::Files
+                    && let Some(files) = files
+                {
+                    self.file_row(&mut line, rect, files, index);
+                } else {
+                    self.row(&mut line, rect, row, list, path_child);
+                }
             }
         });
+    }
+
+    fn header(&mut self, ui: &mut Ui, list: List, count: usize, clickable: bool) {
+        let p = self.palette;
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 31.0), Sense::hover());
+        let title = match list {
+            List::Column(id) => node_name(self.analysis, &self.analysis.nodes[id]),
+            List::Tree => text!("Имя").to_owned(),
+            List::Ranking => text!("Содержимое папки").to_owned(),
+            List::TopFiles => text!("Крупнейшие файлы").to_owned(),
+            List::Files => format!(
+                "{}  ·  {}",
+                text!("Крупнейшие файлы"),
+                crate::i18n::display::integer(count as u64)
+            ),
+        };
+        let painter = ui.painter();
+        painter.rect_filled(r, 4.0, p.bg.lerp_to_gamma(p.raised, 0.40));
+        painter.hline(r.x_range(), r.bottom(), egui::Stroke::new(1.0, p.line));
+        if clickable && let List::Column(id) = list {
+            let resp = ui.interact(r, ui.scope_id().with("header"), Sense::click());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &title));
+            if resp.hovered() {
+                painter.rect_filled(r, 4.0, p.raised);
+            }
+            theme::paint_focus(ui, &resp, 4);
+            if resp.on_hover_text(&title).clicked() {
+                self.action = Some(Action::Open(id));
+            }
+        }
+        let mut end = r.right() - if list == List::Files { 48.0 } else { 9.0 };
+        if r.width() > 152.0 && list != List::TopFiles {
+            let arrow = Rect::from_center_size(pos2(end - 6.0, r.center().y), Vec2::splat(14.0));
+            icons::paint(ui, arrow, Icon::ChevronDown, p.muted);
+            let size = painter.text(
+                pos2(end - 16.0, r.center().y),
+                Align2::RIGHT_CENTER,
+                text!("Размер"),
+                FontId::proportional(12.5),
+                p.muted,
+            );
+            end = size.left() - 8.0;
+            if list == List::Tree && r.width() > 310.0 {
+                let x = r.right() - 129.0 - (r.width() - 10.0) * 0.26;
+                painter.text(
+                    pos2(x, r.center().y),
+                    Align2::LEFT_CENTER,
+                    text!("Доля"),
+                    FontId::proportional(12.5),
+                    p.muted,
+                );
+                end = x - 8.0;
+            }
+        }
+        label_at(
+            ui,
+            r.left() + 9.0,
+            end,
+            r.center().y,
+            title,
+            13.0,
+            if list == List::TopFiles {
+                p.ink
+            } else {
+                p.muted
+            },
+        );
     }
 
     fn row(&mut self, ui: &mut Ui, rect: Rect, row: Row, list: List, path_child: Option<NodeId>) {
@@ -351,14 +424,10 @@ impl Panel<'_> {
                     )
                 });
                 theme::paint_focus(ui, &resp, 4);
-                icons::paint(
+                super::chevron(
                     ui,
-                    Rect::from_center_size(toggle.center(), Vec2::splat(15.0)),
-                    if open {
-                        Icon::ChevronDown
-                    } else {
-                        Icon::Forward
-                    },
+                    toggle.center(),
+                    open,
                     if resp.hovered() { p.ink } else { p.muted },
                 );
                 if resp.on_hover_text(caption).clicked() {
@@ -367,7 +436,9 @@ impl Panel<'_> {
             }
             area.set_left(area.left() + 22.0);
         }
-        let resp = ui.interact(area, ui.scope_id().with("item"), Sense::click());
+        let resp = ui
+            .interact(area, ui.scope_id().with("item"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
         resp.widget_info(|| {
             egui::WidgetInfo::selected(
                 egui::Role::Button,
@@ -377,7 +448,11 @@ impl Panel<'_> {
             )
         });
         if resp.clicked() {
-            self.action = Some(Action::Open(id));
+            self.action = Some(if list == List::TopFiles {
+                Action::Reveal(id)
+            } else {
+                Action::Open(id)
+            });
         }
         if resp.hovered() {
             self.hovered = Some(id);
@@ -398,23 +473,27 @@ impl Panel<'_> {
         }
         theme::paint_focus(ui, &resp, 5);
         let mid = area.center().y;
-        let name_y = match list {
-            List::Files => mid - 9.0,
-            List::Ranking => mid - 4.0,
-            _ => mid,
+        let name_y = if list == List::Ranking {
+            mid - 6.0
+        } else {
+            mid
         };
         let file_icon = icons::file_icon(&label, node.kind == Kind::Folder);
         let mut start = area.left() + 3.0;
         if area.width() > 118.0 {
-            icons::paint(
-                ui,
-                Rect::from_center_size(pos2(start + 9.0, mid), Vec2::splat(18.0)),
-                file_icon,
-                color,
-            );
-            start += 23.0;
+            let icon = Rect::from_center_size(pos2(start + 11.0, mid), Vec2::splat(21.0));
+            if node.kind == Kind::Folder {
+                super::folder_icon(ui, icon, color);
+            } else {
+                icons::paint(ui, icon, file_icon, color);
+            }
+            start += 28.0;
         }
         let mut end = area.right() - 3.0;
+        if list == List::Column(folder) && node.kind == Kind::Folder && area.width() > 190.0 {
+            super::chevron(ui, pos2(end - 6.0, mid), false, p.muted);
+            end -= 17.0;
+        }
         if list == List::Ranking && area.width() > 260.0 && node.coverage != Coverage::Unavailable {
             ui.painter().text(
                 pos2(end, name_y),
@@ -429,7 +508,7 @@ impl Panel<'_> {
         let size_color = if node.issue.is_some() { p.peach } else { p.ink };
         let max_size_width = if show_bar { 115.0 } else { available * 0.52 };
         let mut job =
-            egui::text::LayoutJob::simple_singleline(size, FontId::proportional(12.5), size_color);
+            egui::text::LayoutJob::simple_singleline(size, FontId::proportional(13.5), size_color);
         job.wrap = egui::text::TextWrapping::truncate_at_width(max_size_width);
         let amount = ui.painter().layout_job(job);
         let size_width = amount.size().x;
@@ -460,19 +539,10 @@ impl Panel<'_> {
             13.5,
             if selected { p.blue } else { p.ink },
         );
-        if list == List::Files {
-            let full = self.analysis.path(id);
-            let path = full
-                .strip_prefix(&self.browser.path)
-                .unwrap_or(&full)
-                .to_string_lossy()
-                .escape_debug()
-                .to_string();
-            label_at(ui, start, end, mid + 9.0, path, 12.0, p.muted);
-        } else if list == List::Ranking {
+        if list == List::Ranking {
             bar(
                 ui,
-                Rect::from_min_max(pos2(start, mid + 9.0), pos2(end, mid + 13.0)),
+                Rect::from_min_max(pos2(start, mid + 8.0), pos2(end, mid + 12.0)),
                 node.allocated,
                 total,
                 color,
@@ -498,7 +568,11 @@ impl Panel<'_> {
             Group::Hidden => text!("Скрытые объекты"),
             Group::Small => text!("Мелкие объекты"),
         };
-        let label = format!("{title} ({count}) · {}", human_size(bytes));
+        let label = format!(
+            "{title} ({}) · {}",
+            crate::i18n::display::integer(count),
+            human_size(bytes)
+        );
         let open = self.browser.groups.contains(&(parent, kind));
         let resp = ui.interact(area, ui.scope_id().with("group"), Sense::click());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &label));
@@ -506,14 +580,10 @@ impl Panel<'_> {
             ui.painter().rect_filled(area, 5.0, self.palette.raised);
         }
         theme::paint_focus(ui, &resp, 4);
-        icons::paint(
+        super::chevron(
             ui,
-            Rect::from_center_size(area.left_center() + vec2(10.0, 0.0), Vec2::splat(15.0)),
-            if open {
-                Icon::ChevronDown
-            } else {
-                Icon::Forward
-            },
+            area.left_center() + vec2(10.0, 0.0),
+            open,
             self.palette.muted,
         );
         label_at(
@@ -531,7 +601,15 @@ impl Panel<'_> {
     }
 }
 
-fn label_at(ui: &Ui, left: f32, right: f32, y: f32, text: String, size: f32, color: Color32) {
+pub(super) fn label_at(
+    ui: &Ui,
+    left: f32,
+    right: f32,
+    y: f32,
+    text: String,
+    size: f32,
+    color: Color32,
+) {
     let mut job = egui::text::LayoutJob::simple_singleline(text, FontId::proportional(size), color);
     job.wrap = egui::text::TextWrapping::truncate_at_width((right - left).max(0.0));
     let label = ui.painter().layout_job(job);

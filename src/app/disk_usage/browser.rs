@@ -1,6 +1,6 @@
 //! Presentation state for one completed (possibly partial) scan.
 use super::{Analysis, Coverage, Kind, Node, NodeId};
-use std::{cell::OnceCell, collections::HashSet, path::PathBuf};
+use std::{cell::OnceCell, collections::HashSet};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(super) enum Group {
@@ -111,7 +111,7 @@ pub(super) struct Column {
 #[derive(Default)]
 pub(super) struct Browser {
     pub folder: NodeId,
-    pub path: PathBuf,
+    pub trail: Vec<NodeId>,
     pub selected: Option<NodeId>,
     pub columns: Vec<Column>,
     tree: OnceCell<Rows>,
@@ -194,7 +194,11 @@ impl Browser {
         }
         self.selected = None;
         self.folder = id;
-        self.path = analysis.path(id);
+        self.trail.clear();
+        self.trail.extend(std::iter::successors(Some(id), |&id| {
+            analysis.nodes[id].parent
+        }));
+        self.trail.reverse();
         self.files.take();
         self.tree.take();
         let mut previous = std::mem::take(&mut self.columns);
@@ -225,6 +229,18 @@ impl Browser {
             folder = analysis.nodes[parent].parent;
         }
         self.columns.reverse();
+    }
+
+    pub fn reveal(&mut self, analysis: &Analysis, file: NodeId) {
+        let node = &analysis.nodes[file];
+        let Some(parent) = node.parent else { return };
+        self.open(analysis, parent);
+        if let Some(kind) = group(analysis, node, analysis.nodes[parent].allocated)
+            && self.groups.insert((parent, kind))
+        {
+            self.columns.last_mut().unwrap().rows.take();
+        }
+        self.selected = Some(file);
     }
 
     pub fn toggle(&mut self, entry: Entry) {
@@ -267,7 +283,7 @@ impl Browser {
             };
             if tree && let Source::Children { parent, first } = source {
                 let child = analysis.nodes[parent].children[first];
-                if self.expanded.contains(&child) {
+                if !analysis.nodes[child].children.is_empty() && self.expanded.contains(&child) {
                     stack.push(Frame::new(child, depth + 1));
                 }
             }
