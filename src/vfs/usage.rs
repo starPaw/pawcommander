@@ -1,4 +1,8 @@
 //! Allocated blocks reported by macOS for entries under a local folder.
+mod volume;
+
+pub(crate) use volume::{analyze_volume, volume, Volume};
+
 use super::{
     compare::scan_limit,
     guarded_directory::Directory,
@@ -109,6 +113,7 @@ impl Analysis {
 struct Scan<'a> {
     result: Analysis,
     scope: &'a ReadScope,
+    volume: Option<&'a Volume>,
     root: &'a OwnedFd,
     folders: Vec<(NodeId, Identity)>,
     visited_folders: HashSet<Identity>,
@@ -120,14 +125,26 @@ pub(crate) fn analyze(
     folder: &Location,
     progress: &mut Progress,
 ) -> Result<Analysis, TransferError> {
+    analyze_scoped(folder, None, progress)
+}
+
+fn open_scope(folder: &Location) -> Result<ReadScope, TransferError> {
     if folder.local().is_none() {
         return Err(ScanError::DiskUsageRequiresLocalFolder(folder.clone()).into());
     }
+    let mut mount = smb_output::guard(folder, SmbMutationAction::AnalyzeDiskUsage)?;
+    ReadScope::open_with_smb(folder, &mut mount)
+        .map_err(|error| folder_error(folder, mount.recheck().err().unwrap_or(error)))
+}
+
+fn analyze_scoped(
+    folder: &Location,
+    volume: Option<&Volume>,
+    progress: &mut Progress,
+) -> Result<Analysis, TransferError> {
     let cancel = progress.cancellation();
     cancel.check()?;
-    let mut mount = smb_output::guard(folder, SmbMutationAction::AnalyzeDiskUsage)?;
-    let scope = ReadScope::open_with_smb(folder, &mut mount)
-        .map_err(|error| folder_error(folder, mount.recheck().err().unwrap_or(error)))?;
+    let scope = open_scope(folder)?;
     let location = &scope.parent.location;
     let root = scope
         .descriptor
@@ -135,6 +152,9 @@ pub(crate) fn analyze(
         .ok_or_else(|| ScanError::FolderUnavailable(location.clone()))?;
     let stat = (|| {
         Directory::from_scope(&scope)?;
+        if let Some(volume) = volume {
+            volume.verify_root(root, location)?;
+        }
         fstat(root).map_err(|error| {
             AccessError::new(
                 location,
@@ -158,6 +178,7 @@ pub(crate) fn analyze(
             hard_links: 0,
         },
         scope: &scope,
+        volume,
         root,
         folders: vec![(0, identity(&stat))],
         visited_folders: HashSet::new(),
@@ -231,6 +252,9 @@ impl Scan<'_> {
         if let Some(mount) = mount {
             mount.verify_directory(descriptor, location.path(), location.path())?;
         }
+        if let Some(volume) = self.volume {
+            volume.verify_directory(descriptor, &location)?;
+        }
         let stat = fstat(descriptor).map_err(|error| {
             AccessError::new(
                 &location,
@@ -263,7 +287,7 @@ impl Scan<'_> {
             }
             let mut child = Node::new(relative, Kind::Other, Some(node));
             let stat = match stat {
-                Ok(stat) if mount.is_some() && stat.st_dev != device => {
+                Ok(stat) if (mount.is_some() || self.volume.is_some()) && stat.st_dev != device => {
                     Err(ScanError::OtherVolume(location.join(name)).into())
                 }
                 Ok(stat) => Ok(stat),

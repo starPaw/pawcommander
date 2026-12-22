@@ -690,7 +690,15 @@ Supported sources are dated files in a local `Backups.backupdb/<computer>/<date>
 
 ## Analyze disk usage on macOS
 
-Open a local folder and choose **Analyze disk usage** from the command palette. **Size tree** shows each folder's total and lets you expand its children. **Largest files** ranks regular files by allocated space and shows exact allocated bytes and file length in the tooltip. **Disk map** uses area to show relative sizes. Select a folder tile to inspect that branch, or use **Parent folder** to return. The map groups smaller entries under **Other entries**.
+Open a local folder and choose **Analyze disk usage** from the command palette. **Start analysis** scans that folder. When volume information is available, **Analyze entire volume** starts at the containing mount and skips other volumes. On macOS, the writable Data volume may have a different root from the system volume. The header reports space available and total capacity from macOS, independently of how much of the selected folder was counted.
+
+Switch views without rescanning or losing your place.
+
+- **Columns** shows up to three consecutive levels of the current path alongside a ring chart. Select a folder or an earlier column heading to change branches.
+- **Map** pairs a larger ring chart with a list of sizes and percentages. Each ring represents another level of folders and files. Hover over a sector for its path and size. Select a folder sector to enter it. Click the center or the up arrow to return to its parent within the scan.
+- **Tree** lets you expand several folders using the arrows next to their names. The bars use the current folder's total as their common scale. Select a folder name to focus on that branch.
+
+Use **Largest files** for a ranking of regular files in the current branch. Hover for the full path, exact allocated bytes and file length. Switch back to **Folders** to continue browsing. Expand **Hidden items** for dot-prefixed entries and **Small items** for entries below 0.5% of their parent. The chart combines sectors too narrow to select into **Other entries**. You can still inspect the individual entries in the list.
 
 The scan counts allocated blocks reported by macOS for files and folders, skips symbolic-link targets and counts hard links once, under the first path in name order. APFS clones can share blocks, so the values are estimates of space attributed to the scanned entries. **Stop** keeps the sizes already counted. Incomplete folder sizes are marked as partial, and folders the scan could not measure show **No data**. Expand **Items with scan errors** for the full paths and causes of up to four affected items. When the scan stops at a limit, it displays the limit and the path where it stopped. The scan supports 100,000 entries, 32 MiB of paths and 128 folder levels.
 

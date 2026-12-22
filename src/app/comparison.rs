@@ -20,7 +20,7 @@ pub(super) enum ComparisonBody {
     #[cfg(target_os = "macos")]
     Duplicates(super::duplicates::DuplicateSearch),
     #[cfg(target_os = "macos")]
-    Usage(super::disk_usage::DiskUsage),
+    Usage(Box<super::disk_usage::DiskUsage>),
     #[cfg(target_os = "macos")]
     GitBranches(Box<super::git_status::Branches>),
     #[cfg(target_os = "macos")]

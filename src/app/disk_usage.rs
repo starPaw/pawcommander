@@ -1,5 +1,10 @@
+mod browser;
 mod map;
+#[cfg(test)]
+mod tests;
+mod views;
 
+use self::browser::Browser;
 use super::{
     comparison::{show_progress_with_stop, ComparisonBody, ComparisonDialog, Phase},
     footer::human_size,
@@ -7,66 +12,110 @@ use super::{
 };
 use crate::{
     i18n::text,
+    icons::{self, Icon},
     shortcuts::Command,
+    theme::Palette,
     vfs::{
-        usage::{self, Analysis, Coverage, Finish, Issue, Kind, Node, NodeId},
+        usage::{self, Analysis, Coverage, Finish, Issue, Kind, Node, NodeId, Volume},
         Location,
     },
 };
 use eframe::egui;
-use std::collections::HashSet;
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug)]
 enum View {
+    Columns,
+    Map,
     #[default]
     Tree,
-    Files,
-    Map,
+}
+
+#[derive(Default)]
+struct Display {
+    view: View,
+    files: bool,
+    browser: Browser,
+    hovered: Option<NodeId>,
+}
+
+fn accent(p: &Palette, index: usize) -> egui::Color32 {
+    let colors = [
+        p.blue,
+        p.mauve,
+        p.teal,
+        p.peach,
+        p.error,
+        p.blue.lerp_to_gamma(p.teal, 0.5),
+        p.yellow,
+        p.success,
+        p.muted,
+    ];
+    colors[index % colors.len()]
 }
 
 pub(super) struct DiskUsage {
     folder: Location,
+    scan_root: Location,
+    volume: Phase<Option<Volume>>,
     phase: Phase<Analysis>,
-    view: View,
-    expanded: HashSet<NodeId>,
-    tree: Vec<(NodeId, usize)>,
-    map_folder: NodeId,
+    display: Display,
     run: u64,
     focus_start: bool,
 }
 
 impl DiskUsage {
-    fn new(folder: Location) -> Self {
+    fn new(folder: Location, ctx: &egui::Context) -> Self {
         Self {
+            volume: Self::probe(folder.clone(), ctx),
+            scan_root: folder.clone(),
             folder,
             phase: Phase::Ready,
-            view: View::Tree,
-            expanded: HashSet::from([0]),
-            tree: Vec::new(),
-            map_folder: 0,
+            display: Display::default(),
             run: 0,
             focus_start: true,
         }
     }
 
+    fn probe(folder: Location, ctx: &egui::Context) -> Phase<Option<Volume>> {
+        Phase::start(ctx, move |_| Ok(usage::volume(&folder)))
+    }
+
     pub(super) fn poll(&mut self) {
+        self.volume.poll();
         let running = matches!(self.phase, Phase::Running(_));
         self.phase.poll();
         if running && let Phase::Finished(analysis) = &self.phase {
-            self.tree = tree_rows(analysis, &self.expanded);
+            self.display.browser = Browser::new(analysis);
         }
     }
 
     pub(super) fn show(&mut self, ctx: &egui::Context) -> bool {
         let mut start = false;
+        let mut whole = false;
         let mut stop = false;
         let mut close = false;
         let modal = egui::Modal::new(egui::Id::unique("disk_usage")).show(ctx, |ui| {
-            ui.set_width((ctx.content_rect().width() - 44.0).clamp(230.0, 760.0));
-            ui.heading(Command::DiskUsage.label());
-            let folder = self.folder.display().escape_debug().to_string();
-            ui.add(egui::Label::new(&folder).truncate().selectable(true))
-                .on_hover_text(&folder);
+            let finished = matches!(self.phase, Phase::Finished(_));
+            let bounds = ctx.content_rect().size();
+            ui.set_width((bounds.x - 50.0).clamp(230.0, if finished { 1240.0 } else { 780.0 }));
+            let top = ui.next_widget_position().y;
+            ui.horizontal_wrapped(|ui| {
+                ui.heading(Command::DiskUsage.label());
+                match &self.volume {
+                    Phase::Finished(Some(v)) => volume_info(ui, v),
+                    Phase::Running(_) => {
+                        ui.spinner();
+                    }
+                    _ => {
+                        ui.weak(text!("Сведения о томе недоступны"));
+                    }
+                }
+            });
+            if !finished {
+                let folder = self.scan_root.display().escape_debug().to_string();
+                ui.add(egui::Label::new(&folder).truncate().selectable(true))
+                    .on_hover_text(&folder);
+            }
             ui.separator();
             match &mut self.phase {
                 Phase::Ready => {}
@@ -87,42 +136,41 @@ impl DiskUsage {
                     ui.label(text!("Анализ места остановлен"));
                 }
                 Phase::Finished(analysis) => {
-                    let summary_top = ui.next_widget_position().y;
-                    show_summary(ui, analysis, self.run);
                     ui.horizontal_wrapped(|ui| {
-                        ui.selectable_value(&mut self.view, View::Tree, text!("Дерево размеров"));
-                        ui.selectable_value(&mut self.view, View::Files, text!("Крупнейшие файлы"));
-                        ui.selectable_value(&mut self.view, View::Map, text!("Карта места"));
+                        ui.selectable_value(
+                            &mut self.display.view,
+                            View::Columns,
+                            text!("Колонки"),
+                        );
+                        ui.selectable_value(&mut self.display.view, View::Map, text!("Карта"));
+                        ui.selectable_value(&mut self.display.view, View::Tree, text!("Дерево"));
+                        ui.separator();
+                        ui.selectable_value(&mut self.display.files, false, text!("Папки"));
+                        ui.selectable_value(
+                            &mut self.display.files,
+                            true,
+                            text!("Крупнейшие файлы"),
+                        );
                     });
-                    let controls_height = ui.next_widget_position().y - summary_top;
-                    let height =
-                        (ctx.content_rect().height() * 0.64 - controls_height).clamp(80.0, 420.0);
-                    match self.view {
-                        View::Tree => {
-                            if let Some(id) = show_tree(
-                                ui,
-                                analysis,
-                                &self.tree,
-                                &self.expanded,
-                                self.run,
-                                height,
-                            ) {
-                                if !self.expanded.remove(&id) {
-                                    self.expanded.insert(id);
-                                }
-                                self.tree = tree_rows(analysis, &self.expanded);
-                            }
-                        }
-                        View::Files => show_files(ui, analysis, self.run, height),
-                        View::Map => {
-                            self.map_folder =
-                                map::show(ui, analysis, self.map_folder, self.run, height)
-                        }
-                    }
+                    self.display.path_bar(ui, analysis);
+                    egui::ScrollArea::vertical()
+                        .id_salt(("usage-summary", self.run))
+                        .max_height((bounds.y * 0.18).clamp(60.0, 145.0))
+                        .show(ui, |ui| show_summary(ui, analysis, self.run));
+                    let used = ui.next_widget_position().y - top;
+                    let height = (bounds.y
+                        - used
+                        - if ui.available_width() < 550.0 {
+                            155.0
+                        } else {
+                            108.0
+                        })
+                    .clamp(100.0, 600.0);
+                    self.display.show(ui, analysis, self.run, height);
                 }
             }
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
                 if let Phase::Running(worker) = &self.phase {
                     stop = ui
                         .add_enabled(
@@ -131,12 +179,25 @@ impl DiskUsage {
                         )
                         .clicked();
                 } else {
-                    let response = ui.button(text!("Начать анализ"));
+                    let label = if finished || self.scan_root != self.folder {
+                        text!("Анализировать папку")
+                    } else {
+                        text!("Начать анализ")
+                    };
+                    let response = ui
+                        .button(label)
+                        .on_hover_text(self.folder.display().escape_debug().to_string());
                     if self.focus_start && !ui.is_sizing_pass() {
                         response.request_focus();
                         self.focus_start = false;
                     }
                     start = response.clicked();
+                    if let Phase::Finished(Some(v)) = &self.volume {
+                        whole = ui
+                            .button(text!("Анализировать весь том"))
+                            .on_hover_text(v.root.display().escape_debug().to_string())
+                            .clicked();
+                    }
                     close = ui.button(text!("Закрыть")).clicked();
                 }
             });
@@ -147,15 +208,51 @@ impl DiskUsage {
             }
         } else if close || modal.should_close() {
             return false;
-        } else if start {
+        } else if start || whole {
             self.run = self.run.wrapping_add(1);
-            self.expanded = HashSet::from([0]);
-            self.map_folder = 0;
             let folder = self.folder.clone();
-            self.phase = Phase::start(ctx, move |progress| usage::analyze(&folder, progress));
+            self.display.browser = Browser::default();
+            self.display.hovered = None;
+            let target = match &self.volume {
+                Phase::Finished(Some(v)) if whole => Some(v.clone()),
+                _ => None,
+            };
+            self.scan_root = target
+                .as_ref()
+                .map_or_else(|| folder.clone(), |v| v.root.clone());
+            self.volume = Self::probe(folder.clone(), ctx);
+            self.phase = Phase::start(ctx, move |progress| match target {
+                Some(volume) => usage::analyze_volume(&folder, &volume, progress),
+                None => usage::analyze(&folder, progress),
+            });
         }
         true
     }
+}
+
+fn volume_info(ui: &mut egui::Ui, v: &Volume) {
+    let p = Palette::from_ctx(ui.ctx());
+    ui.separator();
+    let (icon, _) = ui.allocate_exact_size(egui::Vec2::splat(21.0), egui::Sense::hover());
+    icons::paint(ui, icon, Icon::Drive, p.muted);
+    let name = v.name.escape_debug().to_string();
+    ui.add_sized(
+        [ui.max_rect().width().min(190.0), 24.0],
+        egui::Label::new(&name).truncate(),
+    )
+    .on_hover_text(&name);
+    if v.total > 0 && ui.max_rect().width() > 650.0 {
+        let (bar, _) = ui.allocate_exact_size(egui::vec2(88.0, 7.0), egui::Sense::hover());
+        ui.painter().rect_filled(bar, 3.0, p.raised);
+        let used = v.total.saturating_sub(v.available) as f32 / v.total as f32;
+        ui.painter()
+            .rect_filled(bar.with_max_x(bar.left() + used * bar.width()), 3.0, p.blue);
+    }
+    ui.label(crate::tr_format!(
+        "{available} available of {capacity}",
+        available = human_size(v.available),
+        capacity = human_size(v.total)
+    ));
 }
 
 fn show_summary(ui: &mut egui::Ui, analysis: &Analysis, run: u64) {
@@ -165,7 +262,20 @@ fn show_summary(ui: &mut egui::Ui, analysis: &Analysis, run: u64) {
         Coverage::Partial => crate::tr_format!("Partial allocated space: {size}", size = size),
         Coverage::Unavailable => text!("Не удалось учесть ни одного объекта").into(),
     };
-    ui.strong(total);
+    ui.horizontal_wrapped(|ui| {
+        if analysis.is_partial() {
+            ui.colored_label(ui.visuals().warn_fg_color, total);
+        } else {
+            ui.strong(total);
+        }
+        ui.separator();
+        ui.weak(crate::tr_format!(
+            "Files counted: {} · symbolic links skipped: {} · extra hard links excluded: {}",
+            analysis.files.len(),
+            analysis.symlinks,
+            analysis.hard_links,
+        ));
+    });
     let status = match &analysis.finish {
         Finish::Stopped => Some(text!("Анализ места остановлен").into()),
         Finish::Limit(limit) => Some(crate::i18n::disk_usage_limit(limit)),
@@ -194,15 +304,6 @@ fn show_summary(ui: &mut egui::Ui, analysis: &Analysis, run: u64) {
                 }
             });
     }
-    ui.label(crate::tr_format!(
-        "Files counted: {} · symbolic links skipped: {} · extra hard links excluded: {}",
-        analysis.files.len(),
-        analysis.symlinks,
-        analysis.hard_links,
-    ));
-    ui.small(text!(
-        "Размеры по выделенным блокам. Клоны APFS могут использовать общие блоки.",
-    ));
     if analysis.issues > 0 {
         show_issues(ui, analysis, run);
     }
@@ -241,118 +342,6 @@ fn show_issues(ui: &mut egui::Ui, analysis: &Analysis, run: u64) {
                 }
             });
     });
-}
-
-fn tree_rows(analysis: &Analysis, expanded: &HashSet<NodeId>) -> Vec<(NodeId, usize)> {
-    let mut pending = vec![(0, 0)];
-    let mut rows = Vec::new();
-    while let Some((id, depth)) = pending.pop() {
-        rows.push((id, depth));
-        if expanded.contains(&id) {
-            pending.extend(
-                analysis.nodes[id]
-                    .children
-                    .iter()
-                    .rev()
-                    .map(|&child| (child, depth + 1)),
-            );
-        }
-    }
-    rows
-}
-
-fn show_tree(
-    ui: &mut egui::Ui,
-    analysis: &Analysis,
-    rows: &[(NodeId, usize)],
-    expanded: &HashSet<NodeId>,
-    run: u64,
-    height: f32,
-) -> Option<NodeId> {
-    let mut toggle = None;
-    let row_height = row_height(ui);
-    egui::ScrollArea::both()
-        .id_salt(("disk-usage-tree", run))
-        .max_height(height)
-        .auto_shrink([false, true])
-        .show_rows(ui, row_height, rows.len(), |ui, range| {
-            for &(id, depth) in &rows[range] {
-                let node = &analysis.nodes[id];
-                ui.push_id(id, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.add_space(depth.min(32) as f32 * 12.0);
-                        let label = node_name(analysis, node);
-                        if node.kind == Kind::Folder && !node.children.is_empty() {
-                            let opened = expanded.contains(&id);
-                            let symbol = if opened { "-" } else { "+" };
-                            let button =
-                                ui.add_sized([24.0, row_height], egui::Button::new(symbol));
-                            let title = if opened {
-                                text!("Свернуть папку")
-                            } else {
-                                text!("Развернуть папку")
-                            };
-                            ui.ctx().accesskit_node_builder(button.id, |access| {
-                                access.set_label(format!("{title} · {label}"))
-                            });
-                            if button.on_hover_text(title).clicked() {
-                                toggle = Some(id);
-                            }
-                        } else {
-                            ui.add_space(24.0);
-                        }
-                        let size = row_size(node);
-                        let detail = node_detail(analysis, node);
-                        ui.add_sized([164.0, row_height], egui::Label::new(size).truncate())
-                            .on_hover_text(&detail);
-                        ui.add(egui::Label::new(label).extend().selectable(true))
-                            .on_hover_text(&detail);
-                        if let Some(issue) = &node.issue {
-                            ui.colored_label(ui.visuals().warn_fg_color, issue_caption(issue))
-                                .on_hover_text(&detail);
-                        }
-                    })
-                });
-            }
-        });
-    toggle
-}
-
-fn show_files(ui: &mut egui::Ui, analysis: &Analysis, run: u64, height: f32) {
-    if analysis.files.is_empty() {
-        ui.label(if analysis.is_partial() {
-            text!("Обычные файлы пока не учтены")
-        } else {
-            text!("Обычные файлы не найдены")
-        });
-        return;
-    }
-    let row_height = row_height(ui);
-    egui::ScrollArea::both()
-        .id_salt(("disk-usage-files", run))
-        .max_height(height)
-        .auto_shrink([false, true])
-        .show_rows(ui, row_height, analysis.files.len(), |ui, range| {
-            for &id in &analysis.files[range] {
-                let node = &analysis.nodes[id];
-                ui.horizontal(|ui| {
-                    ui.add_sized(
-                        [124.0, row_height],
-                        egui::Label::new(human_size(node.allocated)).truncate(),
-                    );
-                    let label = node.path.to_string_lossy().escape_debug().to_string();
-                    ui.add(egui::Label::new(label).extend().selectable(true))
-                        .on_hover_text(node_detail(analysis, node));
-                });
-            }
-        });
-}
-
-fn row_height(ui: &egui::Ui) -> f32 {
-    ui.spacing()
-        .interact_size
-        .y
-        .max(ui.text_style_height(&egui::TextStyle::Body))
 }
 
 fn node_name(analysis: &Analysis, node: &Node) -> String {
@@ -438,7 +427,7 @@ impl PawCommander {
     pub(super) fn open_disk_usage(&mut self, return_focus: Option<egui::Id>, ctx: &egui::Context) {
         if self.comparison.is_none() && self.can_analyze_disk_usage() {
             self.comparison = Some(ComparisonDialog::new(
-                ComparisonBody::Usage(DiskUsage::new(self.tab().path.clone())),
+                ComparisonBody::Usage(Box::new(DiskUsage::new(self.tab().path.clone(), ctx))),
                 return_focus,
                 ctx,
             ));
